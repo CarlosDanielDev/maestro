@@ -131,7 +131,9 @@ impl TeamWizardScreen {
         }
 
         for (id, health) in &self.preflight.by_agent {
-            if !health.available {
+            // A seeded entry (#1495) was never checked: `available` says
+            // nothing yet, so it cannot count as ready — fail closed.
+            if !health.available || !health.checked {
                 summary.blocking.push(PreflightBlock::AgentUnhealthy {
                     agent_id: id.clone(),
                     message: health.message.clone(),

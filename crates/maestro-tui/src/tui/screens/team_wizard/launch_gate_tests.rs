@@ -4,7 +4,10 @@
 //! left: `launch_tests::team_launch_over_budget_locked`, #1448).
 
 use super::test_helpers::{make_issue_meta, make_test_team};
-use super::types::{LaunchInputKind, LaunchPhase, LaunchStep, TeamLaunchInput, TeamWizardMode};
+use super::types::{
+    LaunchInputKind, LaunchPhase, LaunchStep, PreflightBlock, SEEDED_HEALTH_MESSAGE,
+    TeamLaunchInput, TeamWizardMode,
+};
 use super::{Screen, ScreenAction, TeamWizardScreen};
 use crate::orchestration::dag::{IssueMeta, IssueState};
 use crate::orchestration::team::SourceTier;
@@ -203,4 +206,36 @@ fn team_launch_blocked_by_the_pre_spawn_gate_never_launches() {
         .map(|c| c.symbol())
         .collect();
     assert!(drawn.contains("over the cap"), "{drawn}");
+}
+
+/// #1495: the cache `screen_dispatch::populate_team_wizard_data` seeds before
+/// any real check ran (`available`, message `SEEDED_HEALTH_MESSAGE`) is not a
+/// health check — launch preflight fails closed on it until a check ran.
+#[test]
+fn seeded_health_is_not_available_in_preflight() {
+    let mut s = TeamWizardScreen::new(Default::default());
+    s.apply_resolved_teams(vec![team()]);
+    s.set_known_agents(vec!["claude".into()]);
+    s.switch_mode(TeamWizardMode::Launch);
+    s.set_launch_team_for_test("default-coder");
+    s.set_launch_input_for_test(LaunchInputKind::IssueSet, None);
+    s.set_launch_manual_issues_for_test(vec![10]);
+    s.set_launch_step_for_test(LaunchStep::Plan);
+    s.apply_health_check(vec![crate::agent_provider::types::AgentHealthCheck {
+        provider_id: crate::agent_provider::types::AgentProviderId::new("claude"),
+        available: true,
+        version: None,
+        message: SEEDED_HEALTH_MESSAGE.into(),
+    }]);
+    s.build_plan_preview_for_test();
+    let Err(summary) = s.launch_payload().preflight.clone().expect("plan built") else {
+        panic!("seeded (unchecked) health passed launch preflight");
+    };
+    assert!(
+        summary.blocking.iter().any(|b| matches!(
+            b,
+            PreflightBlock::AgentUnhealthy { agent_id, .. } if agent_id.as_str() == "claude"
+        )),
+        "no blocking entry for the unchecked agent: {summary:?}"
+    );
 }
