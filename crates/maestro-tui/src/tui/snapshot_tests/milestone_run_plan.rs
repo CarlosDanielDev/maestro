@@ -158,6 +158,15 @@ async fn key(app: &mut App, code: KeyCode) {
     let _ = draw(app, 80, 24);
 }
 
+async fn key_ctrl_s(app: &mut App) {
+    handle_key(
+        app,
+        KeyEvent::new(KeyCode::Char('s'), KeyModifiers::CONTROL),
+    )
+    .await;
+    let _ = draw(app, 80, 24);
+}
+
 fn spawned(app: &App) -> bool {
     app.pool.total_count() > 0
         || app.queue_executor.is_some()
@@ -212,8 +221,10 @@ async fn run_queue_enter_opens_launch_dialog() {
 async fn run_queue_dialog_enter_queues_wave_one() {
     let mut app = milestone_app();
     key(&mut app, KeyCode::Char('R')).await;
+    // Enter opens the dialog; ⌃S confirms (Enter is a newline in
+    // Instructions, #1493).
     key(&mut app, KeyCode::Enter).await;
-    key(&mut app, KeyCode::Enter).await;
+    key_ctrl_s(&mut app).await;
     assert_eq!(app.tui_mode, TuiMode::QueueExecution);
     let configs = app.queue_launch_configs.as_ref().expect("queued");
     let numbers: Vec<Option<u64>> = configs.iter().map(|c| c.issue_number).collect();

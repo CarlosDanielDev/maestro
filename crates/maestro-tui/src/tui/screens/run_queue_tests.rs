@@ -32,11 +32,16 @@ fn esc_goes_back_without_launching() {
     assert_eq!(q.handle_input(&key_event(KeyCode::Esc)), ScreenAction::Pop);
 }
 
+/// ⌃S confirms the dialog; Enter is a newline in Instructions (#1493).
+fn ctrl_s() -> Event {
+    Event::Key(KeyEvent::new(KeyCode::Char('s'), KeyModifiers::CONTROL))
+}
+
 #[test]
 fn confirm_one_session_launches_it() {
     let mut q = run(vec![vec![7]]);
     q.handle_input(&key_event(KeyCode::Enter));
-    match q.handle_input(&key_event(KeyCode::Enter)) {
+    match q.handle_input(&ctrl_s()) {
         ScreenAction::LaunchSession(c) => assert_eq!(c.issue_number, Some(7)),
         other => panic!("expected LaunchSession, got {other:?}"),
     }
@@ -46,7 +51,7 @@ fn confirm_one_session_launches_it() {
 fn confirm_many_queues_them_without_a_second_review() {
     let mut q = run(vec![vec![1, 2], vec![3]]);
     q.handle_input(&key_event(KeyCode::Enter));
-    match q.handle_input(&key_event(KeyCode::Enter)) {
+    match q.handle_input(&ctrl_s()) {
         ScreenAction::LaunchQueue(c) => {
             let n: Vec<_> = c.iter().map(|c| c.issue_number).collect();
             assert_eq!(n, vec![Some(1), Some(2)], "wave 1 only");
@@ -62,7 +67,7 @@ fn unified_toggle_launches_one_session() {
     let ctrl_u = Event::Key(KeyEvent::new(KeyCode::Char('u'), KeyModifiers::CONTROL));
     q.handle_input(&ctrl_u);
     assert!(matches!(
-        q.handle_input(&key_event(KeyCode::Enter)),
+        q.handle_input(&ctrl_s()),
         ScreenAction::LaunchUnifiedSession(_)
     ));
 }
