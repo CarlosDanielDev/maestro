@@ -294,8 +294,7 @@ impl LaunchDialog {
             // ⌃S launches from any focus stop; a locked budget keeps it
             // locked, exactly like `Enter` outside Instructions.
             KeyCode::Char('s')
-                if modifiers.contains(KeyModifiers::CONTROL)
-                    && self.block_reason().is_some() =>
+                if modifiers.contains(KeyModifiers::CONTROL) && self.block_reason().is_some() =>
             {
                 LaunchAction::None
             }

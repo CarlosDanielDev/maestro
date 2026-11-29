@@ -207,7 +207,9 @@ impl Screen for IssueBrowserScreen {
                     .map_or(ScreenAction::None, |d| launch_action(d, custom_prompt)),
                 // #1493: the fix the banner names — Settings, where
                 // `[budget] total_usd` is raised. The dialog stays open.
-                LaunchAction::OpenBudgetFix => ScreenAction::Push(crate::tui::app::TuiMode::Settings),
+                LaunchAction::OpenBudgetFix => {
+                    ScreenAction::Push(crate::tui::app::TuiMode::Settings)
+                }
                 LaunchAction::None => ScreenAction::None,
             };
         }

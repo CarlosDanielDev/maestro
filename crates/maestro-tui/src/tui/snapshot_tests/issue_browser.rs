@@ -1,5 +1,5 @@
-use super::*;
 use super::log_drawer::{draw, log_app};
+use super::*;
 use crate::tui::app::TuiMode;
 use crate::tui::screens::Screen;
 use crate::tui::screens::issue_browser::{FilterMode, IssueBrowserScreen};

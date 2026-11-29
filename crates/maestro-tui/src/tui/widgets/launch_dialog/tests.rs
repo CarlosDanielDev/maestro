@@ -221,7 +221,10 @@ fn enter_in_instructions_does_not_launch() {
     assert_eq!(d.editor_text(), "\n", "Enter is a newline");
     // A locked budget changes nothing: still a newline, never a launch.
     let mut locked = single(49.8);
-    assert_eq!(locked.handle_input(&key(KeyCode::Enter)), LaunchAction::None);
+    assert_eq!(
+        locked.handle_input(&key(KeyCode::Enter)),
+        LaunchAction::None
+    );
     assert_eq!(locked.editor_text(), "\n");
     // The screen forwards no launch either.
     let mut screen = IssueBrowserScreen::new(vec![issue(42, "Fix crash")]);
@@ -260,7 +263,10 @@ fn b_opens_budget_fix() {
         &key(KeyCode::Char('b')),
         crate::tui::navigation::InputMode::Insert,
     );
-    assert_eq!(action, ScreenAction::Push(crate::tui::app::TuiMode::Settings));
+    assert_eq!(
+        action,
+        ScreenAction::Push(crate::tui::app::TuiMode::Settings)
+    );
     assert!(
         screen.launch_dialog.is_some(),
         "the dialog stays open behind Settings"
@@ -283,7 +289,10 @@ fn open_launch_seeds_the_readiness_line() {
     let mut screen = IssueBrowserScreen::new(vec![full]);
     screen.open_launch_overlay_for_selected();
     let d = screen.launch_dialog.as_ref().unwrap();
-    let r = d.readiness.as_ref().expect("readiness seeded from the issue");
+    let r = d
+        .readiness
+        .as_ref()
+        .expect("readiness seeded from the issue");
     assert_eq!(r.dor, Some((7, 7)));
     assert_eq!(r.milestone, None, "the fixture issue has no milestone");
 }
