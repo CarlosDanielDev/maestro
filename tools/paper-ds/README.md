@@ -3,6 +3,8 @@
 Lives in the maestro repo at `tools/paper-ds/`. The scripts only read
 `docs/design-system/index.html` and write git-ignored outputs (`out/`,
 `compose-out/`, `.tmp/`, the PNG folders); nothing here edits repo code.
+The one exception is `presplit/split7.py`, which writes `<mock-id>/`
+folders under the current directory.
 
 ## What it does
 
@@ -22,6 +24,21 @@ Each JSON file holds: `id`, `variant`, `section` {id, num, title}, `cols`,
 reverse}. `fg` and `bg` are **Paper token names** (for example
 `--color-accent-warning`), never hex. The class → token table is at the top of
 `extract.py` (`FG`, `REV`, `BG`).
+
+## Prerequisites
+
+- **Python 3** — every script.
+- **Pillow** — `pip install pillow`; `render_grid.py` and `verify.py` import PIL.
+- **Google Chrome Canary** — `extract.py` drives it headless (the mocks are
+  drawn by JS, so a plain HTML read sees nothing).
+- **JetBrains Mono TTFs** — `render_grid.py`/`verify.py` expect
+  `JetBrainsMono-Regular.ttf`, `JetBrainsMono-Bold.ttf`,
+  `JetBrainsMono-Italic.ttf` and `JetBrainsMono-BoldItalic.ttf` in
+  `tools/paper-ds/fonts/` (the `@font-face` in `render_grid.py`). Get them
+  from the official JetBrains releases: `github.com/JetBrains/JetBrainsMono`
+  releases. They are **not committed** to this repo. Without them
+  `render_grid.py` falls back **silently** to the system monospace font — no
+  error is printed — and the reference PNGs it writes are wrong.
 
 ## Re-run (when index.html changes)
 
@@ -50,6 +67,24 @@ run per background, fixed cell widths, colours only as `var(--token)`).
 not render at cell width in Paper, so this output is not yet usable for
 mocks with borders.
 
+## `presplit/split7.py` — the Paper glyph fix
+
+Paper renders box-drawing glyphs wider than one cell, so borders smear. This
+script post-processes `compose-out` parts before they go into Paper: runs of
+box-drawing characters (`┏┳╋`…) and `━` runs are split into one 8 px-wide
+div per cell, and Panel parts get the `--font-term` font style.
+
+```sh
+cd tools/paper-ds                       # from the repo root
+python3 compose.py                      # compose-out/ must exist first
+python3 presplit/split7.py panels screen.home.wide168
+```
+
+Reads `tools/paper-ds/compose-out/<mid>/` by default (`--root <dir>`
+overrides) and writes the fixed parts to `<mid>/` folders **under the
+current directory** — run it from a scratch dir, or the `<mid>/` folders
+land wherever you happened to be.
+
 ## Files
 
 | Path | What |
@@ -59,6 +94,7 @@ mocks with borders.
 | `compose.py` | JSON → component-based Paper markup in ≤ 19.5 KB parts + Kit (see COMPOSE.md) |
 | `verify.py` | rebuilds compose output from its parts in Chrome and pixel-diffs it against the grid PNGs |
 | `render_grid.py` | JSON → exact-grid reference PNGs (`../paper-ds-png-grid/`) |
+| `presplit/split7.py` | compose-out parts → glyph fix for Paper: box-drawing runs split into 8 px cells, `--font-term` on Panel parts. Writes `<mock-id>/` under the current directory |
 | `out/` | latest extraction |
 | `fonts/` | full JetBrains Mono TTFs (official GitHub repo; includes box-drawing glyphs). Not committed: fetch once into `fonts/` — `JetBrainsMono-Regular/Bold/Italic/BoldItalic.ttf` from the `JetBrains/JetBrainsMono` repo. Only `render_grid.py`/`verify.py` need them |
 | `CONTINUE.md` | status and plan for the next agent |

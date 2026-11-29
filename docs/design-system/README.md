@@ -52,8 +52,14 @@ into Paper from that output. Rules:
 - Token edits in Paper (colors, fonts via `--color-*` / `--font-term`) are
   **experiments** only: copy an accepted value back into `index.html` (and the
   theme in `docs/tui-design-system.md`) before it counts as design.
-- Regenerate commands (from the repo root; needs Google Chrome Canary; outputs
-  are git-ignored):
+- Prerequisites: Python 3, Pillow (`pip install pillow`; used by
+  `render_grid.py`/`verify.py`), Google Chrome Canary (used by `extract.py`),
+  and the four JetBrains Mono TTFs (`Regular/Bold/Italic/BoldItalic`) fetched
+  once into `tools/paper-ds/fonts/` from the official
+  `JetBrains/JetBrainsMono` GitHub releases (not committed — see that
+  README). Without the fonts `render_grid.py` falls back **silently** to the
+  system monospace font and the reference PNGs are wrong.
+- Regenerate commands (from the repo root; outputs are git-ignored):
 
   ```sh
   cd tools/paper-ds
