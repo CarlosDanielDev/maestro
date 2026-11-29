@@ -37,6 +37,8 @@ __pycache__/
 
 # CodeGraph index (wave-created per-worktree artifact)
 .codegraph/
+# per-worktree cargo-nextest root (wave workers install it under the worktree)
+.nextest-*/
 
 # Environment files (may contain secrets)
 .env
