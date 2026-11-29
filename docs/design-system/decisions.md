@@ -841,3 +841,12 @@ first. One entry per decision.
 - **ADR (option b, never delete; error severity; marker in the dir):** the owner chose (b) via council (2026-11-27): never remove an untracked dir at startup, because "safe to delete" cannot be proven for untracked files and a delete cannot be undone. The toast is an error because only error toasts are sticky and dismissed with `Esc`, which is the acknowledgement; the word `error` is a cost we accept. A line in the Activity pane alone was rejected: below 40 rows Landing shows only the newest line (judge of PR #1562). The marker sits in the dir rather than in the state file: it adds one empty file and never overwrites (`create_new`), and removing the dir removes the record. A state record keyed by inode was rejected: a filesystem such as ext4 can give a freed inode number to the next new dir, so a recreated dir can match the old record. Rejected: (a) remove when safe and report.
 - **Differs from the target:** the target has no startup orphan notice.
 - **Source:** #1563.
+
+## 2026-11-29 — The wizard CrumbBar slot says "unsaved draft" until autosave ships
+
+- **What:** the CrumbBar state slot in the issue wizard reads `● unsaved draft` (dot in `accent_success`, text in `text_secondary`), shown only while `IssueWizardScreen::draft_is_dirty()` is true, next to the unchanged `Esc back  ? help` hints — the slot no longer replaces them.
+- **Why:** #1492, judge of PR #1586 round 1. The design's slot (`● draft saved 12s ago`) depends on "(proposed autosave)" (index.html:618) which does not exist yet: leaving the wizard drops the draft (`ScreenAction::Pop` sets `issue_wizard_screen = None`) on the same screen that says "Esc again closes and drops this draft", so "draft saved" was a false promise. The CrumbBar shows `● unsaved draft` until autosave ships in its own issue.
+- **Section:** `§02.2` CrumbBar ("Shell rules": state slot on the right) and the `?` help hint kept beside the draft state (index.html:6653).
+- **ADR (truthful label now):** the owner chose (2026-11-29) the truthful label now; real autosave comes later in its own issue. Rejected: showing "draft saved" without saving (false promise — a blocking owner rule).
+- **Differs from the target:** the target shows `● draft saved 12s ago` (proposed autosave); here the draft is memory-only and the hints stay beside the slot at every width (both fit at 80 columns).
+- **Source:** #1492.

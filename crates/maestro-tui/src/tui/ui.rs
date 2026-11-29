@@ -997,13 +997,20 @@ fn draw_shell_row(f: &mut Frame, app: &App, area: Rect, theme: &crate::tui::them
             {
                 *last = "Confirm Restart";
             }
-            // #1492: the issue wizard holding a typed draft shows it in the
-            // state slot instead of the default back/help hints.
+            // #1492: the issue wizard holding a typed draft marks it in the
+            // state slot. Nothing saves the draft yet, so the slot says
+            // "unsaved" (owner decision 2026-11-29) and the back/help hints
+            // stay next to it.
             let state = (app.tui_mode == TuiMode::IssueWizard)
                 .then_some(app.screen_state.issue_wizard_screen.as_ref())
                 .flatten()
                 .filter(|wizard| wizard.draft_is_dirty())
-                .map(|_| Span::styled("● draft saved", Style::default().fg(theme.text_secondary)));
+                .map(|_| {
+                    Line::from(vec![
+                        Span::styled("●", Style::default().fg(theme.accent_success)),
+                        Span::styled(" unsaved draft", Style::default().fg(theme.text_secondary)),
+                    ])
+                });
             crumb_bar::draw(f, area, &crumbs, state, theme);
         }
     }

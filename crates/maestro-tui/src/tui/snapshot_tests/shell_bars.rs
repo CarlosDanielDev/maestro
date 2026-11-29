@@ -7,6 +7,7 @@ use ratatui::style::Modifier;
 use ratatui::{Terminal, backend::TestBackend};
 
 use crate::tui::app::{App, TuiMode};
+use crate::tui::input_handler::handle_key;
 use crate::tui::screens::IssueWizardScreen;
 use crate::tui::screens::home::{HomeScreen, ProjectInfo};
 use crate::tui::{make_test_app, ui};
@@ -101,25 +102,87 @@ fn issue_wizard_shows_crumb_bar_not_tab_bar() {
     assert_snapshot!(t.backend());
 }
 
-/// #1492: a typed draft shows `● draft saved` in the CrumbBar's state slot,
-/// replacing the default `Esc back  ? help`.
-#[test]
-fn crumb_bar_shows_draft_saved_in_issue_wizard() {
+fn key(code: crossterm::event::KeyCode) -> crossterm::event::KeyEvent {
+    crossterm::event::KeyEvent::new(code, crossterm::event::KeyModifiers::NONE)
+}
+
+async fn type_chars(app: &mut App, text: &str) {
+    for c in text.chars() {
+        handle_key(app, key(crossterm::event::KeyCode::Char(c))).await;
+    }
+}
+
+/// #1492: a typed draft shows `● unsaved draft` in the CrumbBar's state slot
+/// while `Esc back  ? help` stays visible. Owner decision (2026-11-29):
+/// nothing saves the draft yet, so the slot must not claim it did. Keys are
+/// typed through `handle_key`, at 80x24 and one wider size.
+#[tokio::test]
+async fn crumb_bar_shows_unsaved_draft_in_issue_wizard() {
+    for (w, h) in [(80u16, 24u16), (100, 24)] {
+        let mut app = shell_app(TuiMode::IssueWizard);
+        app.nav_stack.push(TuiMode::Landing);
+        type_chars(&mut app, "abc").await;
+        let t = draw(&mut app, w, h);
+        let out = format!("{}", t.backend());
+        assert!(
+            out.contains("● unsaved draft"),
+            "{w} cols crumb bar:\n{out}"
+        );
+        assert!(out.contains("? help"), "{w} cols help hint:\n{out}");
+        assert!(out.contains("Esc back"), "{w} cols back hint:\n{out}");
+        if w == 80 {
+            assert_snapshot!(t.backend());
+        }
+    }
+}
+
+/// The slot tracks the draft: clearing every field removes it again.
+#[tokio::test]
+async fn crumb_bar_draft_slot_clears_when_fields_cleared() {
     let mut app = shell_app(TuiMode::IssueWizard);
     app.nav_stack.push(TuiMode::Landing);
-    app.screen_state
-        .issue_wizard_screen
-        .as_mut()
-        .expect("shell_app installs the issue wizard")
-        .paste_text_into_focused("draft title");
+    type_chars(&mut app, "abc").await;
+    let t = draw(&mut app, 80, 24);
+    assert!(
+        format!("{}", t.backend()).contains("● unsaved draft"),
+        "typed draft shows the slot:\n{}",
+        t.backend()
+    );
+    for _ in 0..3 {
+        handle_key(&mut app, key(crossterm::event::KeyCode::Backspace)).await;
+    }
     let t = draw(&mut app, 80, 24);
     let out = format!("{}", t.backend());
-    assert!(out.contains("● draft saved"), "crumb bar:\n{out}");
+    assert!(!out.contains("● unsaved draft"), "cleared draft:\n{out}");
+    assert!(out.contains("? help"), "help hint:\n{out}");
+}
+
+/// Closing the wizard drops the draft; a fresh wizard opens without the slot.
+#[tokio::test]
+async fn crumb_bar_draft_slot_gone_after_wizard_closed_and_reopened() {
+    let mut app = shell_app(TuiMode::Landing);
+    app.screen_state.landing_screen = Some(crate::tui::screens::LandingScreen::new());
+    handle_key(&mut app, key(crossterm::event::KeyCode::Char('i'))).await;
+    type_chars(&mut app, "abc").await;
+    let t = draw(&mut app, 80, 24);
     assert!(
-        !out.contains("Esc back  ? help"),
-        "no default hints:\n{out}"
+        format!("{}", t.backend()).contains("● unsaved draft"),
+        "typed draft shows the slot:\n{}",
+        t.backend()
     );
-    assert_snapshot!(t.backend());
+    // Esc arms, Esc again closes and drops the draft.
+    handle_key(&mut app, key(crossterm::event::KeyCode::Esc)).await;
+    handle_key(&mut app, key(crossterm::event::KeyCode::Esc)).await;
+    let t = draw(&mut app, 80, 24);
+    let out = format!("{}", t.backend());
+    assert!(!out.contains("● unsaved draft"), "closed wizard:\n{out}");
+    // Reopen through the landing shortcut: a fresh wizard, no stale slot.
+    handle_key(&mut app, key(crossterm::event::KeyCode::Char('i'))).await;
+    let t = draw(&mut app, 80, 24);
+    let out = format!("{}", t.backend());
+    assert!(out.contains("Home › New issue"), "wizard reopened:\n{out}");
+    assert!(!out.contains("● unsaved draft"), "fresh wizard:\n{out}");
+    assert!(out.contains("? help"), "help hint:\n{out}");
 }
 
 #[test]
