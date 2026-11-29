@@ -126,6 +126,9 @@ impl RunQueue {
                         }
                     })
                 }
+                // #1493: the fix the banner names — Settings, where
+                // `[budget] total_usd` is raised. The dialog stays open.
+                LaunchAction::OpenBudgetFix => ScreenAction::Push(app::TuiMode::Settings),
                 LaunchAction::None => ScreenAction::None,
             };
         }

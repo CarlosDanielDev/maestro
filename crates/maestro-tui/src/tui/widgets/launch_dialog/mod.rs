@@ -130,6 +130,19 @@ pub enum LaunchAction {
     Cancel,
     /// Launch. `None` means no (or whitespace-only) instructions.
     Confirm(Option<String>),
+    /// Run the fix the banner names while launch is locked: open Settings,
+    /// where `[budget] total_usd` is raised (#1493).
+    OpenBudgetFix,
+}
+
+/// The milestone/readiness line under the issue title (#1493, §02.8):
+/// where the issue sits and whether it meets the DOR section count.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LaunchReadiness {
+    /// Milestone tag shown muted (e.g. `#34`); `None` renders `No milestone`.
+    pub milestone: Option<String>,
+    /// (required sections present, required) from `milestone_health::dor`.
+    pub dor: Option<(usize, usize)>,
 }
 
 /// The dialog state. Built from a list of issues; the caller owns it.
@@ -143,6 +156,8 @@ pub struct LaunchDialog {
     pub(crate) focus: LaunchFocus,
     pub(crate) mode: LaunchMode,
     pub(crate) budget: LaunchBudget,
+    /// Single-issue dialogs only; `None` draws no readiness line.
+    pub(crate) readiness: Option<LaunchReadiness>,
 }
 
 impl LaunchDialog {
@@ -161,11 +176,20 @@ impl LaunchDialog {
             focus: LaunchFocus::Instructions,
             mode,
             budget: LaunchBudget::default(),
+            readiness: None,
         }
     }
 
     pub fn set_budget(&mut self, budget: LaunchBudget) {
         self.budget = budget;
+    }
+
+    /// Seed the milestone/readiness line (#1493). Multi-issue dialogs draw
+    /// one row per issue and take none.
+    pub fn set_readiness(&mut self, readiness: LaunchReadiness) {
+        if !self.is_multi() {
+            self.readiness = Some(readiness);
+        }
     }
 
     /// The instructions, logical lines joined with `\n`.
@@ -174,25 +198,28 @@ impl LaunchDialog {
     }
 
     /// The footer hints while the dialog is open (Issues, Run queue).
+    /// Per §02.8: `⌃S` launches from any field, `⏎` launches only outside
+    /// the Instructions field (there it is a newline, #1493), and a locked
+    /// dialog names the `b` fix.
     pub fn footer_hints(&self) -> Vec<(&'static str, &'static str)> {
-        if self.is_multi() {
-            vec![
-                ("Enter", "Launch all"),
-                ("Tab", "Instructions/Mode"),
-                ("↑/↓", "Mode"),
-                ("Ctrl+U", "Unified PR"),
-                ("Shift+Enter", "New line"),
-                ("Esc", "Cancel"),
-            ]
+        let mut hints = vec![("⌃S", "Launch")];
+        let enter = if self.focus == LaunchFocus::Instructions {
+            "New line"
         } else {
-            vec![
-                ("Enter", "Launch"),
-                ("Tab", "Instructions/Mode"),
-                ("↑/↓", "Mode"),
-                ("Shift+Enter", "New line"),
-                ("Esc", "Cancel"),
-            ]
+            "Launch"
+        };
+        hints.push(("Enter", enter));
+        hints.push(("Tab", "Instructions/Mode"));
+        if !self.is_multi() {
+            hints.push(("↑/↓", "Mode"));
+        } else {
+            hints.push(("Ctrl+U", "Unified PR"));
         }
+        if self.block_reason().is_some() {
+            hints.push(("b", "Fix budget"));
+        }
+        hints.push(("Esc", "Cancel"));
+        hints
     }
 
     pub fn is_multi(&self) -> bool {
@@ -224,6 +251,12 @@ impl LaunchDialog {
         }
     }
 
+    /// The launch ask: trimmed instructions, `None` when only whitespace.
+    fn launch(&self) -> LaunchAction {
+        let trimmed = self.editor_text().trim().to_string();
+        LaunchAction::Confirm((!trimmed.is_empty()).then_some(trimmed))
+    }
+
     pub fn handle_input(&mut self, event: &Event) -> LaunchAction {
         if let Event::Paste(_) = event {
             if self.focus == LaunchFocus::Instructions {
@@ -243,7 +276,7 @@ impl LaunchDialog {
         let instructions = self.focus == LaunchFocus::Instructions;
         match code {
             KeyCode::Esc => LaunchAction::Cancel,
-            // Shift+Enter inserts a newline while editing.
+            // Shift+Enter keeps inserting a newline while editing.
             KeyCode::Enter if modifiers.contains(KeyModifiers::SHIFT) => {
                 if instructions {
                     let enter = KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE);
@@ -251,12 +284,27 @@ impl LaunchDialog {
                 }
                 LaunchAction::None
             }
-            // Enter launches from any focus stop, unless the budget locks it.
-            KeyCode::Enter if self.block_reason().is_some() => LaunchAction::None,
-            KeyCode::Enter => {
-                let trimmed = self.editor_text().trim().to_string();
-                LaunchAction::Confirm((!trimmed.is_empty()).then_some(trimmed))
+            // In the Instructions field Enter is a newline (#1493): a
+            // newline press can spend money, so only ⌃S launches from there.
+            KeyCode::Enter if instructions => {
+                let enter = KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE);
+                self.editor.input(Event::Key(enter));
+                LaunchAction::None
             }
+            // ⌃S launches from any focus stop; a locked budget keeps it
+            // locked, exactly like `Enter` outside Instructions.
+            KeyCode::Char('s')
+                if modifiers.contains(KeyModifiers::CONTROL)
+                    && self.block_reason().is_some() =>
+            {
+                LaunchAction::None
+            }
+            KeyCode::Char('s') if modifiers.contains(KeyModifiers::CONTROL) => self.launch(),
+            // While the budget locks launch, `b` runs the fix the banner
+            // names; unlocked, it stays a plain letter.
+            KeyCode::Char('b') if self.block_reason().is_some() => LaunchAction::OpenBudgetFix,
+            KeyCode::Enter if self.block_reason().is_some() => LaunchAction::None,
+            KeyCode::Enter => self.launch(),
             KeyCode::Tab | KeyCode::BackTab => {
                 self.focus = if instructions {
                     LaunchFocus::Mode

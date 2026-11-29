@@ -171,7 +171,7 @@ fn rows(d: &LaunchDialog, theme: &Theme, width: usize) -> Vec<Row> {
     if d.block_reason().is_some() {
         rows.push(Row::Gap);
         rows.push(Row::Text(Line::from(Span::styled(
-            "⊘ raise [budget] total_usd in Settings to launch",
+            "⊘ press b to raise [budget] total_usd in Settings",
             Style::default().fg(theme.accent_error),
         ))));
     }
@@ -207,6 +207,29 @@ fn what_rows(d: &LaunchDialog, theme: &Theme, width: usize, rows: &mut Vec<Row>)
             Span::styled(format!("#{n} "), id.add_modifier(Modifier::BOLD)),
             Span::styled(title, text.add_modifier(Modifier::BOLD)),
         ])));
+        // Milestone/readiness line (#1493, §02.8): where the issue sits and
+        // whether it meets the DOR section count.
+        if let Some(r) = &d.readiness {
+            let mut spans = vec![Span::styled(
+                r.milestone
+                    .clone()
+                    .unwrap_or_else(|| "No milestone".to_string()),
+                muted(theme),
+            )];
+            if let Some((have, total)) = r.dor {
+                let ready = have >= total;
+                let style = if ready {
+                    Style::default().fg(theme.accent_success)
+                } else {
+                    warn(theme)
+                };
+                spans.push(Span::styled(
+                    format!(" · {} DOR {have}/{total}", if ready { "✓" } else { "!" }),
+                    style,
+                ));
+            }
+            rows.push(Row::Text(Line::from(spans)));
+        }
         return;
     }
     for (n, title) in d.selected_issues.iter().take(LIST_MAX) {

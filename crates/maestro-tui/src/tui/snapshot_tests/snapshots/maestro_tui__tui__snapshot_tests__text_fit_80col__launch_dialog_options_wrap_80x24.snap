@@ -25,4 +25,4 @@ expression: t.backend()
 "│  │                                                                        │  │"
 "│  │  ⏎ Launch   starts now · no GitHub writes until its PR   Esc cancel    │  │"
 "└──╰────────────────────────────────────────────────────────────────────────╯──┘"
-" Enter Launch   Tab Instructions/Mode   ↑/↓ Mode   Shift+Enter New line ⌃Q quit "
+" ⌃S Launch   Enter New line   Tab Instructions/Mode   ↑/↓ Mode          ⌃Q quit "

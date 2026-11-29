@@ -6,7 +6,7 @@ use crate::tui::navigation::InputMode;
 use crate::tui::navigation::keymap::{KeyBinding, KeyBindingGroup, KeymapProvider};
 use crate::tui::theme::Theme;
 use crate::tui::widgets::launch_dialog::{
-    self, LaunchAction, LaunchBudget, LaunchDialog, LaunchMode,
+    self, LaunchAction, LaunchBudget, LaunchDialog, LaunchMode, LaunchReadiness,
 };
 use crossterm::event::{Event, KeyCode, KeyEvent, KeyEventKind};
 use ratatui::{Frame, layout::Rect};
@@ -107,11 +107,27 @@ impl IssueBrowserScreen {
         self.launch_budget = budget;
     }
 
-    /// Open the launch dialog for `issues`, seeded with the defaults.
+    /// Open the launch dialog for `issues`, seeded with the defaults and
+    /// the single issue's readiness (#1493: milestone + DOR section count).
     fn open_dialog(&mut self, issues: Vec<(u64, String)>) {
         let mode = LaunchMode::from_defaults(self.launch_defaults);
         let mut dialog = LaunchDialog::new(issues, mode);
         dialog.set_budget(self.launch_budget.clone());
+        if let [only] = dialog.selected_issues.as_slice()
+            && let Some(full) = self.issues.iter().find(|i| i.number == only.0)
+        {
+            let dor = crate::milestone_health::dor::check_issue(full);
+            let total = crate::milestone_health::dor::required_sections(dor.issue_type).len();
+            let missing = dor
+                .missing
+                .iter()
+                .filter(|m| matches!(m, crate::milestone_health::types::MissingField::Section(_)))
+                .count();
+            dialog.set_readiness(LaunchReadiness {
+                milestone: full.milestone.map(|m| format!("#{m}")),
+                dor: Some((total - missing, total)),
+            });
+        }
         self.launch_dialog = Some(dialog);
     }
 
@@ -189,6 +205,9 @@ impl Screen for IssueBrowserScreen {
                     .launch_dialog
                     .take()
                     .map_or(ScreenAction::None, |d| launch_action(d, custom_prompt)),
+                // #1493: the fix the banner names — Settings, where
+                // `[budget] total_usd` is raised. The dialog stays open.
+                LaunchAction::OpenBudgetFix => ScreenAction::Push(crate::tui::app::TuiMode::Settings),
                 LaunchAction::None => ScreenAction::None,
             };
         }
