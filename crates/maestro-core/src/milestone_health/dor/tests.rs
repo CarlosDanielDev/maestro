@@ -145,6 +145,54 @@ fn parse_blocked_by_section_weak_when_no_items() {
     assert_eq!(parse_blocked_by_section(body), Some(BlockedBySection::Weak));
 }
 
+/// The DOR reader shares the dag reader's section bounds: split or tabbed
+/// `Blocked By` headers are found, and a bare `##` heading line ends the
+/// section (#1575).
+#[test]
+fn dor_blocked_by_reads_split_header_and_stops_at_bare_heading() {
+    for header in ["##  Blocked  By", "##\tBlocked\tBy", "## Blocked\nBy"] {
+        let body = format!("{header}\n\n- #10 a\n- #11 b\n");
+        assert_eq!(
+            parse_blocked_by_section(&body),
+            Some(BlockedBySection::Issues(vec![10, 11])),
+            "{header:?}"
+        );
+    }
+    let bare = "## Blocked By\n\n- #10 a\n\n##\n- #99\n";
+    assert_eq!(
+        parse_blocked_by_section(&bare),
+        Some(BlockedBySection::Issues(vec![10]))
+    );
+}
+
+/// Normal shapes keep their pre-#1575 results: bullets parse as refs,
+/// `- None` reads as `None`, cross-repo refs and prose stay `Weak`, and
+/// refs after the next `## ` heading are excluded.
+#[test]
+fn parse_blocked_by_section_normal_shapes_match_prior_behavior() {
+    let cases: &[(&str, Option<BlockedBySection>)] = &[
+        ("no section #4", None),
+        ("## Blocked By\n\n- None\n", Some(BlockedBySection::None)),
+        (
+            "## Blocked By\n\n- #42\n",
+            Some(BlockedBySection::Issues(vec![42])),
+        ),
+        (
+            "## Overview\nx\n\n## Blocked By\n\n- #100 first\n- #101 second\n",
+            Some(BlockedBySection::Issues(vec![100, 101])),
+        ),
+        (
+            "## Blocked By\n\n- #10 a\n- #20 b\n\n## Next\n- #99\n",
+            Some(BlockedBySection::Issues(vec![10, 20])),
+        ),
+        ("## Blocked By\n\n- owner/r.s#5\n", Some(BlockedBySection::Weak)),
+        ("## Blocked By\n\ndepends on #7\n", Some(BlockedBySection::Weak)),
+    ];
+    for (body, expected) in cases {
+        assert_eq!(parse_blocked_by_section(body), *expected, "{body:?}");
+    }
+}
+
 #[test]
 fn check_issue_feature_all_sections_passes() {
     let issue = make_feature_issue(1, &[]);
