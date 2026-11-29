@@ -717,25 +717,18 @@ fn append_new_level(section: &str, bullet: &str, blocked_by: &[u64]) -> String {
 /// Counts `#NNN` references inside the `## Blocked By` section of an issue
 /// body. Used by `MilestoneScreen::sorted_issues` to approximate the
 /// dependency level — Level 0 = no dependencies, Level N = depends on N
-/// other issues. Returns 0 if the section is missing or contains "None".
+/// other issues. Section bounds come from the shared dag reader, so split
+/// or tabbed headers are found and a bare `##` heading line ends the
+/// section. Returns 0 if the section is missing or contains "None".
 pub(crate) fn count_blocked_by(body: &str) -> usize {
-    let mut in_section = false;
+    let Some(section) = crate::orchestration::dag::blocked_by_section(body) else {
+        return 0;
+    };
     let mut count = 0usize;
-    for line in body.lines() {
+    for line in section.lines() {
         let trimmed = line.trim();
-        if trimmed.starts_with("## ") {
-            in_section = trimmed.eq_ignore_ascii_case("## blocked by");
-            continue;
-        }
-        if !in_section {
-            continue;
-        }
         if trimmed.is_empty() {
             continue;
-        }
-        // Stop counting once we hit the next section.
-        if trimmed.starts_with('#') && !trimmed.starts_with("#") {
-            break;
         }
         // A line like "- #123 title" or "* #45 ..." or "- None"
         let after_bullet = trimmed.trim_start_matches(['-', '*', ' ']);
@@ -986,6 +979,41 @@ mod tests {
     fn count_blocked_by_counts_issue_references() {
         let body = "## Overview\nx\n\n## Blocked By\n\n- #100 first\n- #101 second\n";
         assert_eq!(count_blocked_by(body), 2);
+    }
+
+    /// The screen reads the section through the shared dag reader: split or
+    /// tabbed `Blocked By` headers are found, and a bare `##` heading line
+    /// ends the section (#1575).
+    #[test]
+    fn milestone_count_blocked_by_reads_split_header_and_stops_at_bare_heading() {
+        for header in ["##  Blocked  By", "##\tBlocked\tBy", "## Blocked\nBy"] {
+            let body = format!("{header}\n\n- #10 a\n- #11 b\n");
+            assert_eq!(count_blocked_by(&body), 2, "{header:?}");
+        }
+        let bare = "## Blocked By\n\n- #10 a\n\n##\n- #99\n";
+        assert_eq!(count_blocked_by(bare), 1);
+    }
+
+    /// Normal shapes keep their pre-#1575 results: bullets count; `None`,
+    /// prose refs and cross-repo refs do not; refs after the next `## `
+    /// heading are excluded.
+    #[test]
+    fn count_blocked_by_normal_shapes_match_prior_behavior() {
+        let cases: &[(&str, usize)] = &[
+            ("", 0),
+            ("## Blocked By\n\n- None\n", 0),
+            ("## Blocked By\n\n- #42\n", 1),
+            (
+                "## Overview\nx\n\n## Blocked By\n\n- #100 first\n- #101 second\n",
+                2,
+            ),
+            ("## Blocked By\n\n- #10 a\n- #20 b\n\n## Next\n- #99\n", 2),
+            ("## Blocked By\n\n- owner/r.s#5\n", 0),
+            ("## Blocked By\n\ndepends on #7\n", 0),
+        ];
+        for (body, expected) in cases {
+            assert_eq!(count_blocked_by(body), *expected, "{body:?}");
+        }
     }
 
     #[test]
