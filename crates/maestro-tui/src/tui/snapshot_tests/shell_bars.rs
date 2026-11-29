@@ -115,7 +115,10 @@ fn crumb_bar_shows_draft_saved_in_issue_wizard() {
     let t = draw(&mut app, 80, 24);
     let out = format!("{}", t.backend());
     assert!(out.contains("● draft saved"), "crumb bar:\n{out}");
-    assert!(!out.contains("Esc back  ? help"), "no default hints:\n{out}");
+    assert!(
+        !out.contains("Esc back  ? help"),
+        "no default hints:\n{out}"
+    );
     assert_snapshot!(t.backend());
 }
 
