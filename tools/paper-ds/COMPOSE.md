@@ -227,9 +227,13 @@ Wide 168 and the Kit (2026-11-27). Work list: CONTINUE.md "Work list".
 0. **Once per session:** load the Paper tools (`write_html`, `get_children`,
    `find_nodes`, `get_screenshot`, `get_node_info`, `update_styles`,
    `delete_nodes`, `move_nodes`, `finish_working_on_nodes`), then call
-   `get_guide({topic:"paper-mcp-instructions"})`. File id
-   `01M8FG4S9V80Y30XXTSKC8TWWW`, Page 1. Node ids change between sessions:
-   always look them up by layer name.
+   `get_guide({topic:"paper-mcp-instructions"})`. The Paper file id is not
+   stored in this repo. Work on the Paper file the owner has open: the Paper
+   MCP tools use it when `fileId` is omitted. If a script needs the id, export
+   `PAPER_FILE_ID` locally from the owner's copy (it is in the file's Paper
+   link). The repo secret `PAPER_FILE_ID` is write-only — only GitHub Actions
+   can read it — so it is not a place to look the id up. Page 1.
+   Node ids change between sessions: always look them up by layer name.
 1. **Find the target.** `find_nodes` / `get_children` by layer name: the
    artboard (e.g. "02 Home: Mission Control"), then its frame "Screens" (or
    the frame that holds the mock), then the PNG frame for the mock (e.g.

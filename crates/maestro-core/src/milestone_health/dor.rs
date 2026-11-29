@@ -75,9 +75,11 @@ pub fn check_issues(issues: &[Issue]) -> Vec<DorResult> {
 }
 
 /// Return `Some(BlockedBySection::*)` when the body has a `## Blocked By`
-/// heading; `None` if absent.
+/// heading; `None` if absent. Section bounds come from the shared dag
+/// reader, so split or tabbed headers are found and a bare `##` heading
+/// line ends the section (#1575).
 pub fn parse_blocked_by_section(body: &str) -> Option<BlockedBySection> {
-    let content = section_body(body, "Blocked By")?;
+    let content = crate::orchestration::dag::blocked_by_section(body)?;
     let mut numbers: Vec<u64> = Vec::new();
     let mut saw_none = false;
     let mut saw_item = false;

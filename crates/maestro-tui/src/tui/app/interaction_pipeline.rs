@@ -92,11 +92,20 @@ impl App {
                 .as_ref()
                 .is_some_and(crate::config::trust::has_executable_agent_config)
         {
-            self.activity_log.push_simple(
-                format!("#{issue_number}"),
-                "Interaction blocked: workspace config is not trusted and declares agent commands (run `maestro trust`)".into(),
-                LogLevel::Error,
-            );
+            // #1482: while the chat for this issue is open, the block already
+            // surfaces once as the screen's "turn failed" WARN (plus the
+            // System turn) via fail_interaction_turn — same rule as #1470.
+            // Push the ERR only when no chat would take that WARN, so one
+            // block is never two alerts, and never zero.
+            let chat_open = (self.screen_state.interaction_screen.as_ref())
+                .is_some_and(|screen| screen.is_for_issue(issue_number));
+            if !chat_open {
+                self.activity_log.push_simple(
+                    format!("#{issue_number}"),
+                    "Interaction blocked: workspace config is not trusted and declares agent commands (run `maestro trust`)".into(),
+                    LogLevel::Error,
+                );
+            }
             self.fail_interaction_turn(
                 issue_number,
                 "blocked: workspace config is not trusted (run `maestro trust`)".to_string(),

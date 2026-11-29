@@ -8,7 +8,9 @@ use ratatui::{Terminal, backend::TestBackend};
 
 use super::promote;
 use super::usage::{empty_app, session, tokens};
+use crate::session::role::Role;
 use crate::session::types::SessionStatus;
+use crate::tui::agent_graph::personalities::{glyph_for_role, role_abbrev};
 use crate::tui::app::App;
 use crate::tui::ui;
 
@@ -89,4 +91,77 @@ fn files_lens_compact() {
         "editors on the contested row:\n{out}"
     );
     assert_snapshot!(out);
+}
+
+/// #1447: one snapshot per role sprite, as the Wide detail card draws the
+/// selected agent (§02.20: the sprite is a nerd-font line block, Wide
+/// only, coloured by status). The fixture varies only the role of #407,
+/// the agent the lens opens on; everything else is `lens_app`.
+fn sprite_app(role: Role) -> App {
+    assert!(
+        crate::tui::icons::use_nerd_font(),
+        "the sprite draws only on a nerd-font terminal"
+    );
+    let mut app = lens_app();
+    app.pool
+        .find_by_issue_mut(407)
+        .expect("fixture agent #407")
+        .session
+        .role = role;
+    app
+}
+
+/// Tripwires before the snapshot: the right agent is selected, the card
+/// names the role, and the sprite's first row really drew.
+fn assert_sprite_drew(out: &str, role: Role) {
+    assert!(out.contains("auth-refactor"), "selected agent #407:\n{out}");
+    assert!(
+        out.contains(role_abbrev(role)),
+        "the card names the role {role:?}:\n{out}"
+    );
+    let head: String = glyph_for_role(role).rows()[0].iter().collect();
+    assert!(
+        out.contains(&format!(" {head}")),
+        "sprite of {role:?}:\n{out}"
+    );
+}
+
+#[test]
+fn files_lens_card_sprite_implementer() {
+    let mut app = sprite_app(Role::Implementer);
+    let out = draw(&mut app, 160, 40);
+    assert_sprite_drew(&out, Role::Implementer);
+    assert_snapshot!("files_lens_card_sprite_implementer", out);
+}
+
+#[test]
+fn files_lens_card_sprite_orchestrator() {
+    let mut app = sprite_app(Role::Orchestrator);
+    let out = draw(&mut app, 160, 40);
+    assert_sprite_drew(&out, Role::Orchestrator);
+    assert_snapshot!("files_lens_card_sprite_orchestrator", out);
+}
+
+#[test]
+fn files_lens_card_sprite_reviewer() {
+    let mut app = sprite_app(Role::Reviewer);
+    let out = draw(&mut app, 160, 40);
+    assert_sprite_drew(&out, Role::Reviewer);
+    assert_snapshot!("files_lens_card_sprite_reviewer", out);
+}
+
+#[test]
+fn files_lens_card_sprite_docs() {
+    let mut app = sprite_app(Role::Docs);
+    let out = draw(&mut app, 160, 40);
+    assert_sprite_drew(&out, Role::Docs);
+    assert_snapshot!("files_lens_card_sprite_docs", out);
+}
+
+#[test]
+fn files_lens_card_sprite_devops() {
+    let mut app = sprite_app(Role::DevOps);
+    let out = draw(&mut app, 160, 40);
+    assert_sprite_drew(&out, Role::DevOps);
+    assert_snapshot!("files_lens_card_sprite_devops", out);
 }
