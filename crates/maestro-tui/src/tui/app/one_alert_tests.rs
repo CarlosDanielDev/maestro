@@ -172,3 +172,124 @@ async fn non_interaction_spawn_failure_still_alerts() {
     assert_eq!(failure.len(), 1, "one failure, one alert: {failure:?}");
     assert_eq!(failure[0].level, LogLevel::Error, "{failure:?}");
 }
+
+/// An app whose workspace is untrusted and whose config declares an
+/// executable agent command — the exact two inputs the trust gate (#1045)
+/// consults before any interaction turn spawns. The `_dir` TempDir must stay
+/// bound for the whole test: the app's state store lives inside it.
+#[cfg(unix)]
+fn untrusted_trust_app(tag: &str) -> (App, tempfile::TempDir) {
+    use crate::config::{Config, LoadedConfig};
+    use crate::session::worktree::MockWorktreeManager;
+    use crate::setup::setup_app_from_config_with_trust;
+    use crate::state::store::StateStore;
+
+    let dir = tempfile::tempdir().unwrap();
+    let toml_body = format!(
+        r#"[project]
+repo = "owner/repo"
+base_branch = "main"
+[sessions]
+[budget]
+per_session_usd = 5.0
+total_usd = 50.0
+alert_threshold_pct = 80
+[notifications]
+[agents]
+default = "claude"
+[agents.claude]
+kind = "claude"
+command = "/usr/local/bin/agent-{tag}"
+"#,
+    );
+    let config: Config = toml::from_str(&toml_body).unwrap();
+    let app = setup_app_from_config_with_trust(
+        LoadedConfig {
+            config,
+            path: dir.path().join("maestro.toml"),
+        },
+        StateStore::new(dir.path().join("state.json")),
+        Box::new(MockWorktreeManager::new()),
+        None,
+        false,
+        false,
+    );
+    (app, dir)
+}
+
+/// #1482: a trust-blocked turn with the chat open raises exactly one alert
+/// naming `maestro trust` (the screen's "turn failed" WARN) and one System
+/// turn — never also the background ERR. The send goes through `handle_key`
+/// (drawn terminal ≥ 80x24 so the size guard lets the keys through).
+#[cfg(unix)]
+#[tokio::test]
+async fn trust_blocked_turn_raises_one_alert() {
+    let (mut app, _dir) = untrusted_trust_app("chat-1482");
+    app.pool
+        .create_interaction_session(1482, false, "opus".into(), "orchestrator".into(), None);
+    let managed = app
+        .pool
+        .interactive_managed(1482)
+        .expect("interaction just created");
+    app.screen_state.interaction_screen =
+        Some(crate::tui::screens::InteractionScreen::for_managed(managed));
+    app.tui_mode = crate::tui::app::TuiMode::Interaction;
+
+    let mut terminal = Terminal::new(TestBackend::new(100, 30)).unwrap();
+    terminal.draw(|f| crate::tui::ui::draw(f, &mut app)).unwrap();
+    for c in "hi".chars() {
+        handle_key(&mut app, KeyEvent::new(KeyCode::Char(c), KeyModifiers::NONE)).await;
+    }
+    handle_key(&mut app, KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE)).await;
+
+    // The main loop executes the queued send directly (#947).
+    let commands = std::mem::take(&mut app.pending_commands);
+    assert_eq!(commands.len(), 1, "setup: Enter queued exactly the send");
+    for cmd in commands {
+        if let crate::tui::app::TuiCommand::SendInteractionTurn {
+            issue_number,
+            prompt,
+            model,
+        } = cmd
+        {
+            app.dispatch_interaction_turn(issue_number, prompt, model).await;
+        }
+    }
+
+    let alerts = app.activity_log.take_alerts();
+    assert_eq!(alerts.len(), 1, "one block, one alert: {alerts:?}");
+    assert!(
+        alerts[0].message.contains("maestro trust"),
+        "the one alert must say what to do: {alerts:?}"
+    );
+    assert_eq!(alerts[0].level, LogLevel::Warn, "{alerts:?}");
+    let managed = app
+        .pool
+        .interactive_managed(1482)
+        .expect("interaction stays alive");
+    let system_turns = (managed.session.turns.iter())
+        .filter(|t| t.role == TurnRole::System)
+        .count();
+    assert_eq!(system_turns, 1, "one System turn in the chat");
+}
+
+/// #1482: a trust-blocked turn with no chat open still raises exactly one
+/// alert (never zero) — the background ERR.
+#[cfg(unix)]
+#[tokio::test]
+async fn trust_blocked_background_turn_raises_one_alert() {
+    let (mut app, _dir) = untrusted_trust_app("bg-1482");
+    app.pool
+        .create_interaction_session(1482, false, "opus".into(), "orchestrator".into(), None);
+
+    app.dispatch_interaction_turn(1482, "do the work".into(), "opus".into())
+        .await;
+
+    let alerts = app.activity_log.take_alerts();
+    assert_eq!(alerts.len(), 1, "never silent, never two: {alerts:?}");
+    assert!(
+        alerts[0].message.contains("maestro trust"),
+        "the one alert must say what to do: {alerts:?}"
+    );
+    assert_eq!(alerts[0].level, LogLevel::Error, "{alerts:?}");
+}
