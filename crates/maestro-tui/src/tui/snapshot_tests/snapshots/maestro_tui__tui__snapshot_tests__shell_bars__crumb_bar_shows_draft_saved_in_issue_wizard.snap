@@ -1,0 +1,28 @@
+---
+source: crates/maestro-tui/src/tui/snapshot_tests/shell_bars.rs
+expression: t.backend()
+---
+" MAESTRO  0.33.1 │ ○ no agents │ $0.00 spent │ TQ:OFF                           "
+" Home › New issue                                                 ● draft saved "
+" Step 1/5 · Basics   ●○○○○   next Details                               feature "
+" Draft 2/5 ready   ✗ Overview                                                   "
+"┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━[ Title * ]━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓"
+"┃draft title                                                                   ┃"
+"┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛"
+"┌─────────────────────────────[ Type  (←/→ f/b) ]──────────────────────────────┐"
+"│ ● Feature   ○ Bug   Bug adds Current behavior, Steps to reproduce and the bug│"
+"└──────────────────────────────────────────────────────────────────────────────┘"
+"┌────────────────────────────────[ Overview * ]────────────────────────────────┐"
+"│                                                                              │"
+"│                                                                              │"
+"│                                                                              │"
+"│                                                                              │"
+"│                                                                              │"
+"│                                                                              │"
+"│                                                                              │"
+"│                                                                              │"
+"│                                                                              │"
+"│                                                                              │"
+"│                                                                              │"
+"└──────────────────────────────────────────────────────────────────────────────┘"
+" Tab field / type   Shift+Enter newline   Enter next   Esc close        ⌃Q quit "

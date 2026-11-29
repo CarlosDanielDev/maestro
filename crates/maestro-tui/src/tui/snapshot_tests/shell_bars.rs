@@ -101,6 +101,24 @@ fn issue_wizard_shows_crumb_bar_not_tab_bar() {
     assert_snapshot!(t.backend());
 }
 
+/// #1492: a typed draft shows `● draft saved` in the CrumbBar's state slot,
+/// replacing the default `Esc back  ? help`.
+#[test]
+fn crumb_bar_shows_draft_saved_in_issue_wizard() {
+    let mut app = shell_app(TuiMode::IssueWizard);
+    app.nav_stack.push(TuiMode::Landing);
+    app.screen_state
+        .issue_wizard_screen
+        .as_mut()
+        .expect("shell_app installs the issue wizard")
+        .paste_text_into_focused("draft title");
+    let t = draw(&mut app, 80, 24);
+    let out = format!("{}", t.backend());
+    assert!(out.contains("● draft saved"), "crumb bar:\n{out}");
+    assert!(!out.contains("Esc back  ? help"), "no default hints:\n{out}");
+    assert_snapshot!(t.backend());
+}
+
 #[test]
 fn footer_pins_quit() {
     for mode in [TuiMode::Dashboard, TuiMode::IssueWizard, TuiMode::Dashboard] {
