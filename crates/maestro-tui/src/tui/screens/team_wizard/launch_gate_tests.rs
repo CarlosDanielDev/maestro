@@ -217,10 +217,9 @@ fn launch_on_plan() -> TeamWizardScreen {
     s.set_launch_team_for_test("default-coder");
     s.set_launch_input_for_test(LaunchInputKind::IssueSet, None);
     s.set_launch_manual_issues_for_test(vec![10]);
-    let metas: HashMap<u64, IssueMeta> =
-        [(10, make_issue_meta(10, IssueState::Open, None, &[]))]
-            .into_iter()
-            .collect();
+    let metas: HashMap<u64, IssueMeta> = [(10, make_issue_meta(10, IssueState::Open, None, &[]))]
+        .into_iter()
+        .collect();
     s.apply_issue_metas(metas);
     s.set_launch_step_for_test(LaunchStep::Plan);
     s

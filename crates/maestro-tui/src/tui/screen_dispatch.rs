@@ -1869,12 +1869,10 @@ docs = "claude"
         screen.set_launch_team_for_test("mixed-coder");
         screen.set_launch_input_for_test(LaunchInputKind::IssueSet, None);
         screen.set_launch_manual_issues_for_test(vec![10]);
-        let metas: HashMap<u64, IssueMeta> = [(
-            10,
-            make_issue_meta(10, IssueState::Open, None, &[]),
-        )]
-        .into_iter()
-        .collect();
+        let metas: HashMap<u64, IssueMeta> =
+            [(10, make_issue_meta(10, IssueState::Open, None, &[]))]
+                .into_iter()
+                .collect();
         screen.apply_issue_metas(metas);
         screen.set_launch_step_for_test(LaunchStep::Plan);
         screen.build_plan_preview_for_test();
