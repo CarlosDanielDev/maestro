@@ -44,3 +44,11 @@ __pycache__/
 !.env.example
 
 .superpowers/
+
+# paper-ds generator outputs (tools/paper-ds scripts; regenerated, never committed)
+tools/paper-ds/out/
+tools/paper-ds/compose-out/
+tools/paper-ds/.tmp/
+tools/paper-ds-png/
+tools/paper-ds-png-grid/
+tools/paper-ds-png-v4/

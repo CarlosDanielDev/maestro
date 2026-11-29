@@ -38,3 +38,30 @@ Design System, TUI catalog, v1 draft, 44 modes"). Check with
 |------|--------|
 | `index.html` | `2dcf86203300e0be4464127b8fbd09c7f37bc2149fcfe5b86ebef3fd414a11a2` |
 | `flow-map.excalidraw` | `9f7949f2fa8fd463ac9280b80647298881dafe57d922176b4970e717155d2b0d` |
+
+## Paper mirror
+
+The Paper file "maestro" (the Paper desktop app) mirrors `index.html` as
+editable, token-driven TUI mocks. It is **generated**: the terminal mocks are
+extracted from `index.html` by the scripts in `tools/paper-ds/` and placed
+into Paper from that output. Rules:
+
+- Do not edit mock structure in Paper (frames, rows, panels). Structure is
+  owned by `index.html` + the generator; a hand edit is lost on the next
+  regenerate.
+- Token edits in Paper (colors, fonts via `--color-*` / `--font-term`) are
+  **experiments** only: copy an accepted value back into `index.html` (and the
+  theme in `docs/tui-design-system.md`) before it counts as design.
+- Regenerate commands (from the repo root; needs Google Chrome Canary; outputs
+  are git-ignored):
+
+  ```sh
+  cd tools/paper-ds
+  python3 extract.py          # index.html -> out/*.json (mock inventory)
+  python3 compose.py          # out/*.json -> compose-out/ (Paper markup, in parts)
+  python3 verify.py           # pixel-check compose output vs reference PNGs
+  python3 render_grid.py      # out/*.json -> ../paper-ds-png-grid/ reference PNGs
+  ```
+
+  See `tools/paper-ds/README.md` and `tools/paper-ds/COMPOSE.md` for options
+  and the step-by-step Paper placement recipe.
