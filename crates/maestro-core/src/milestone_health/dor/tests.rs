@@ -160,7 +160,7 @@ fn dor_blocked_by_reads_split_header_and_stops_at_bare_heading() {
     }
     let bare = "## Blocked By\n\n- #10 a\n\n##\n- #99\n";
     assert_eq!(
-        parse_blocked_by_section(&bare),
+        parse_blocked_by_section(bare),
         Some(BlockedBySection::Issues(vec![10]))
     );
 }
