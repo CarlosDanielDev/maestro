@@ -236,9 +236,15 @@ async fn trust_blocked_turn_raises_one_alert() {
     app.tui_mode = crate::tui::app::TuiMode::Interaction;
 
     let mut terminal = Terminal::new(TestBackend::new(100, 30)).unwrap();
-    terminal.draw(|f| crate::tui::ui::draw(f, &mut app)).unwrap();
+    terminal
+        .draw(|f| crate::tui::ui::draw(f, &mut app))
+        .unwrap();
     for c in "hi".chars() {
-        handle_key(&mut app, KeyEvent::new(KeyCode::Char(c), KeyModifiers::NONE)).await;
+        handle_key(
+            &mut app,
+            KeyEvent::new(KeyCode::Char(c), KeyModifiers::NONE),
+        )
+        .await;
     }
     handle_key(&mut app, KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE)).await;
 
@@ -252,7 +258,8 @@ async fn trust_blocked_turn_raises_one_alert() {
             model,
         } = cmd
         {
-            app.dispatch_interaction_turn(issue_number, prompt, model).await;
+            app.dispatch_interaction_turn(issue_number, prompt, model)
+                .await;
         }
     }
 
