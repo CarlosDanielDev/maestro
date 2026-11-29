@@ -185,8 +185,14 @@ fn parse_blocked_by_section_normal_shapes_match_prior_behavior() {
             "## Blocked By\n\n- #10 a\n- #20 b\n\n## Next\n- #99\n",
             Some(BlockedBySection::Issues(vec![10, 20])),
         ),
-        ("## Blocked By\n\n- owner/r.s#5\n", Some(BlockedBySection::Weak)),
-        ("## Blocked By\n\ndepends on #7\n", Some(BlockedBySection::Weak)),
+        (
+            "## Blocked By\n\n- owner/r.s#5\n",
+            Some(BlockedBySection::Weak),
+        ),
+        (
+            "## Blocked By\n\ndepends on #7\n",
+            Some(BlockedBySection::Weak),
+        ),
     ];
     for (body, expected) in cases {
         assert_eq!(parse_blocked_by_section(body), *expected, "{body:?}");
