@@ -431,10 +431,10 @@ fn launch_plan_enter_is_noop_when_preflight_blocking() {
     let mut s = fresh();
     s.switch_mode(TeamWizardMode::Launch);
     s.launch_step = LaunchStep::Plan;
-    s.launch.preflight = Some(Err(super::types::PreflightSummary {
+    s.launch.preflight = Some(super::types::PreflightSummary {
         blocking: vec![super::types::PreflightBlock::MissingClaudeInMinAgents],
         warnings: vec![],
-    }));
+    });
     s.handle_input(&key_event(KeyCode::Enter), InputMode::Normal);
     assert_eq!(s.launch_step(), LaunchStep::Plan);
     assert_eq!(s.launch_phase(), LaunchPhase::Editing);
@@ -510,7 +510,11 @@ fn planned_issue(n: u64) -> TeamWizardScreen {
     s.apply_issue_metas(metas);
     s.set_launch_step_for_test(LaunchStep::Plan);
     s.build_plan_preview_for_test();
-    assert_eq!(s.launch.preflight, Some(Ok(())), "fixture preflight is ok");
+    assert!(
+        s.launch.preflight.as_ref().is_some_and(|p| p.is_clean()),
+        "fixture preflight is ok: {:?}",
+        s.launch.preflight
+    );
     s
 }
 

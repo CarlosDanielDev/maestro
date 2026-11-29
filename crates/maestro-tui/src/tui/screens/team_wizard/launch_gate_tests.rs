@@ -208,11 +208,8 @@ fn team_launch_blocked_by_the_pre_spawn_gate_never_launches() {
     assert!(drawn.contains("over the cap"), "{drawn}");
 }
 
-/// #1495: the cache `screen_dispatch::populate_team_wizard_data` seeds before
-/// any real check ran (`available`, message `SEEDED_HEALTH_MESSAGE`) is not a
-/// health check — launch preflight fails closed on it until a check ran.
-#[test]
-fn seeded_health_is_not_available_in_preflight() {
+/// Launch on Plan & launch for one open issue, ready for a health cache.
+fn launch_on_plan() -> TeamWizardScreen {
     let mut s = TeamWizardScreen::new(Default::default());
     s.apply_resolved_teams(vec![team()]);
     s.set_known_agents(vec!["claude".into()]);
@@ -220,22 +217,78 @@ fn seeded_health_is_not_available_in_preflight() {
     s.set_launch_team_for_test("default-coder");
     s.set_launch_input_for_test(LaunchInputKind::IssueSet, None);
     s.set_launch_manual_issues_for_test(vec![10]);
+    let metas: HashMap<u64, IssueMeta> =
+        [(10, make_issue_meta(10, IssueState::Open, None, &[]))]
+            .into_iter()
+            .collect();
+    s.apply_issue_metas(metas);
     s.set_launch_step_for_test(LaunchStep::Plan);
-    s.apply_health_check(vec![crate::agent_provider::types::AgentHealthCheck {
-        provider_id: crate::agent_provider::types::AgentProviderId::new("claude"),
-        available: true,
+    s
+}
+
+fn health_entry(
+    id: &str,
+    available: bool,
+    message: &str,
+) -> crate::agent_provider::types::AgentHealthCheck {
+    crate::agent_provider::types::AgentHealthCheck {
+        provider_id: crate::agent_provider::types::AgentProviderId::new(id),
+        available,
         version: None,
-        message: SEEDED_HEALTH_MESSAGE.into(),
-    }]);
+        message: message.into(),
+    }
+}
+
+/// #1495 (owner decision, round 2): the cache
+/// `screen_dispatch::populate_team_wizard_data` seeds before any real check
+/// ran (`available`, message `SEEDED_HEALTH_MESSAGE`) is not a check. Nothing
+/// in the TUI can turn it into one, so blocking would deadlock every launch:
+/// it warns instead and Launch still goes ahead. Rewrites round 1's
+/// `seeded_health_is_not_available_in_preflight`, which pinned the block.
+#[test]
+fn seeded_health_is_a_warning_not_a_blocker() {
+    let mut s = launch_on_plan();
+    s.apply_health_check(vec![health_entry("claude", true, SEEDED_HEALTH_MESSAGE)]);
     s.build_plan_preview_for_test();
-    let Err(summary) = s.launch_payload().preflight.clone().expect("plan built") else {
-        panic!("seeded (unchecked) health passed launch preflight");
-    };
+    let summary = s.launch_payload().preflight.clone().expect("plan built");
+    assert!(
+        summary.blocking.is_empty(),
+        "seeded (unchecked) health must not block: {summary:?}"
+    );
+    assert!(
+        summary
+            .warnings
+            .iter()
+            .any(|w| w.contains("not checked (seeded)") && w.contains("claude")),
+        "the seeded agent must warn: {summary:?}"
+    );
+
+    // Plan `Enter` still opens the dialog: nothing blocks the launch.
+    s.handle_input(&key_event(KeyCode::Enter), InputMode::Normal);
+    assert_eq!(s.launch_phase(), LaunchPhase::Dialog);
+}
+
+/// A real check that reported `available: false` blocks exactly as before.
+#[test]
+fn real_unavailable_health_still_blocks_preflight() {
+    let mut s = launch_on_plan();
+    s.apply_health_check(vec![health_entry("claude", false, "not installed")]);
+    s.build_plan_preview_for_test();
+    let summary = s.launch_payload().preflight.clone().expect("plan built");
+    assert!(
+        !summary.is_clean(),
+        "a real failure must block: {summary:?}"
+    );
     assert!(
         summary.blocking.iter().any(|b| matches!(
             b,
-            PreflightBlock::AgentUnhealthy { agent_id, .. } if agent_id.as_str() == "claude"
+            PreflightBlock::AgentUnhealthy { agent_id, message }
+                if agent_id.as_str() == "claude" && message == "not installed"
         )),
-        "no blocking entry for the unchecked agent: {summary:?}"
+        "no blocking entry for the failed agent: {summary:?}"
     );
+    assert!(summary.warnings.is_empty(), "{summary:?}");
+
+    s.handle_input(&key_event(KeyCode::Enter), InputMode::Normal);
+    assert_eq!(s.launch_phase(), LaunchPhase::Editing, "no dialog");
 }
