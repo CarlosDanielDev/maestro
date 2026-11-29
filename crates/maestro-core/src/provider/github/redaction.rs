@@ -25,7 +25,12 @@ use std::sync::OnceLock;
 /// `"api_key": "x"`, HTTP headers `X-Api-Key: x` — #1576); a name may
 /// carry a closing single or double quote (JSON/YAML quoted names),
 /// and an unquoted colon value masks through end of line (header
-/// values can contain spaces). A name qualifies when one of KEY(S),
+/// values can contain spaces) but cannot begin with `:` — so the
+/// first colon of a Rust `::` path never opens a mask and cargo test
+/// names and panic locations stay readable (#1576 round 2; the
+/// second `:` of `::` is unreachable as a separator because the
+/// separator must abut the name and the name class has no `:`).
+/// A name qualifies when one of KEY(S),
 /// TOKEN(S),
 /// SECRET(S), PASSWORD(S), PASSWD(S), CREDENTIAL(S) or AUTH(S) appears
 /// with any name characters before it (no underscore required, and the
@@ -45,7 +50,7 @@ pub fn redact_secrets(s: &str) -> String {
     static TOKEN: OnceLock<regex::Regex> = OnceLock::new();
     let named_value = NAMED_VALUE.get_or_init(|| {
         regex::Regex::new(
-            r#"\b((?:[A-Za-z0-9_][A-Za-z0-9_]*?)?(?i:KEYS?|TOKENS?|SECRETS?|PASSWORDS?|PASSWDS?|CREDENTIALS?|AUTHS?)(?:_[A-Za-z0-9_]*|[0-9]+)?["']?)(?:(=)(?:"(?:[^"\\\n]|\\.?)*(?:"|(?m:$))|'(?:[^'\\\n]|\\.?)*(?:'|(?m:$))|\S+)|(:[ \t]?)(?:"(?:[^"\\\n]|\\.?)*(?:"|(?m:$))|'(?:[^'\\\n]|\\.?)*(?:'|(?m:$))|.*))"#,
+            r#"\b((?:[A-Za-z0-9_][A-Za-z0-9_]*?)?(?i:KEYS?|TOKENS?|SECRETS?|PASSWORDS?|PASSWDS?|CREDENTIALS?|AUTHS?)(?:_[A-Za-z0-9_]*|[0-9]+)?["']?)(?:(=)(?:"(?:[^"\\\n]|\\.?)*(?:"|(?m:$))|'(?:[^'\\\n]|\\.?)*(?:'|(?m:$))|\S+)|(:[ \t]?)(?:"(?:[^"\\\n]|\\.?)*(?:"|(?m:$))|'(?:[^'\\\n]|\\.?)*(?:'|(?m:$))|[^\n:].*))"#,
         )
         .unwrap()
     });

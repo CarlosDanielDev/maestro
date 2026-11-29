@@ -360,6 +360,21 @@ fn redacts_colon_separated_secret_values() {
             "X-Api-Key: abc def ghi",
             "X-Api-Key: [REDACTED]",
         ),
+        (
+            "escaped quote",
+            "password: \"a\\\"b\" rest",
+            "password: [REDACTED] rest",
+        ),
+        (
+            "unclosed quote",
+            "secret: 'two open words",
+            "secret: [REDACTED]",
+        ),
+        (
+            "trailing backslash",
+            "secret: 'two words\\",
+            "secret: [REDACTED]",
+        ),
     ];
     for (label, input, masked) in cases {
         let out = redact_secrets(input);
@@ -367,8 +382,8 @@ fn redacts_colon_separated_secret_values() {
     }
 }
 
-/// Ordinary colon lines carry no secret-looking name and must stay
-/// readable (#1576).
+/// Colon lines with no secret-looking name stay readable — Rust `::`
+/// paths must not open a mask, or test names/panic locations vanish.
 #[test]
 fn keeps_non_secret_colon_lines() {
     let kept = "\
@@ -376,6 +391,10 @@ name: maestro
 \"version\": \"1.0\"
 Content-Type: text/plain
 see https://example.com for details
+test tui::screens::dashboard::tokens::tests::foo ... FAILED
+thread 'app::gh_auth_tests::x' panicked at crates/x/src/gh_auth_tests.rs:12:5:
+quota::credentials::load
+crate::keymap::Key
 ";
     assert_eq!(redact_secrets(kept), kept);
 }
