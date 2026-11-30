@@ -878,6 +878,15 @@ first. One entry per decision.
 - **Differs from the target:** the target's notice is first-open only and says what is read, that nothing leaves the machine, and that `m` hides prompts; this ships only the conditional "what is read" line — mask levels are their own scope, and "nothing leaves the machine" stays out of the one-liner because the note must fit one row beside the filter.
 - **Source:** #1092.
 
+## 2026-11-30 — The PRD doc strip and section health ship first; reset and export use the confirm widgets
+
+- **What:** the PRD header is a one-row doc strip: `.maestro/prd.toml`, six health glyphs (`✓` complete, `!` thin, `○` empty), `n/6 complete`, then the existing save and sync chips. Each section row in the list shows its glyph before its label. `[R]` opens a `TypedConfirm` (word `reset`) that writes `.maestro/prd.toml.bak` before it removes the file. `[e]` writes at once when `PRD.md` is absent or is the file maestro wrote last; over any other file, the first `⏎` arms an `ArmedEnter` and a second `⏎` within 3 s writes.
+- **Why:** #1270 (Done-when items 1 to 4). Reset destroys hand-written goals and stakeholders, so it gets the typed control. Export over a hand-written `PRD.md` silently replaces it, so it gets the armed control.
+- **Section:** `§02.5` PRD (`docs/design-system/index.html`): "Doc strip", "Export confirm", "Poka-yoke on this screen".
+- **ADR (three sentences):** Reset uses the typed confirm, because it destroys local work and the typed word is the control for destruction. Export uses armed-Enter, because it overwrites a file outside maestro's own store and the armed bar shows the file before the second press. Rejected: armed-Enter for reset (one double-press is the same mistake the old `R R` made).
+- **Differs from the target:** not built yet, and kept out of this PR: the two-line section rows with summaries, the Next steps panel, the wide Sources and Export preview columns, the Explore layout inside the PRD shell, the pull-result toast with undo, the `Esc` draft keep, and the 10-second save chip becoming persistent. The `synced_at` field is set on pull but is written to disk only on the next save, so pull age does not survive a restart yet. The `.bak` is one file: a second reset overwrites the first backup.
+- **Source:** #1270.
+
 ## 2026-11-30 — Project stats loads in three independent sections; the milestone risk verdict uses due date and pace
 
 - **What:** the Stats screen keeps its current layout, but each part (Issues, Milestones, and local Sessions / Recent activity) has its own `Section::{Loading, Ready, Failed}` state. Local data draws on the first frame, before any GitHub call. A failed part says why and how to retry, and the other parts keep their data. Milestone rows gain a RISK column: `! at risk`, `✓ on track` or `○ no due`. When the tab is opened again, cached sections keep their data and show their age in the panel title (`Issues · 3m ago`), and failed sections fetch again.

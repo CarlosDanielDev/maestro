@@ -7,9 +7,11 @@
 #![cfg_attr(not(test), deny(clippy::unwrap_used))]
 
 pub mod chips;
+pub mod doc_strip;
 pub mod draw;
 pub mod explore;
 mod fit_hints;
+pub mod health;
 pub mod input;
 pub mod state;
 

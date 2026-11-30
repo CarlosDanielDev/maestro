@@ -1,6 +1,6 @@
 ---
 source: crates/maestro-tui/src/tui/snapshot_tests/text_fit_80col.rs
-assertion_line: 211
+assertion_line: 233
 expression: "draw(&mut prd_app(), 80, 24).backend()"
 ---
 " MAESTRO  0.33.1 │ ○ no agents │ $0.00 spent │ TQ:OFF                           "
@@ -9,15 +9,15 @@ expression: "draw(&mut prd_app(), 80, 24).backend()"
 "│Live document for your project. [Tab] switches pane, [j/k] moves rows, [n] add│"
 "└──────────────────────────────────────────────────────────────────────────────┘"
 "┌ PRD — focus: Vision & Purpose ───────────────────────────────────────────────┐"
-"│Vision: 0 chars • Goals: 0 • Non-Goals: 0 • Stakeholders: 0 • Timeline: 0     │"
+"│ .maestro/prd.toml  ○ ○ ○ ○ ○ ○  0/6 complete                                 │"
 "└──────────────────────────────────────────────────────────────────────────────┘"
 "┌ Sections ────────────────┐┌ Vision & Purpose ────────────────────────────────┐"
-"│  Vision & Purpose        ││(no vision yet — synced from your PRD issue on    │"
-"│  Goals                   ││GitHub, or press [y] to refresh)                  │"
-"│  Non-Goals               ││                                                  │"
-"│  Current State           ││                                                  │"
-"│  Stakeholders            ││                                                  │"
-"│  Timeline                ││                                                  │"
+"│ ○ Vision & Purpose       ││(no vision yet — synced from your PRD issue on    │"
+"│ ○ Goals                  ││GitHub, or press [y] to refresh)                  │"
+"│ ○ Non-Goals              ││                                                  │"
+"│ ○ Current State          ││                                                  │"
+"│ ○ Stakeholders           ││                                                  │"
+"│ ○ Timeline               ││                                                  │"
 "│                          ││                                                  │"
 "│                          ││                                                  │"
 "│                          ││                                                  │"

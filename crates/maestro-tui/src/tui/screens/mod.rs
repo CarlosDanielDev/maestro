@@ -24,6 +24,7 @@ pub mod milestone_rows;
 pub mod milestone_wizard;
 pub mod pr_review;
 pub mod prd;
+pub mod prd_confirms;
 pub mod prd_dispatch;
 pub mod project_stats;
 pub mod prompt_input;

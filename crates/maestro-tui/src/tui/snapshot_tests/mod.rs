@@ -39,6 +39,7 @@ mod milestone_wizard;
 mod no_color;
 mod overview;
 mod palette;
+mod prd_screen;
 mod project_stats;
 mod prompt_input;
 mod quota_badges;

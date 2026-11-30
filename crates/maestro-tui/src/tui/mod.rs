@@ -964,11 +964,17 @@ async fn event_loop(
                         screen.set_run_cancel(cancel.clone());
                     }
                     tokio::spawn(async move {
-                        let outcome = crate::session::team_runner::run_team_until(
+                        // #1370: each run appends its stages to its own ledger.
+                        let ledger = crate::work::run_ledger::RunLedger::new(
+                            std::path::PathBuf::from(".maestro/runs")
+                                .join(format!("{}.jsonl", uuid::Uuid::new_v4())),
+                        );
+                        let outcome = crate::session::team_runner::run_team_recorded(
                             launcher,
                             scheduler,
                             app_default_agent,
                             cancel,
+                            ledger,
                         )
                         .await;
                         let summary = outcome.into_apply_result();

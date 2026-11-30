@@ -1,0 +1,193 @@
+//! #1370 run ledger tests. Child of `team_runner_tests` so they reuse
+//! `FakeLauncher` and the scheduler helpers.
+
+use super::*;
+use crate::work::run_ledger::{LedgerEvent, Outcome, RunLedger, to_line};
+use std::collections::HashMap;
+
+/// Read every JSON line of a ledger file, keeping the `event` names in order.
+fn event_names(path: &std::path::Path) -> Vec<String> {
+    std::fs::read_to_string(path)
+        .expect("ledger file")
+        .lines()
+        .map(|line| {
+            let v: serde_json::Value = serde_json::from_str(line).expect("json line");
+            v["event"].as_str().expect("event name").to_string()
+        })
+        .collect()
+}
+
+/// Two issues in two waves: L0 = [10], L1 = [11] (11 is blocked by 10).
+fn two_issue_scheduler() -> Scheduler {
+    let mut metas = HashMap::new();
+    metas.insert(10, meta(10, Some(1), vec![]));
+    metas.insert(11, meta(11, Some(1), vec![10]));
+    Scheduler::from_input(
+        pipeline_team("claude", "qwen"),
+        TeamInput::IssueSet {
+            primary_milestone: Some(1),
+            issues: vec![10, 11],
+        },
+        metas,
+        2,
+    )
+    .expect("scheduler build")
+}
+
+#[tokio::test]
+async fn run_ledger_writes_stage_order() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let path = dir.path().join("run.jsonl");
+    let launcher = Arc::new(
+        FakeLauncher::new()
+            .with_gate_result(10, true)
+            .with_gate_result(11, true),
+    );
+    let outcome = run_team_recorded(
+        Arc::clone(&launcher) as Arc<dyn TeamLauncher>,
+        two_issue_scheduler(),
+        "app-default".to_string(),
+        CancellationToken::new(),
+        RunLedger::new(path.clone()),
+    )
+    .await;
+    assert_eq!(outcome.succeeded.len(), 2);
+    assert_eq!(
+        event_names(&path),
+        [
+            "plan",
+            "launch",
+            "session_terminal",
+            "gates",
+            "launch",
+            "session_terminal",
+            "gates",
+            "run_end",
+        ]
+    );
+}
+
+#[tokio::test]
+async fn run_ledger_hollow_not_success() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let path = dir.path().join("run.jsonl");
+    // Issue 10 completes hollow; the run stops there, so 11 never spawns.
+    let feed: StatusFeed = [(10, (SessionStatus::Completed, true))].into();
+    let (_tx, rx) = watch::channel(feed);
+    let launcher = Arc::new(FakeLauncher::new().with_statuses(rx));
+    run_team_recorded(
+        Arc::clone(&launcher) as Arc<dyn TeamLauncher>,
+        two_issue_scheduler(),
+        "app-default".to_string(),
+        CancellationToken::new(),
+        RunLedger::new(path.clone()),
+    )
+    .await;
+    let text = std::fs::read_to_string(&path).expect("ledger file");
+    assert!(text.contains(r#""outcome":"hollow""#), "ledger: {text}");
+    assert!(!text.contains(r#""outcome":"success""#), "ledger: {text}");
+    assert!(!text.contains(r#""gates""#), "hollow has no gate result");
+}
+
+#[test]
+fn run_ledger_no_sensitive_fields() {
+    let allowed = [
+        "ts",
+        "event",
+        "waves",
+        "issue",
+        "agent_id",
+        "outcome",
+        "passed",
+        "succeeded",
+        "failed",
+        "skipped",
+    ];
+    // Exhaustive match: a new variant will not compile until it is listed here.
+    let events = [
+        LedgerEvent::Plan {
+            waves: vec![vec![10]],
+        },
+        LedgerEvent::Launch {
+            issue: 10,
+            agent_id: "claude".into(),
+        },
+        LedgerEvent::SessionTerminal {
+            issue: 10,
+            outcome: Outcome::Hollow,
+        },
+        LedgerEvent::Gates {
+            issue: 10,
+            passed: true,
+        },
+        LedgerEvent::RunEnd {
+            succeeded: 1,
+            failed: 0,
+            skipped: 0,
+        },
+    ];
+    for event in &events {
+        match event {
+            LedgerEvent::Plan { .. }
+            | LedgerEvent::Launch { .. }
+            | LedgerEvent::SessionTerminal { .. }
+            | LedgerEvent::Gates { .. }
+            | LedgerEvent::RunEnd { .. } => {}
+        }
+        let line = to_line(event, 1).expect("serialize");
+        let v: serde_json::Value = serde_json::from_str(&line).expect("json");
+        for key in v.as_object().expect("object").keys() {
+            assert!(allowed.contains(&key.as_str()), "unexpected field {key}");
+        }
+    }
+}
+
+#[tokio::test]
+async fn run_ledger_io_error_is_not_fatal() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    // A regular file where a directory is needed: every write fails.
+    let blocker = dir.path().join("blocker");
+    std::fs::write(&blocker, "not a dir").expect("blocker file");
+    let path = blocker.join("sub").join("run.jsonl");
+    let ledger = RunLedger::new(path);
+    let launcher = Arc::new(FakeLauncher::new());
+    let outcome = run_team_recorded(
+        Arc::clone(&launcher) as Arc<dyn TeamLauncher>,
+        two_issue_scheduler(),
+        "app-default".to_string(),
+        CancellationToken::new(),
+        ledger,
+    )
+    .await;
+    assert_eq!(outcome.succeeded, vec![10, 11]);
+    assert!(outcome.failed.is_empty());
+    assert!(outcome.into_apply_result().is_ok());
+}
+
+#[tokio::test]
+async fn run_ledger_gates_only_when_gates_ran() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let path = dir.path().join("run.jsonl");
+    // Issue 10 ran gates and passed; issue 11 completed with no gates configured.
+    let launcher = Arc::new(FakeLauncher::new().with_gate_result(10, true));
+    let outcome = run_team_recorded(
+        Arc::clone(&launcher) as Arc<dyn TeamLauncher>,
+        two_issue_scheduler(),
+        "app-default".to_string(),
+        CancellationToken::new(),
+        RunLedger::new(path.clone()),
+    )
+    .await;
+    assert_eq!(outcome.succeeded, vec![10, 11]);
+    let text = std::fs::read_to_string(&path).expect("ledger file");
+    let gates: Vec<&str> = text
+        .lines()
+        .filter(|l| l.contains(r#""event":"gates""#))
+        .collect();
+    assert_eq!(gates.len(), 1, "ledger: {text}");
+    assert!(gates[0].contains(r#""issue":10"#), "ledger: {text}");
+    assert!(
+        !gates.iter().any(|g| g.contains(r#""issue":11"#)),
+        "ungated issue must not get a gate pass: {text}"
+    );
+}

@@ -651,6 +651,7 @@ impl App {
                     if let Some(prd) = self.prd.as_mut() {
                         prd.current_state = sync.current_state.clone();
                         prd.timeline = sync.timeline.clone();
+                        prd.synced_at = Some(chrono::Utc::now());
                         if let Some(s) = self.screen_state.prd_screen.as_mut() {
                             s.dirty = true;
                             s.sync_status = crate::tui::screens::prd::PrdSyncStatus::SyncedAt(
