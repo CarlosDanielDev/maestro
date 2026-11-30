@@ -21,6 +21,7 @@ use crate::tui::ds::armed::{ArmedEnter, EnterOutcome};
 use crate::tui::ds::confirm::{ConfirmOutcome, TypedConfirm};
 use crate::tui::screens::prd::{PrdSaveStatus, PrdSyncStatus};
 use crate::tui::screens::prd_dispatch::{queue_sync, write_prd_export};
+use crate::util::write_contained;
 use crossterm::event::{KeyCode, KeyEvent};
 
 /// The word `[R]` asks you to type before the PRD file is removed.
@@ -134,24 +135,53 @@ fn hash_bytes(bytes: &[u8]) -> u64 {
     hasher.finish()
 }
 
+/// Read `prd.toml` for the backup. Refuses a symlinked file, so the copy
+/// cannot pull in another file. A symlinked `.maestro` is refused by the
+/// contained write of the backup, before the removal runs.
+/// `Ok(None)` when there is no file to back up.
+fn read_prd_for_backup(path: &Path) -> std::io::Result<Option<String>> {
+    match std::fs::symlink_metadata(path) {
+        Ok(meta) if meta.file_type().is_symlink() => Err(std::io::Error::new(
+            std::io::ErrorKind::PermissionDenied,
+            "refusing to reset: prd.toml is a symlink",
+        )),
+        Ok(_) => std::fs::read_to_string(path).map(Some),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(e),
+    }
+}
+
 /// Copy the PRD file to `.bak`, then remove it and re-sync. A failed backup
 /// stops the reset, so the file is never removed without its copy.
 fn reset_prd(app: &mut App, root: &Path) {
     let path = FilePrdStore::new(root).prd_path();
-    if path.exists() {
-        let bak = path.with_file_name("prd.toml.bak");
-        if let Err(e) = std::fs::copy(&path, &bak) {
-            app.activity_log.push_simple(
-                "PRD".into(),
-                format!("Reset cancelled: backup failed: {e}"),
-                LogLevel::Error,
-            );
-            return;
+    match read_prd_for_backup(&path) {
+        Ok(Some(body)) => {
+            // The backup goes through the contained writer, so a planted
+            // `.maestro/prd.toml.bak` symlink cannot redirect it.
+            let bak = Path::new(".maestro").join("prd.toml.bak");
+            if let Err(e) = write_contained(root, &bak, &body) {
+                app.activity_log.push_simple(
+                    "PRD".into(),
+                    format!("Reset cancelled: backup failed: {e}"),
+                    LogLevel::Error,
+                );
+                return;
+            }
+            if let Err(e) = std::fs::remove_file(&path) {
+                app.activity_log.push_simple(
+                    "PRD".into(),
+                    format!("Reset failed: {e}"),
+                    LogLevel::Error,
+                );
+                return;
+            }
         }
-        if let Err(e) = std::fs::remove_file(&path) {
+        Ok(None) => {}
+        Err(e) => {
             app.activity_log.push_simple(
                 "PRD".into(),
-                format!("Reset failed: {e}"),
+                format!("Reset cancelled: {e}"),
                 LogLevel::Error,
             );
             return;
@@ -236,6 +266,66 @@ mod tests {
             "typed reset must remove the file"
         );
         assert_eq!(std::fs::read_to_string(&bak).unwrap(), "original");
+    }
+
+    /// Type `reset` and press ⏎ on a fresh app over `root`.
+    fn reset_through_confirm(root: &Path) {
+        let mut app = prd_app("prd-reset-symlink");
+        open_reset(&mut app);
+        type_text(&mut app, root, "reset");
+        handle_key(&mut app, root, key(KeyCode::Enter));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn prd_reset_refuses_symlinks() {
+        use std::os::unix::fs::symlink;
+        let outside = tempfile::TempDir::new().unwrap();
+
+        // 1: prd.toml itself is a symlink to a file outside the repo.
+        let repo = tempfile::TempDir::new().unwrap();
+        std::fs::create_dir_all(repo.path().join(".maestro")).unwrap();
+        let victim = outside.path().join("victim.toml");
+        std::fs::write(&victim, "VICTIM").unwrap();
+        symlink(&victim, repo.path().join(".maestro/prd.toml")).unwrap();
+        reset_through_confirm(repo.path());
+        assert_eq!(std::fs::read_to_string(&victim).unwrap(), "VICTIM");
+        assert!(
+            std::fs::symlink_metadata(repo.path().join(".maestro/prd.toml"))
+                .unwrap()
+                .file_type()
+                .is_symlink(),
+            "symlinked prd.toml must be left alone"
+        );
+        assert!(!repo.path().join(".maestro/prd.toml.bak").exists());
+
+        // 2: .maestro is a symlink to a directory outside the repo.
+        let repo = tempfile::TempDir::new().unwrap();
+        let outside_dir = outside.path().join("maestro-dir");
+        std::fs::create_dir_all(&outside_dir).unwrap();
+        std::fs::write(outside_dir.join("prd.toml"), "original").unwrap();
+        symlink(&outside_dir, repo.path().join(".maestro")).unwrap();
+        reset_through_confirm(repo.path());
+        assert_eq!(
+            std::fs::read_to_string(outside_dir.join("prd.toml")).unwrap(),
+            "original",
+            "a symlinked .maestro must not be reset"
+        );
+        assert!(!outside_dir.join("prd.toml.bak").exists());
+
+        // 3: prd.toml.bak is a symlink; the backup must not be written through it.
+        let repo = tempfile::TempDir::new().unwrap();
+        std::fs::create_dir_all(repo.path().join(".maestro")).unwrap();
+        std::fs::write(repo.path().join(".maestro/prd.toml"), "original").unwrap();
+        let bak_victim = outside.path().join("bak-victim.txt");
+        std::fs::write(&bak_victim, "BAK-VICTIM").unwrap();
+        symlink(&bak_victim, repo.path().join(".maestro/prd.toml.bak")).unwrap();
+        reset_through_confirm(repo.path());
+        assert_eq!(std::fs::read_to_string(&bak_victim).unwrap(), "BAK-VICTIM");
+        assert!(
+            repo.path().join(".maestro/prd.toml").exists(),
+            "a failed backup must keep prd.toml"
+        );
     }
 
     #[test]

@@ -840,6 +840,6 @@ insta::assert_snapshot!(terminal.backend());
 | `doc_strip::health_span(health, theme)` | `screens/prd/doc_strip.rs` | The one glyph and colour for a health level (`✓` `!` `○`). The doc strip and the section list both use it |
 | `doc_strip::draw_doc_strip(...)` | `screens/prd/doc_strip.rs` | The PRD header: file path, six glyphs, `n/6 complete`, then the sync and save chips. Replaces the counts header |
 | `prd_confirms::open_reset` / `handle_key` | `screens/prd_confirms.rs` | `[R]` opens `ds::confirm::TypedConfirm` (word `reset`). While it is open it takes every key. Confirm copies `prd.toml` to `prd.toml.bak` first; a failed copy stops the reset |
-| `prd_confirms::request_export` | `screens/prd_confirms.rs` | `[e]`: writes at once when `PRD.md` is absent or matches the last export; otherwise the first `⏎` arms `ArmedEnter`, the second within `ARM_WINDOW` writes. Any other key disarms. The bar is `widgets::armed_bar` above the body |
+| `prd_confirms::request_export` | `screens/prd_confirms.rs` | `[e]`: writes at once when PRD.md is absent or matches the last export; otherwise the first `⏎` arms `ArmedEnter`, the second within `ARM_WINDOW` writes. Any other key disarms. The bar is `widgets::armed_bar` above the body |
 
 Rules: the reset word is text input (`input_handler::is_text_input_mode` is true while the confirm is open), so letters never reach global keys. Pull results set `Prd::synced_at`; the file write waits for the next save.
