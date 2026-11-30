@@ -38,7 +38,11 @@ fn two_issue_scheduler() -> Scheduler {
 async fn run_ledger_writes_stage_order() {
     let dir = tempfile::tempdir().expect("tempdir");
     let path = dir.path().join("run.jsonl");
-    let launcher = Arc::new(FakeLauncher::new());
+    let launcher = Arc::new(
+        FakeLauncher::new()
+            .with_gate_result(10, true)
+            .with_gate_result(11, true),
+    );
     let outcome = run_team_recorded(
         Arc::clone(&launcher) as Arc<dyn TeamLauncher>,
         two_issue_scheduler(),
@@ -158,4 +162,32 @@ async fn run_ledger_io_error_is_not_fatal() {
     assert_eq!(outcome.succeeded, vec![10, 11]);
     assert!(outcome.failed.is_empty());
     assert!(outcome.into_apply_result().is_ok());
+}
+
+#[tokio::test]
+async fn run_ledger_gates_only_when_gates_ran() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let path = dir.path().join("run.jsonl");
+    // Issue 10 ran gates and passed; issue 11 completed with no gates configured.
+    let launcher = Arc::new(FakeLauncher::new().with_gate_result(10, true));
+    let outcome = run_team_recorded(
+        Arc::clone(&launcher) as Arc<dyn TeamLauncher>,
+        two_issue_scheduler(),
+        "app-default".to_string(),
+        CancellationToken::new(),
+        RunLedger::new(path.clone()),
+    )
+    .await;
+    assert_eq!(outcome.succeeded, vec![10, 11]);
+    let text = std::fs::read_to_string(&path).expect("ledger file");
+    let gates: Vec<&str> = text
+        .lines()
+        .filter(|l| l.contains(r#""event":"gates""#))
+        .collect();
+    assert_eq!(gates.len(), 1, "ledger: {text}");
+    assert!(gates[0].contains(r#""issue":10"#), "ledger: {text}");
+    assert!(
+        !gates.iter().any(|g| g.contains(r#""issue":11"#)),
+        "ungated issue must not get a gate pass: {text}"
+    );
 }

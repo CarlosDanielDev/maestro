@@ -37,6 +37,12 @@ pub trait TeamLauncher: Send + Sync {
     /// Called when wave `wave` (0-based) starts spawning, so a UI can show
     /// which waves are still waiting.
     fn wave_started(&self, _wave: usize) {}
+
+    /// Gate result of the session that ended `issue` (#1370): `Some(passed)`
+    /// when gates ran, `None` when none did. Read after `wait_until_terminal`.
+    fn gates_result(&self, _issue: IssueNumber) -> Option<bool> {
+        None
+    }
 }
 
 /// Failure reasons the verdict reports. The run ledger matches on these
@@ -243,7 +249,7 @@ pub async fn run_team_recorded(
                         },
                     );
                     let verdict = launcher.wait_until_terminal(issue).await;
-                    record_terminal(&ledger, issue, &verdict);
+                    record_terminal(&ledger, issue, &verdict, launcher.gates_result(issue));
                     verdict?;
                     Ok(session_id)
                 }),
@@ -334,13 +340,18 @@ fn record(ledger: &Mutex<RunLedger>, event: LedgerEvent) {
 }
 
 /// Map a session's verdict to the ledger: `hollow` is never `success`.
-/// Gates are recorded only when the session reached a gate verdict.
-fn record_terminal(ledger: &Mutex<RunLedger>, issue: IssueNumber, verdict: &Result<(), String>) {
-    let (outcome, gates) = match verdict.as_ref().map_err(String::as_str) {
-        Ok(()) => (Outcome::Success, Some(true)),
-        Err(HOLLOW_REASON) => (Outcome::Hollow, None),
-        Err(FAILED_GATES_REASON) => (Outcome::Failed, Some(false)),
-        Err(_) => (Outcome::Failed, None),
+/// `gates` is what the launcher saw: a gate event is written only when
+/// gates actually ran (#1370), never inferred from the verdict.
+fn record_terminal(
+    ledger: &Mutex<RunLedger>,
+    issue: IssueNumber,
+    verdict: &Result<(), String>,
+    gates: Option<bool>,
+) {
+    let outcome = match verdict.as_ref().map_err(String::as_str) {
+        Ok(()) => Outcome::Success,
+        Err(HOLLOW_REASON) => Outcome::Hollow,
+        Err(_) => Outcome::Failed,
     };
     record(ledger, LedgerEvent::SessionTerminal { issue, outcome });
     if let Some(passed) = gates {
