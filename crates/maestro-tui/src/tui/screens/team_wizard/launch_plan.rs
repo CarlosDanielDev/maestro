@@ -123,20 +123,31 @@ impl TeamWizardScreen {
         self.launch.preflight = Some(preflight);
     }
 
-    fn compute_preflight(&self, team: &ResolvedTeam) -> Result<(), PreflightSummary> {
+    fn compute_preflight(&self, team: &ResolvedTeam) -> PreflightSummary {
         let mut summary = PreflightSummary::default();
 
         if let Err(failure) = preflight_sync(team, &self.known_agents, &self.known_modes) {
             summary.blocking.extend(map_preflight_failure(failure));
         }
 
+        // A seeded entry (#1495) was never checked and nothing in the TUI
+        // can check it, so it warns instead of blocking — a block would
+        // deadlock every launch. A real `available: false` still blocks.
+        let mut unchecked: Vec<&str> = Vec::new();
         for (id, health) in &self.preflight.by_agent {
             if !health.available {
                 summary.blocking.push(PreflightBlock::AgentUnhealthy {
                     agent_id: id.clone(),
                     message: health.message.clone(),
                 });
+            } else if !health.checked {
+                unchecked.push(id);
             }
+        }
+        if !unchecked.is_empty() {
+            summary
+                .warnings
+                .push(format!("not checked (seeded) · {}", unchecked.join(", ")));
         }
 
         if !team.min_agents.iter().any(|a| a == "claude") {
@@ -149,10 +160,6 @@ impl TeamWizardScreen {
         // preflight failure for the whole run (#1290): `run_plan` holds it
         // in NOT INCLUDED with the reason, and only the waves dispatch.
 
-        if summary.blocking.is_empty() {
-            Ok(())
-        } else {
-            Err(summary)
-        }
+        summary
     }
 }

@@ -284,7 +284,7 @@ pub struct LaunchPayload {
     pub manual_issues: Vec<u64>,
     pub primary_milestone: Option<u64>,
     pub plan: Option<PlanPreview>,
-    pub preflight: Option<Result<(), PreflightSummary>>,
+    pub preflight: Option<PreflightSummary>,
     pub max_parallel: usize,
     pub team_focus: usize,
     pub input_focus: usize,
