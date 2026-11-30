@@ -3,6 +3,8 @@
 #![cfg_attr(not(test), deny(clippy::unwrap_used))]
 
 use crate::prd::model::{Goal, Prd};
+use crate::tui::ds::armed::ArmedEnter;
+use crate::tui::ds::confirm::TypedConfirm;
 use std::time::Instant;
 
 /// Async-feedback status shown prominently in the PRD header so the user
@@ -120,9 +122,15 @@ pub struct PrdScreen {
     /// Whether the screen is being viewed for the first time this session
     /// (used to render a one-line "what is this" intro).
     pub first_view: bool,
-    /// Poka-yoke (#1): armed by the first `[R]` press; the irreversible PRD
-    /// file delete only runs on a second `[R]`. Any other key disarms it.
-    pub pending_reset: bool,
+    /// Poka-yoke (#1270): `[R]` opens this. The PRD file is only removed
+    /// after the typed word `reset`; `.bak` is written first.
+    pub reset_confirm: Option<TypedConfirm>,
+    /// Poka-yoke (#1270): set by `[e]` over a PRD.md maestro did not write.
+    /// The first `⏎` arms it, a second `⏎` within 3 s writes.
+    pub export_confirm: Option<ArmedEnter>,
+    /// Hash of the PRD.md this session last wrote (#1270). A file with another
+    /// hash was not written by maestro, so `[e]` arms over it.
+    pub last_export_hash: Option<u64>,
     /// Poka-yoke (#1022): armed by the first `[d]` press on a goal/non-goal;
     /// the delete only runs on a second `[d]`. Any other key disarms it.
     pub pending_delete: bool,
@@ -146,7 +154,9 @@ impl PrdScreen {
             sync_status: PrdSyncStatus::Idle,
             save_status: PrdSaveStatus::default(),
             first_view: true,
-            pending_reset: false,
+            reset_confirm: None,
+            export_confirm: None,
+            last_export_hash: None,
             pending_delete: false,
         }
     }

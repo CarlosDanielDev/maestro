@@ -25,6 +25,8 @@ struct FakeLauncher {
     /// `None`: every session finishes the moment it spawns.
     statuses: Option<watch::Receiver<StatusFeed>>,
     waves: Mutex<Vec<usize>>,
+    /// Issues whose session ran gates, and whether they passed.
+    gate_results: HashMap<IssueNumber, bool>,
 }
 
 impl FakeLauncher {
@@ -35,7 +37,13 @@ impl FakeLauncher {
             delay_ms: 0,
             statuses: None,
             waves: Mutex::new(Vec::new()),
+            gate_results: HashMap::new(),
         }
+    }
+
+    fn with_gate_result(mut self, issue: IssueNumber, passed: bool) -> Self {
+        self.gate_results.insert(issue, passed);
+        self
     }
 
     fn with_statuses(mut self, rx: watch::Receiver<StatusFeed>) -> Self {
@@ -95,6 +103,10 @@ impl TeamLauncher for FakeLauncher {
 
     fn wave_started(&self, wave: usize) {
         self.waves.lock().unwrap().push(wave);
+    }
+
+    fn gates_result(&self, issue: IssueNumber) -> Option<bool> {
+        self.gate_results.get(&issue).copied()
     }
 }
 
@@ -306,3 +318,6 @@ async fn run_team_passes_implementer_binding_as_agent_id() {
 // the 400-line cap; they reuse `FakeLauncher` and the scheduler helpers.
 #[path = "team_runner_wave_tests.rs"]
 mod waves;
+
+#[path = "team_runner_ledger_tests.rs"]
+mod ledger;

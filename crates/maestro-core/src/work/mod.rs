@@ -6,6 +6,7 @@ pub mod executor;
 pub mod git_within;
 pub mod pr_marker;
 pub mod queue;
+pub mod run_ledger;
 pub mod run_plan;
 pub mod types;
 pub mod unique_commits;
