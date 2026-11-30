@@ -869,6 +869,15 @@ first. One entry per decision.
 - **Differs from the target:** the milestone word is the tag `#34`, not the name (`msName`) — `IssueBrowserScreen` has milestone numbers only, so a name would be a lookup the screen does not have; the Run queue's dialog draws no readiness rows (its plan carries no issue bodies). The readiness `✓ DOR n/7` counts missing sections only (not weak acceptance criteria or weak Blocked By), a known limit.
 - **Source:** #1493.
 
+## 2026-11-30 — The Fleet board names its privacy cost in one line, only while an external or adopted row is rendered
+
+- **What:** the Fleet board draws one muted line directly under the filter line — `Reads your real local ~/.claude history.` — while at least one rendered (filter-passing) row is `External` or `Adopted`. A managed-only board, an empty board and a no-match filter draw no note. The line is a note, not a filter: the row set, the scan and every other rendered line are unchanged (the rows area is one line shorter to make room). The README Fleet-board bullet carries the same note.
+- **Why:** #1092 (audit finding 2 of §02.18, HIGH): the board shows real first prompts from every project on the machine as soon as it opens, with no notice, so a screen share or screenshot leaks private work. External and adopted rows are the ones built from `~/.claude` transcripts, so the note tracks exactly when such a row is on the board.
+- **Section:** `§02.18` Fleet board (`docs/design-system/index.html`), audit finding 2 and "Reimagined" item 3 (privacy notice).
+- **ADR (owner, #1092 orchestrator addendum 2026-11-30):** the note shows ONLY when an external/adopted row is rendered; a managed-only board shows no note, because an always-on note is noise. Rejected: the design's first-open-only notice (it can be dismissed and the leak keeps happening on every later open) and an always-on note (noise on the common managed-only board).
+- **Differs from the target:** the target's notice is first-open only and says what is read, that nothing leaves the machine, and that `m` hides prompts; this ships only the conditional "what is read" line — mask levels are their own scope, and "nothing leaves the machine" stays out of the one-liner because the note must fit one row beside the filter.
+- **Source:** #1092.
+
 ## 2026-11-30 — Roadmap shows schedule health, groups and kept fetch errors; the rest of 02.6 waits for its own issues
 
 - **What:** Roadmap (#1272) adds `Health::of` (glyph + word per row, legend in the header row), three groups with headings (Next up, Ready to close, Shipped), and keeps a per-milestone issue fetch error on the row (`✗ could not load issues: …`). Milestone gains `due_on` (serde default, from GitHub's milestone JSON). `draw` takes `today` from the caller.

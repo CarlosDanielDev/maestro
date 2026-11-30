@@ -32,6 +32,7 @@ impl FleetBoardScreen {
             .direction(Direction::Vertical)
             .constraints([
                 Constraint::Length(1),
+                Constraint::Length(1),
                 Constraint::Min(1),
                 Constraint::Length(1),
                 Constraint::Length(1),
@@ -39,11 +40,12 @@ impl FleetBoardScreen {
             .split(inner);
 
         self.draw_filter_line(f, chunks[0], theme);
+        self.draw_privacy_note(f, chunks[1], theme);
 
         if self.rows_is_empty() {
             self.draw_empty_state(
                 f,
-                chunks[1],
+                chunks[2],
                 theme,
                 "No sessions yet",
                 "Pool sessions and Claude Code transcripts under ~/.claude/projects appear here.",
@@ -51,17 +53,17 @@ impl FleetBoardScreen {
         } else if self.filtered_rows().is_empty() {
             self.draw_empty_state(
                 f,
-                chunks[1],
+                chunks[2],
                 theme,
                 &format!("No sessions match '{}'", sanitize_log(&self.filter_text)),
                 "Backspace edits the filter; Esc clears it.",
             );
         } else {
-            self.draw_rows(f, chunks[1], theme);
+            self.draw_rows(f, chunks[2], theme);
         }
 
-        self.draw_detail_line(f, chunks[2], theme);
-        self.draw_status_line(f, chunks[3], theme);
+        self.draw_detail_line(f, chunks[3], theme);
+        self.draw_status_line(f, chunks[4], theme);
 
         let cwd = self.selected_row().and_then(|row| row.cwd.as_ref());
         if let (true, Some(cwd)) = (self.confirm_pending(), cwd) {
@@ -76,6 +78,28 @@ impl FleetBoardScreen {
             format!("Filter: {}▏", sanitize_log(&self.filter_text))
         };
         let line = Line::from(Span::styled(text, Style::default().fg(theme.text_muted)));
+        f.render_widget(Paragraph::new(line), area);
+    }
+
+    /// #1092: the board renders rows built from the real local ~/.claude
+    /// history whenever an external or adopted row is on it, and says so in
+    /// one line. A managed-only board reads nothing outside the pool, so no
+    /// note — an always-on note is noise.
+    fn draw_privacy_note(&self, f: &mut Frame, area: Rect, theme: &Theme) {
+        if area.height == 0 {
+            return;
+        }
+        let reads_local_history = self
+            .filtered_rows()
+            .iter()
+            .any(|row| row.kind != FleetKind::Managed);
+        if !reads_local_history {
+            return;
+        }
+        let line = Line::from(Span::styled(
+            "Reads your real local ~/.claude history.",
+            Style::default().fg(theme.text_muted),
+        ));
         f.render_widget(Paragraph::new(line), area);
     }
 

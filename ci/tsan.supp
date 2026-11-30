@@ -1,0 +1,31 @@
+# ThreadSanitizer suppressions for the weekly `tsan` job
+# (.github/workflows/weekly.yml). Keep this list to ONE entry per known
+# false positive; each entry must carry its upstream reference.
+
+# Symbol (demangled): tokio::runtime::io::registration_set::RegistrationSet::allocate
+#
+# The job flags a data race between the tokio I/O driver's readiness
+# dispatch (ScheduledIo::set_readiness / ScheduledIo::wake, reached via
+# Driver::turn) and the slab-slot initialization inside
+# RegistrationSet::allocate, triggered from tokio::process::Command::spawn
+# (process pipes) and TcpStream::connect. Both racing stacks are tokio
+# internals; maestro code only initiates the registration. The registering
+# thread and the driver synchronize through the mio self-pipe, and TSan has
+# no interceptor for fcntl(fd, F_DUPFD_CLOEXEC), so it cannot see the
+# happens-before edge through the duplicated pipe fds — a false positive.
+# Upstream: https://github.com/rust-lang/rust/issues/130037 (missing
+# interceptor; "makes ThreadSanitizer incompatible with Tokio") and
+# https://github.com/tokio-rs/tokio/discussions/4746 (same report
+# signature against tokio, unfixed upstream as of 2026-11).
+#
+# TSan matches suppression patterns against the SYMBOLIZED function names,
+# and in this job's Linux binaries (DWARF for registry crates) the
+# symbolizer emits the demangled rendering — exactly what the job logs
+# print, e.g.:
+#   <tokio::runtime::io::registration_set::RegistrationSet>::allocate
+# The pattern below is a substring of that rendering (the `<...>::` shape
+# is LLVM's Rust demangler output for inherent methods). On symbolizers
+# that emit mangled v0 names (e.g. local macOS runs) this pattern will NOT
+# match — the weekly job is the source of truth. Re-validate on every
+# tokio bump and whenever the job's frame rendering changes.
+race:tokio::runtime::io::registration_set::RegistrationSet>::allocate
