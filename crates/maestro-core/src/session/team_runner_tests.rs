@@ -306,3 +306,6 @@ async fn run_team_passes_implementer_binding_as_agent_id() {
 // the 400-line cap; they reuse `FakeLauncher` and the scheduler helpers.
 #[path = "team_runner_wave_tests.rs"]
 mod waves;
+
+#[path = "team_runner_ledger_tests.rs"]
+mod ledger;

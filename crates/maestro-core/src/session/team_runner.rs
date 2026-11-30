@@ -19,8 +19,9 @@
 use crate::orchestration::scheduler::Scheduler;
 use crate::session::types::SessionStatus;
 use crate::state::types::IssueNumber;
+use crate::work::run_ledger::{LedgerEvent, Outcome, RunLedger};
 use async_trait::async_trait;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use tokio::sync::{Semaphore, watch};
 pub use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
@@ -38,16 +39,21 @@ pub trait TeamLauncher: Send + Sync {
     fn wave_started(&self, _wave: usize) {}
 }
 
+/// Failure reasons the verdict reports. The run ledger matches on these
+/// (#1370), so they live in one place.
+pub const HOLLOW_REASON: &str = "session ended hollow (no real work)";
+pub const FAILED_GATES_REASON: &str = "session failed its gates";
+
 /// What a session's status means for the team gate (#1246). `None` while
 /// the session can still move (Paused and Stalled included), so the next
 /// wave keeps waiting. A hollow completion counts as a failure.
 pub fn team_verdict(status: SessionStatus, hollow: bool) -> Option<Result<(), String>> {
     use SessionStatus::*;
     match status {
-        Completed if hollow => Some(Err("session ended hollow (no real work)".to_string())),
+        Completed if hollow => Some(Err(HOLLOW_REASON.to_string())),
         Completed | NeedsReview => Some(Ok(())),
         Killed => Some(Err("session was killed".to_string())),
-        FailedGates => Some(Err("session failed its gates".to_string())),
+        FailedGates => Some(Err(FAILED_GATES_REASON.to_string())),
         // A retry moves the session to Retrying before the feed sees it,
         // so an Errored session here has no retry left.
         Errored => Some(Err("session errored".to_string())),
@@ -158,12 +164,37 @@ pub async fn run_team_until(
     app_default_agent: String,
     cancel: CancellationToken,
 ) -> TeamOutcome {
+    run_team_recorded(
+        launcher,
+        scheduler,
+        app_default_agent,
+        cancel,
+        RunLedger::disabled(),
+    )
+    .await
+}
+
+/// `run_team_until` that also appends the run's stages to `ledger` (#1370).
+pub async fn run_team_recorded(
+    launcher: Arc<dyn TeamLauncher>,
+    scheduler: Scheduler,
+    app_default_agent: String,
+    cancel: CancellationToken,
+    ledger: RunLedger,
+) -> TeamOutcome {
+    let ledger = Arc::new(Mutex::new(ledger));
     let agent_id = scheduler.agent_for_issue(&app_default_agent);
     let max_parallel = scheduler.max_parallel.max(1);
     let team_name = scheduler.team.name.clone();
     let sem = Arc::new(Semaphore::new(max_parallel));
     // Move the plan out instead of cloning — we own the scheduler.
     let levels: Vec<Vec<IssueNumber>> = scheduler.run.plan;
+    record(
+        &ledger,
+        LedgerEvent::Plan {
+            waves: levels.clone(),
+        },
+    );
     let mut outcome = TeamOutcome::new(team_name);
 
     for (idx, level) in levels.iter().enumerate() {
@@ -196,14 +227,24 @@ pub async fn run_team_until(
             };
             let launcher = Arc::clone(&launcher);
             let aid = agent_id.clone();
+            let ledger = Arc::clone(&ledger);
             handles.push((
                 issue,
                 tokio::spawn(async move {
                     // The permit spans the whole session, so `max_parallel`
                     // bounds running sessions, not only spawns.
                     let _permit = permit;
-                    let session_id = launcher.spawn_for_issue(issue, aid).await?;
-                    launcher.wait_until_terminal(issue).await?;
+                    let session_id = launcher.spawn_for_issue(issue, aid.clone()).await?;
+                    record(
+                        &ledger,
+                        LedgerEvent::Launch {
+                            issue,
+                            agent_id: aid,
+                        },
+                    );
+                    let verdict = launcher.wait_until_terminal(issue).await;
+                    record_terminal(&ledger, issue, &verdict);
+                    verdict?;
                     Ok(session_id)
                 }),
             ));
@@ -275,7 +316,36 @@ pub async fn run_team_until(
             break;
         }
     }
+    record(
+        &ledger,
+        LedgerEvent::RunEnd {
+            succeeded: outcome.succeeded.len(),
+            failed: outcome.failed.len(),
+            skipped: outcome.skipped_due_to_upstream.len(),
+        },
+    );
     outcome
+}
+
+fn record(ledger: &Mutex<RunLedger>, event: LedgerEvent) {
+    if let Ok(mut ledger) = ledger.lock() {
+        ledger.record(&event);
+    }
+}
+
+/// Map a session's verdict to the ledger: `hollow` is never `success`.
+/// Gates are recorded only when the session reached a gate verdict.
+fn record_terminal(ledger: &Mutex<RunLedger>, issue: IssueNumber, verdict: &Result<(), String>) {
+    let (outcome, gates) = match verdict.as_ref().map_err(String::as_str) {
+        Ok(()) => (Outcome::Success, Some(true)),
+        Err(HOLLOW_REASON) => (Outcome::Hollow, None),
+        Err(FAILED_GATES_REASON) => (Outcome::Failed, Some(false)),
+        Err(_) => (Outcome::Failed, None),
+    };
+    record(ledger, LedgerEvent::SessionTerminal { issue, outcome });
+    if let Some(passed) = gates {
+        record(ledger, LedgerEvent::Gates { issue, passed });
+    }
 }
 
 #[cfg(test)]
