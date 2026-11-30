@@ -26,6 +26,7 @@ fn gh_milestone(number: u64, title: &str, state: &str) -> Milestone {
         open_issues: 0,
         closed_issues: 0,
         due_on: None,
+        created_at: None,
     }
 }
 

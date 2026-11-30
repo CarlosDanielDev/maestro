@@ -11,6 +11,7 @@ fn ms(n: u64, title: &str) -> Milestone {
         open_issues: 0,
         closed_issues: 0,
         due_on: None,
+        created_at: None,
     }
 }
 
@@ -145,6 +146,7 @@ fn loading_data_fetched_healthy_goes_to_healthy() {
         open_issues: 2,
         closed_issues: 0,
         due_on: None,
+        created_at: None,
     };
     let issues = vec![
         issue(1, &full_feature_body(&[])),
@@ -400,6 +402,7 @@ fn healthy_path_never_reaches_patch_or_confirm() {
         open_issues: 1,
         closed_issues: 0,
         due_on: None,
+        created_at: None,
     };
     let issues = vec![issue(1, &full_feature_body(&[]))];
     let _ = s.transition(HealthInput::DataFetched(Ok((m, issues))));

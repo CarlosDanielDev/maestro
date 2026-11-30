@@ -666,6 +666,20 @@ Implements `docs/design-system/index.html` §02.11 (Adapt project: Stop after pi
 
 Rules: the PRD is kept in `results.prd_content` and written (`write_contained`, no symlink follow) only in the `RunAdaptScaffold` arm, after Review. Keys are declared as hidden `AdaptWizard` bindings in `registry_screens.rs`. Compact (80–99 columns, measured on the frame): the form takes the rows it needs (options one line each, only the chosen consequence) and the plan is one wrapped line per heading. The cache reloads from the chosen Project on every Project edit; `x x` clears it only on Stop after (`x` is a letter on Project and Model); Space never types. A failed create keeps what was written: `materializer::PartialMaterialize` rides in the `anyhow::Error`, `AdaptScreen::fail_materialize` keeps it and the Failed screen lists it. Retry and every new run get a fresh cancel token; dropping the screen while it writes cancels, and a write in flight counts as live work for ⌃Q / ⌃C (`input_handler::adapt_write_live`). Failed opens at its top (`set_error` resets the scroll) and scrolls with `j` / `k`. Tests: `screens/adapt/run_tests.rs`, `snapshot_tests/adapt.rs` (`handle_key` + `ui::draw`: `adapt_configure_80x24`, `adapt_configure_wide`, `adapt_review_80x24`, `adapt_review_wide`, Review ⏎ ⏎ → `RunAdaptScaffold`), `stop_after.rs`, `materializer.rs` (`adapt_cancel_between_items`, `adapt_failed_create_keeps_what_was_written`).
 
+### Project stats sections (`screens/project_stats/`, #1273)
+
+Each part of the Stats screen has its own state: `Section<T>` is `Loading`, `Ready { value, fetched_at }` or `Failed { reason }`, built from a result with `Section::from_result`. The screen applies each part with `apply_local` / `apply_milestones` / `apply_issues`, and `start_refresh()` runs when the tab is opened again (cached `Ready` parts stay, `Failed` parts go back to `Loading`).
+
+| Item | Returns | For |
+|---|---|---|
+| `Section::{Loading, Ready, Failed}` (`screens/project_stats/types.rs`) | — | One independently loaded part. A failed part shows the reason and "Reopen this tab to retry."; it never shows a `0` |
+| `age_label(fetched_at, now)` (`screens/project_stats/mod.rs`) | `String` | Cached data age in a panel title: `just now`, `3m ago`, `2h ago`, `3d ago` |
+| `risk_of(&MilestoneProgress, now)` (`screens/project_stats/risk.rs`) | `MilestoneRisk` | `AtRisk` (`! at risk`), `OnTrack` (`✓ on track`) or `NoDue` (`○ no due`). Compares open-per-day still needed with closed-per-day so far |
+
+Rules: a part with no value draws its own skeleton line while loading. The risk verdict keeps its glyph and word, so it reads under NO_COLOR.
+
+---
+
 ## 3. Screens — `crates/maestro-tui/src/tui/screens/`
 
 ### Contract

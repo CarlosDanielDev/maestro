@@ -15,6 +15,7 @@ fn ms(number: u64, title: &str, state: &str, open: u32, closed: u32) -> Mileston
         open_issues: open,
         closed_issues: closed,
         due_on: None,
+        created_at: None,
     }
 }
 

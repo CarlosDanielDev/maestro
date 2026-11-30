@@ -237,6 +237,7 @@ mod tests {
             open_issues: open,
             closed_issues: closed,
             due_on: None,
+            created_at: None,
         }
     }
 

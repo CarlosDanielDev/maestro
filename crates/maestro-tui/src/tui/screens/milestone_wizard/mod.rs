@@ -1286,6 +1286,7 @@ mod tests {
             open_issues: 0,
             closed_issues: 0,
             due_on: None,
+            created_at: None,
         }]);
 
         let plan = plan_with_one_issue();
@@ -1319,6 +1320,7 @@ mod tests {
             open_issues: 0,
             closed_issues: 0,
             due_on: None,
+            created_at: None,
         }]);
         client.set_existing_issues(vec![Issue {
             number: 99,

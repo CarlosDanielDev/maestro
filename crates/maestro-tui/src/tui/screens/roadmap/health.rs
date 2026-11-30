@@ -67,6 +67,7 @@ mod tests {
             open_issues: open,
             closed_issues: closed,
             due_on: due.map(str::to_string),
+            created_at: None,
         }
     }
 

@@ -15,6 +15,7 @@ fn roadmap_entry(index: u64) -> RoadmapEntry {
             open_issues: 1,
             closed_issues: 0,
             due_on: None,
+            created_at: None,
         },
         semver: SemVer {
             major: 0,
@@ -44,6 +45,7 @@ fn milestone(
             open_issues: open,
             closed_issues: closed,
             due_on: due_on.map(str::to_string),
+            created_at: None,
         },
         issues: Vec::new(),
         fetch_error: None,

@@ -20,6 +20,7 @@ async fn failed_milestone_fetch_shows_as_failed() {
                 open_issues: m.open_issues,
                 closed_issues: m.closed_issues,
                 due_on: None,
+                created_at: None,
             };
             let issues = if m.number == 61 {
                 Err("gh: HTTP 502".to_string())
@@ -147,6 +148,7 @@ fn fetch_of(
                 open_issues: m.open_issues,
                 closed_issues: m.closed_issues,
                 due_on: None,
+                created_at: None,
             };
             (ms, Ok(m.issues))
         })
@@ -202,6 +204,7 @@ async fn reopened_blocker_is_read_fresh_and_holds_its_issue() {
         open_issues: 1,
         closed_issues: 0,
         due_on: None,
+        created_at: None,
     }]);
     let mut reopened = issue(700, "Old blocker", 0, "");
     reopened.milestone = None;
