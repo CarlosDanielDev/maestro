@@ -260,3 +260,24 @@ fn stats_cached_with_age() {
     let text = render(&mut s, 100, 30);
     assert!(text.contains("3m ago"), "cached age shown:\n{text}");
 }
+
+#[test]
+fn milestone_dates_parse_from_github_strings() {
+    use crate::provider::types::Milestone;
+    let rows = milestone_progress(vec![Milestone {
+        number: 1,
+        title: "v1".into(),
+        description: String::new(),
+        state: "open".into(),
+        open_issues: 3,
+        closed_issues: 1,
+        due_on: Some("2026-12-05T08:00:00Z".into()),
+        created_at: Some("not a date".into()),
+    }]);
+    assert_eq!(
+        rows[0].due_on,
+        Some(Utc.with_ymd_and_hms(2026, 12, 5, 8, 0, 0).unwrap())
+    );
+    assert_eq!(rows[0].created_at, None);
+    assert_eq!((rows[0].closed, rows[0].total), (1, 4));
+}

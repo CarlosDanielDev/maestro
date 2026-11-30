@@ -125,10 +125,16 @@ pub fn milestone_progress(milestones: Vec<Milestone>) -> Vec<MilestoneProgress> 
             title: m.title,
             closed: m.closed_issues,
             total: m.open_issues + m.closed_issues,
-            due_on: m.due_on,
-            created_at: m.created_at,
+            due_on: m.due_on.as_deref().and_then(parse_github_time),
+            created_at: m.created_at.as_deref().and_then(parse_github_time),
         })
         .collect()
+}
+
+fn parse_github_time(raw: &str) -> Option<DateTime<Utc>> {
+    DateTime::parse_from_rfc3339(raw)
+        .ok()
+        .map(|t| t.with_timezone(&Utc))
 }
 
 /// How old a cached section is, for its panel title.
