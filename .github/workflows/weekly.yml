@@ -16,9 +16,8 @@ env:
 jobs:
   tsan:
     # Informational. Posts results to a pinned issue; does NOT block main.
-    # Known false positives on tokio internals — maintained suppressions
-    # list is NOT pursued; weekly report catches real regressions without
-    # the maintenance cost.
+    # One documented suppression for a known tokio-internal TSan false
+    # positive (ci/tsan.supp); anything new in the log is a real regression.
     runs-on: ubuntu-latest
     timeout-minutes: 120
     permissions:
@@ -28,6 +27,10 @@ jobs:
       issues: write
     env:
       RUSTFLAGS: "-Zsanitizer=thread"
+      # Suppression file is checked out next to the workflow (ci/tsan.supp);
+      # TSan reads it from every instrumented process, including the maestro
+      # child the e2e tests spawn.
+      TSAN_OPTIONS: "suppressions=${{ github.workspace }}/ci/tsan.supp"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
@@ -49,13 +52,17 @@ jobs:
           # Use env-var indirection for tsan output — keeps the
           # raw untrusted log bytes out of the shell-expansion path
           # (github.blog workflow-injection hardening).
-          issue_number=$(gh issue list --label "tsan-weekly" --limit 1 --json number --jq '.[0].number' 2>/dev/null || true)
+          issue_number=$(gh issue list --label "tsan-weekly" --limit 1 --json number --jq '.[0].number // empty' 2>/dev/null || true)
           if [[ -z "$issue_number" ]]; then
-            issue_number=$(gh issue create \
+            # The label may not exist yet (gh issue create refuses unknown
+            # labels), and `gh issue create` has no --json flag — create
+            # plainly, then re-query for the number.
+            gh label create tsan-weekly --force >/dev/null 2>&1 || true
+            gh issue create \
               --title "Weekly ThreadSanitizer Report" \
               --label "tsan-weekly" \
-              --body "Auto-updated by .github/workflows/weekly.yml. See the latest comment for the most recent tsan run." \
-              --json number --jq '.number')
+              --body "Auto-updated by .github/workflows/weekly.yml. See the latest comment for the most recent tsan run."
+            issue_number=$(gh issue list --label "tsan-weekly" --limit 1 --json number --jq '.[0].number // empty')
           fi
           TSAN_SUMMARY=$(tail -n 40 tsan.log | head -c 10000)
           RUN_STAMP=$(date -u +%Y-%m-%d-%H:%M-UTC)

@@ -1,0 +1,25 @@
+# ThreadSanitizer suppressions for the weekly `tsan` job
+# (.github/workflows/weekly.yml). Keep this list to ONE entry per known
+# false positive; each entry must carry its upstream reference.
+
+# Symbol (demangled): tokio::runtime::io::registration_set::RegistrationSet::allocate
+#
+# The job flags a data race between the tokio I/O driver's readiness
+# dispatch (ScheduledIo::set_readiness / ScheduledIo::wake, reached via
+# Driver::turn) and the slab-slot initialization inside
+# RegistrationSet::allocate. The registering thread and the driver
+# synchronize through the mio self-pipe, and TSan has no interceptor for
+# fcntl(fd, F_DUPFD_CLOEXEC), so it cannot see the happens-before edge
+# through the duplicated pipe fds — a false positive wholly inside tokio
+# internals (maestro code only initiates the registration, via
+# tokio::process::Command::spawn and TcpStream::connect).
+# Upstream: https://github.com/rust-lang/rust/issues/130037 (missing
+# interceptor; "makes ThreadSanitizer incompatible with Tokio") and
+# https://github.com/tokio-rs/tokio/discussions/4746 (same report
+# signature against tokio, unfixed upstream as of 2026-11).
+#
+# TSan matches suppression patterns against MANGLED symbol names, so this
+# names the v0-mangled path fragment `15RegistrationSet8allocate`
+# (the crate-hash/`NtB?_` backref segments vary per build and cannot be
+# matched). Re-validate on every tokio bump.
+race:15RegistrationSet8allocate

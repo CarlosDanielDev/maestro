@@ -503,7 +503,7 @@ CI fails on new violations not in the debt file, or on debt entries whose deadli
   - `miri`: `cargo miri test --package maestro --test '*'` on the integration test surface. Pass/fail threshold. Tests that spawn subprocesses or hit FFI need `#[cfg_attr(miri, ignore)]` annotations — added incrementally as miri surfaces failures during warmup.
 
 - **`.github/workflows/weekly.yml`** — runs Sundays 03:00 UTC.
-  - `tsan`: ThreadSanitizer (`RUSTFLAGS="-Zsanitizer=thread"`) on async tests. **Informational only** — posts results to a pinned GitHub issue (`tsan-weekly` label). Does NOT block main. Rationale for informational: tsan has known false positives on tokio internals; maintaining a suppressions list isn't worth the cost for the signal weekly reports already provide.
+  - `tsan`: ThreadSanitizer (`RUSTFLAGS="-Zsanitizer=thread"`) on async tests. **Informational only** — posts results to a pinned GitHub issue (`tsan-weekly` label). Does NOT block main. Known false positives on tokio internals are suppressed one symbol at a time in `ci/tsan.supp` (each with an upstream reference); new reports in the log are real regressions.
 
 **Branch protection (activation pending):**
 
