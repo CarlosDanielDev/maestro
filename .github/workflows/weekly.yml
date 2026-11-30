@@ -55,14 +55,15 @@ jobs:
           issue_number=$(gh issue list --label "tsan-weekly" --limit 1 --json number --jq '.[0].number // empty' 2>/dev/null || true)
           if [[ -z "$issue_number" ]]; then
             # The label may not exist yet (gh issue create refuses unknown
-            # labels), and `gh issue create` has no --json flag — create
-            # plainly, then re-query for the number.
+            # labels). gh issue create has no --json flag — it prints the
+            # new issue's URL, so take the number from there; re-querying
+            # by label can miss for minutes while the search index lags.
             gh label create tsan-weekly --force >/dev/null 2>&1 || true
-            gh issue create \
+            issue_url=$(gh issue create \
               --title "Weekly ThreadSanitizer Report" \
               --label "tsan-weekly" \
-              --body "Auto-updated by .github/workflows/weekly.yml. See the latest comment for the most recent tsan run."
-            issue_number=$(gh issue list --label "tsan-weekly" --limit 1 --json number --jq '.[0].number // empty')
+              --body "Auto-updated by .github/workflows/weekly.yml. See the latest comment for the most recent tsan run.")
+            issue_number=${issue_url##*/}
           fi
           TSAN_SUMMARY=$(tail -n 40 tsan.log | head -c 10000)
           RUN_STAMP=$(date -u +%Y-%m-%d-%H:%M-UTC)
