@@ -91,14 +91,27 @@ fn focused_at_risk_health_cell_has_no_selection_background() {
         .expect("draw");
     let buf = terminal.backend().buffer();
 
-    let cell = buf
-        .content()
+    // Find the focused milestone's row by its title, so the legend can never match.
+    let width = buf.area.width as usize;
+    let row_cells = |row: usize| &buf.content()[row * width..(row + 1) * width];
+    let row_text = |row: usize| -> String { row_cells(row).iter().map(|c| c.symbol()).collect() };
+    let row = (0..buf.area.height as usize)
+        .find(|&r| row_text(r).contains("v0.40.0"))
+        .expect("focused milestone row is drawn");
+    let cells = row_cells(row);
+    let title = cells
+        .iter()
+        .find(|c| c.symbol() == "v")
+        .expect("title is drawn");
+    let health = cells
         .iter()
         .find(|c| c.symbol() == "◐")
-        .expect("health glyph is drawn");
-    assert_eq!(cell.fg, theme.accent_warning, "health keeps its colour");
+        .expect("health glyph is on the focused row");
+
+    assert_eq!(health.fg, theme.accent_warning, "health keeps its colour");
     assert_ne!(
-        cell.bg, theme.selection_bg,
+        health.bg, theme.selection_bg,
         "selection highlight stops at the title"
     );
+    assert_eq!(title.bg, theme.selection_bg, "title keeps the selection");
 }
