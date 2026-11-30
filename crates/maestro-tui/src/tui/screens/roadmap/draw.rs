@@ -148,8 +148,9 @@ fn group_heading(group: Group, theme: &Theme) -> ListItem<'static> {
     )))
 }
 
-/// On the focused row the colour stays and the selection background is kept,
-/// so the state is still readable under the cursor (index.html 02.6 MilestoneRow).
+/// The selection highlight stops at the title (index.html 02.6 MilestoneRow).
+/// On the focused row the health cell keeps its own colour and gets no
+/// selection background, so the state stays readable under the cursor.
 fn health_style(health: Health, theme: &Theme, focused: bool) -> Style {
     let color = match health {
         Health::Late(_) => theme.accent_error,
@@ -160,7 +161,7 @@ fn health_style(health: Health, theme: &Theme, focused: bool) -> Style {
     };
     let style = Style::default().fg(color);
     if focused {
-        style.bg(theme.selection_bg).add_modifier(Modifier::BOLD)
+        style.add_modifier(Modifier::BOLD)
     } else {
         style
     }

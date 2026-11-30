@@ -64,3 +64,41 @@ async fn roadmap_keeps_milestone_errors() {
     assert_eq!(entries[0].fetch_error.as_deref(), Some("gh: rate limited"));
     assert_eq!(entries[0].milestone.open_issues, 2);
 }
+
+#[test]
+fn focused_at_risk_health_cell_has_no_selection_background() {
+    use crate::tui::theme::Theme;
+    use chrono::NaiveDate;
+    use ratatui::{Terminal, backend::TestBackend};
+
+    // Due in 2 days with 1 of 3 issues closed: at risk.
+    let today = NaiveDate::from_ymd_opt(2026, 11, 30).expect("valid date");
+    let mut at_risk = ms(7, "v0.40.0", "open", 2, 1);
+    at_risk.due_on = Some("2026-12-02T00:00:00Z".into());
+    let mut screen = RoadmapScreen::new();
+    screen.set_entries(vec![entry_of(at_risk)]);
+    screen.cursor = 0;
+
+    // `retro` uses the same colour for the at-risk text and the selection background.
+    let theme = Theme::retro();
+    assert_eq!(theme.accent_warning, theme.selection_bg);
+
+    let mut terminal = Terminal::new(TestBackend::new(100, 12)).expect("terminal");
+    terminal
+        .draw(|f| {
+            super::draw::draw(f, f.area(), &mut screen, &theme, 0, today);
+        })
+        .expect("draw");
+    let buf = terminal.backend().buffer();
+
+    let cell = buf
+        .content()
+        .iter()
+        .find(|c| c.symbol() == "◐")
+        .expect("health glyph is drawn");
+    assert_eq!(cell.fg, theme.accent_warning, "health keeps its colour");
+    assert_ne!(
+        cell.bg, theme.selection_bg,
+        "selection highlight stops at the title"
+    );
+}
