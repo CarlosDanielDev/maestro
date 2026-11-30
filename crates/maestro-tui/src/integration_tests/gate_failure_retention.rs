@@ -325,7 +325,7 @@ async fn pipeline_does_not_set_worktree_path_when_gates_pass() {
 }
 
 #[tokio::test]
-async fn pipeline_gate_results_populated_only_with_failing_gates() {
+async fn pipeline_gate_results_record_failing_gate() {
     let (mut app, _tmp, wt_path) = make_app_with_failing_test_gate();
 
     let session = make_session_with_issue(560);
