@@ -202,11 +202,13 @@ fn session_metrics_success_rate_calculates() {
     assert!((m.success_rate() - 0.75).abs() < 1e-9);
 }
 
+type RiskCase = (u32, u32, Option<i64>, Option<i64>, MilestoneRisk);
+
 #[test]
 fn milestone_risk() {
     let now = Utc.with_ymd_and_hms(2026, 11, 30, 12, 0, 0).unwrap();
     // (closed, total, due in days, created how many days ago, expected)
-    let cases: [(u32, u32, Option<i64>, Option<i64>, MilestoneRisk); 8] = [
+    let cases: [RiskCase; 8] = [
         (10, 10, Some(5), Some(10), MilestoneRisk::OnTrack),
         (2, 10, None, Some(10), MilestoneRisk::NoDue),
         (7, 10, Some(-2), Some(10), MilestoneRisk::AtRisk),
