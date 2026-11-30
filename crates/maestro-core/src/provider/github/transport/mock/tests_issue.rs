@@ -164,6 +164,8 @@ async fn mock_list_milestones_returns_stored_milestones() {
             state: "open".to_string(),
             open_issues: 2,
             closed_issues: 3,
+            due_on: None,
+            created_at: None,
         },
         Milestone {
             number: 2,
@@ -172,6 +174,8 @@ async fn mock_list_milestones_returns_stored_milestones() {
             state: "open".to_string(),
             open_issues: 0,
             closed_issues: 0,
+            due_on: None,
+            created_at: None,
         },
     ]);
     let milestones = client.list_milestones("open").await.unwrap();

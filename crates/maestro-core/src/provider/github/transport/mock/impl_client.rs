@@ -159,6 +159,8 @@ impl RepoProvider for MockGitHubClient {
                 state: "open".to_string(),
                 open_issues: 0,
                 closed_issues: 0,
+                due_on: None,
+                created_at: None,
             });
             CreateOutcome::Created(number)
         };

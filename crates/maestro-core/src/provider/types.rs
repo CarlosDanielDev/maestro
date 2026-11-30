@@ -192,6 +192,12 @@ pub struct Milestone {
     pub open_issues: u32,
     #[serde(default)]
     pub closed_issues: u32,
+    /// Due date as GitHub returns it (ISO 8601, e.g. `2026-12-05T08:00:00Z`).
+    #[serde(default)]
+    pub due_on: Option<String>,
+    /// Creation time as GitHub returns it (ISO 8601, e.g. `2026-11-01T08:00:00Z`).
+    #[serde(default)]
+    pub created_at: Option<String>,
 }
 
 /// A pull request from a repository provider.

@@ -1,27 +1,20 @@
-use super::ProjectStatsScreen;
+use super::draw_helpers::{
+    metric_spans, progress_bar, render_unavailable, risk_span, titled, truncate_label,
+};
+use super::{ProjectStatsScreen, Section, risk_of};
 use crate::tui::ds::fit::ellipsize_line;
 use crate::tui::theme::Theme;
 use crate::tui::widgets::EmptyState;
 use ratatui::{
     Frame,
     layout::{Alignment, Constraint, Direction, Layout, Rect},
-    style::{Color, Modifier, Style},
+    style::{Modifier, Style},
     text::{Line, Span},
     widgets::Paragraph,
 };
 
 impl ProjectStatsScreen {
     pub(super) fn draw_impl(&self, f: &mut Frame, area: Rect, theme: &Theme) {
-        if self.loading {
-            EmptyState::loading(
-                "Project Stats",
-                "Loading project stats…",
-                self.spinner_tick(),
-            )
-            .render(f, area, theme);
-            return;
-        }
-
         let chunks = Layout::default()
             .direction(Direction::Vertical)
             .constraints([
@@ -49,7 +42,10 @@ impl ProjectStatsScreen {
     }
 
     fn milestones_height(&self) -> u16 {
-        let body = self.data.milestones.len() as u16;
+        let body = match &self.milestones {
+            Section::Ready { value, .. } => value.len() as u16,
+            _ => 1,
+        };
         body.saturating_add(2).clamp(4, 12)
     }
 
@@ -64,11 +60,21 @@ impl ProjectStatsScreen {
     }
 
     fn draw_milestones(&self, f: &mut Frame, area: Rect, theme: &Theme) {
-        let block = theme.styled_block("Milestones", false);
+        let now = self.now;
+        let title = titled("Milestones", &self.milestones, now);
+        let block = theme.styled_block(&title, false);
         let inner = block.inner(area);
         f.render_widget(block, area);
 
-        if self.data.milestones.is_empty() {
+        let milestones = match &self.milestones {
+            Section::Ready { value, .. } => value,
+            other => {
+                render_unavailable(f, inner, other, "Fetching milestones from GitHub…", theme);
+                return;
+            }
+        };
+
+        if milestones.is_empty() {
             f.render_widget(
                 Paragraph::new(Span::styled(
                     "No open milestones.",
@@ -80,15 +86,20 @@ impl ProjectStatsScreen {
             return;
         }
 
-        let rows: Vec<Line> = self
-            .data
-            .milestones
+        let width = inner.width as usize;
+        let rows: Vec<Line> = milestones
             .iter()
             .take(inner.height as usize)
             .map(|ms| {
                 let percent = ms.percent();
                 let color = theme.milestone_gauge_color(percent as f64);
-                Line::from(vec![
+                let due = ms
+                    .due_on
+                    .map(|d| d.format("%Y-%m-%d").to_string())
+                    .unwrap_or_else(|| "—".to_string());
+                let line = Line::from(vec![
+                    risk_span(risk_of(ms, now), theme),
+                    Span::raw("  "),
                     Span::styled(
                         format!("{:<18}", truncate_label(&ms.title, 18)),
                         Style::default()
@@ -99,13 +110,16 @@ impl ProjectStatsScreen {
                         format!("{:>3}% ", percent),
                         Style::default().fg(color).add_modifier(Modifier::BOLD),
                     ),
-                    progress_bar(ms.ratio(), 18, color),
+                    progress_bar(ms.ratio(), 14, color),
+                    Span::raw("  "),
+                    Span::styled(due, Style::default().fg(theme.text_secondary)),
                     Span::raw("  "),
                     Span::styled(
                         format!("{}/{} closed", ms.closed, ms.total),
                         Style::default().fg(theme.text_secondary),
                     ),
-                ])
+                ]);
+                ellipsize_line(line, width)
             })
             .collect();
 
@@ -113,7 +127,18 @@ impl ProjectStatsScreen {
     }
 
     fn draw_issues(&self, f: &mut Frame, area: Rect, theme: &Theme) {
-        let i = &self.data.issues;
+        let now = self.now;
+        let title = titled("Issues", &self.issues, now);
+        let block = theme.styled_block(&title, false);
+        let inner = block.inner(area);
+        let i = match &self.issues {
+            Section::Ready { value, .. } => value,
+            other => {
+                f.render_widget(block, area);
+                render_unavailable(f, inner, other, "Fetching issues from GitHub…", theme);
+                return;
+            }
+        };
         let total_tracked = i.open + i.closed;
         let closed_rate = if total_tracked == 0 {
             0.0
@@ -159,8 +184,7 @@ impl ProjectStatsScreen {
         maestro.push(Span::raw("   "));
         maestro.extend(metric_spans("failed", i.failed, theme.accent_error, theme));
 
-        let block = theme.styled_block("Issues", false);
-        let width = block.inner(area).width as usize;
+        let width = inner.width as usize;
         let lines = vec![
             ellipsize_line(Line::from(backlog), width),
             ellipsize_line(Line::from(maestro), width),
@@ -170,7 +194,18 @@ impl ProjectStatsScreen {
     }
 
     fn draw_sessions(&self, f: &mut Frame, area: Rect, theme: &Theme) {
-        let m = &self.data.sessions;
+        let now = self.now;
+        let title = titled("Sessions", &self.local, now);
+        let block = theme.styled_block(&title, false);
+        let inner = block.inner(area);
+        let m = match &self.local {
+            Section::Ready { value, .. } => &value.sessions,
+            other => {
+                f.render_widget(block, area);
+                render_unavailable(f, inner, other, "Reading local sessions…", theme);
+                return;
+            }
+        };
         let success_rate = m.success_rate() * 100.0;
         let success_color = if success_rate >= 80.0 {
             theme.accent_success
@@ -229,8 +264,7 @@ impl ProjectStatsScreen {
             ),
         ];
 
-        let block = theme.styled_block("Sessions", false);
-        let width = block.inner(area).width as usize;
+        let width = inner.width as usize;
         let lines = vec![
             ellipsize_line(Line::from(runs), width),
             ellipsize_line(Line::from(spend), width),
@@ -240,10 +274,19 @@ impl ProjectStatsScreen {
     }
 
     fn draw_recent(&self, f: &mut Frame, area: Rect, theme: &Theme) {
-        let block = theme.styled_block("Recent activity", false);
+        let title = titled("Recent activity", &self.local, self.now);
+        let block = theme.styled_block(&title, false);
         let inner = block.inner(area);
+        let recent = match &self.local {
+            Section::Ready { value, .. } => &value.recent_activity,
+            other => {
+                f.render_widget(block, area);
+                render_unavailable(f, inner, other, "Reading local sessions…", theme);
+                return;
+            }
+        };
 
-        if self.data.recent_activity.is_empty() {
+        if recent.is_empty() {
             EmptyState::idle(
                 "Recent activity",
                 "No recent sessions.",
@@ -255,9 +298,7 @@ impl ProjectStatsScreen {
 
         f.render_widget(block, area);
         let visible_height = inner.height as usize;
-        let rows: Vec<Line> = self
-            .data
-            .recent_activity
+        let rows: Vec<Line> = recent
             .iter()
             .skip(self.scroll_offset)
             .take(visible_height)
@@ -285,43 +326,5 @@ impl ProjectStatsScreen {
             })
             .collect();
         f.render_widget(Paragraph::new(rows), inner);
-    }
-}
-
-fn progress_bar<'a>(ratio: f64, width: usize, color: Color) -> Span<'a> {
-    let clamped = ratio.clamp(0.0, 1.0);
-    let filled = (clamped * width as f64).round() as usize;
-    let empty = width.saturating_sub(filled);
-    Span::styled(
-        format!("[{}{}]", "█".repeat(filled), "░".repeat(empty)),
-        Style::default().fg(color),
-    )
-}
-
-fn metric_spans<'a>(
-    label: &'a str,
-    value: impl std::fmt::Display,
-    value_color: Color,
-    theme: &Theme,
-) -> Vec<Span<'a>> {
-    vec![
-        Span::styled(label, Style::default().fg(theme.text_secondary)),
-        Span::raw(" "),
-        Span::styled(
-            value.to_string(),
-            Style::default()
-                .fg(value_color)
-                .add_modifier(Modifier::BOLD),
-        ),
-    ]
-}
-
-fn truncate_label(s: &str, max: usize) -> String {
-    if s.chars().count() <= max {
-        s.to_string()
-    } else {
-        let mut out: String = s.chars().take(max.saturating_sub(1)).collect();
-        out.push('…');
-        out
     }
 }

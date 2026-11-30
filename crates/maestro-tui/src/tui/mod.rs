@@ -349,6 +349,7 @@ async fn event_loop(
         }
 
         if let Some(terminal) = terminal.as_mut() {
+            app.now = chrono::Utc::now();
             terminal.draw(|f| ui::draw(f, app))?;
             // Best-effort: a failed title write must never stop the run loop.
             let _ = app.sync_terminal_title(terminal.backend_mut());
@@ -807,41 +808,55 @@ async fn event_loop(
                         let _ = tx.send(app::TuiDataEvent::AiPlanningResult(parsed));
                     });
                 }
-                app::TuiCommand::FetchProjectStats => {
+                app::TuiCommand::FetchProjectStats(plan) => {
+                    use crate::tui::screens::project_stats::{
+                        IssueCounts, local_stats, milestone_progress,
+                    };
                     let tx = app.data_tx.clone();
                     let local_sessions: Vec<crate::session::types::Session> =
                         app.pool.all_sessions().into_iter().cloned().collect();
+                    // Local data is ready at once, so it goes out before any GitHub call.
+                    let _ = tx.send(app::TuiDataEvent::ProjectStatsLocal(Ok(local_stats(
+                        &local_sessions,
+                    ))));
                     let provider_config = provider_config_from_app(app);
-                    tokio::spawn(async move {
-                        let result = with_provider(provider_config, |client| async move {
-                            let (
-                                open_result,
-                                closed_result,
-                                ready_result,
-                                failed_result,
-                                done_result,
-                                milestones_result,
-                            ) = tokio::join!(
-                                client.list_issues(&[]),
-                                client.list_issues(&["state:closed"]),
-                                client.list_issues(&["maestro:ready"]),
-                                client.list_issues(&["maestro:failed"]),
-                                client.list_issues(&["maestro:done"]),
-                                client.list_milestones("open"),
-                            );
-                            Ok(crate::tui::screens::project_stats::aggregate(
-                                open_result.ok().map(|v| v.len() as u32).unwrap_or(0),
-                                closed_result.ok().map(|v| v.len() as u32).unwrap_or(0),
-                                ready_result.ok().map(|v| v.len() as u32).unwrap_or(0),
-                                failed_result.ok().map(|v| v.len() as u32).unwrap_or(0),
-                                done_result.ok().map(|v| v.len() as u32).unwrap_or(0),
-                                milestones_result.unwrap_or_default(),
-                                &local_sessions,
-                            ))
-                        })
-                        .await;
-                        let _ = tx.send(app::TuiDataEvent::ProjectStats(result));
-                    });
+                    let milestones_config = provider_config.clone();
+                    let milestones_tx = tx.clone();
+                    if plan.milestones {
+                        tokio::spawn(async move {
+                            let result = with_provider(milestones_config, |client| async move {
+                                let milestones = client.list_milestones("open").await?;
+                                Ok(milestone_progress(milestones))
+                            })
+                            .await;
+                            let _ = milestones_tx
+                                .send(app::TuiDataEvent::ProjectStatsMilestones(result));
+                        });
+                    }
+                    // Each issue count is its own call; one failure fails the section
+                    // instead of turning into a zero.
+                    if plan.issues {
+                        tokio::spawn(async move {
+                            let result = with_provider(provider_config, |client| async move {
+                                let (open, closed, ready, failed, done) = tokio::join!(
+                                    client.list_issues(&[]),
+                                    client.list_issues(&["state:closed"]),
+                                    client.list_issues(&["maestro:ready"]),
+                                    client.list_issues(&["maestro:failed"]),
+                                    client.list_issues(&["maestro:done"]),
+                                );
+                                Ok(IssueCounts {
+                                    open: open?.len() as u32,
+                                    closed: closed?.len() as u32,
+                                    ready: ready?.len() as u32,
+                                    failed: failed?.len() as u32,
+                                    done: done?.len() as u32,
+                                })
+                            })
+                            .await;
+                            let _ = tx.send(app::TuiDataEvent::ProjectStatsIssues(result));
+                        });
+                    }
                 }
                 app::TuiCommand::SyncPrd => {
                     let tx = app.data_tx.clone();

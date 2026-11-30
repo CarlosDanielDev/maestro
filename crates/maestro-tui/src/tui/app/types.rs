@@ -373,8 +373,8 @@ pub enum TuiCommand {
     /// Create a new GitHub issue from a wizard payload (#291+#298).
     CreateIssue(crate::tui::screens::issue_wizard::IssueCreationPayload),
     /// Fetch milestones, issue counts, and session metrics for the
-    /// Project Stats screen (#292).
-    FetchProjectStats,
+    /// Project Stats screen (#292). Only the parts in the plan go to GitHub.
+    FetchProjectStats(crate::tui::screens::project_stats::FetchPlan),
     /// Launch a `claude --print` subprocess to structure a milestone plan
     /// from the goals/non-goals/references the user supplied (#294).
     LaunchAiPlanning(crate::tui::screens::milestone_wizard::MilestonePlanPayload),
@@ -487,7 +487,11 @@ pub enum TuiDataEvent {
         title: String,
     },
     /// Aggregated stats for the Project Stats screen (#292).
-    ProjectStats(anyhow::Result<crate::tui::screens::project_stats::ProjectStatsData>),
+    ProjectStatsLocal(anyhow::Result<crate::tui::screens::project_stats::LocalStats>),
+    ProjectStatsMilestones(
+        anyhow::Result<Vec<crate::tui::screens::project_stats::MilestoneProgress>>,
+    ),
+    ProjectStatsIssues(anyhow::Result<crate::tui::screens::project_stats::IssueCounts>),
     /// AI planning result for the Milestone Wizard (#294). `Err(s)` is the
     /// human-readable failure reason rendered on the `Failed` step.
     AiPlanningResult(Result<crate::tui::screens::milestone_wizard::AiGeneratedPlan, String>),

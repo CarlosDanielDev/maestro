@@ -177,6 +177,8 @@ pub struct App {
     pub continuous_mode: Option<ContinuousModeState>,
     pub upgrade_state: crate::updater::UpgradeState,
     pub spinner_tick: usize,
+    /// Wall-clock time for this frame. The run loop sets it before each draw.
+    pub now: chrono::DateTime<Utc>,
     pub completion_summary_dismissed: bool,
     /// Snapshot of `pool.total_count()` taken when the modal was dismissed.
     /// The gate at `tui::mod::run` clears `completion_summary_dismissed`
@@ -426,6 +428,7 @@ impl App {
             continuous_mode: None,
             upgrade_state: crate::updater::UpgradeState::Hidden,
             spinner_tick: 0,
+            now: Utc::now(),
             completion_summary_dismissed: false,
             completion_summary_baseline_total: 0,
             gh_auth_ok: true,
