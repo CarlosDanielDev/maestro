@@ -319,6 +319,9 @@ async fn pipeline_does_not_set_worktree_path_when_gates_pass() {
         "passing-gate completions must not leak worktree_path onto the session — \
          the worktree is torn down by finalize_at, so the field would dangle"
     );
+    // #1370: the run ledger reads gate_results on the pass path too.
+    assert_eq!(s.gate_results.len(), 1, "the passing gate must be kept");
+    assert!(s.gate_results[0].passed);
 }
 
 #[tokio::test]
