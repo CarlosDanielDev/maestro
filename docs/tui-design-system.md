@@ -134,9 +134,9 @@ get enum dispatch, `edit_hint()` for the keybind bar, and
 
 | Option | Where | Status |
 |---|---|---|
-| **`Input`** (canonical) | `widgets/input/` — `Input::single_line(cfg)`, `Input::multi_line(cfg)`, `InputConfig::new().placeholder(..).max_len(n).initial(..)`; render with `widgets::input::render` | Foundation landed (#963). Not yet adopted by any screen; migrations #964–#974 pending. **Use this for new fields.** |
-| `wizard_fields::TextAreaField` + `WizardFields` | `crates/maestro-tui/src/tui/screens/wizard_fields.rs` | Used by wizards (focus cycle, `insert_sanitized`) |
-| Raw `ratatui_textarea::TextArea` + `screens::wrap` | pattern in `crates/maestro-tui/src/tui/screens/prompt_input/draw.rs` | Rich prompt / interaction input |
+| **`Input`** (canonical) | `widgets/input/` — `Input::single_line(cfg)`, `Input::multi_line(cfg)`, `InputConfig::new().placeholder(..).max_len(n).initial(..)`; render with `widgets::input::render`; keys enter through `widgets::input::feed` | Adopted (foundation #963): the launch dialog instructions, team wizard fields, `ds::confirm`, and the command palette query. **Use this for new fields.** |
+| `wizard_fields::TextAreaField` + `WizardFields` | `crates/maestro-tui/src/tui/screens/wizard_fields.rs` | Used by wizards (focus cycle, `insert_sanitized`); keys enter through `widgets::input::feed` |
+| Raw `ratatui_textarea::TextArea` + `screens::wrap` | pattern in `crates/maestro-tui/src/tui/screens/prompt_input/draw.rs` | Rich prompt / interaction input; keys enter through `widgets::input::feed` |
 
 **Never** hand-roll a `String` + cursor. It caused three bugs in a row in #733
 (cursor drift on wrap, no scroll, no arrow keys). For wrapping and scroll use
