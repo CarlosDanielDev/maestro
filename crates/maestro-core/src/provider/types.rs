@@ -192,6 +192,12 @@ pub struct Milestone {
     pub open_issues: u32,
     #[serde(default)]
     pub closed_issues: u32,
+    /// Due date from GitHub (`due_on`). Absent when the milestone has none.
+    #[serde(default)]
+    pub due_on: Option<chrono::DateTime<chrono::Utc>>,
+    /// Creation time from GitHub (`created_at`), used to measure pace.
+    #[serde(default)]
+    pub created_at: Option<chrono::DateTime<chrono::Utc>>,
 }
 
 /// A pull request from a repository provider.

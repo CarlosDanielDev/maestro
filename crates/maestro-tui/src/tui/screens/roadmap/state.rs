@@ -206,6 +206,8 @@ mod tests {
                 state: "open".into(),
                 open_issues: 0,
                 closed_issues: 0,
+                due_on: None,
+                created_at: None,
             },
             semver,
             issues: Vec::new(),

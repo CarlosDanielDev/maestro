@@ -573,6 +573,8 @@ mod tests {
                 state: "open".to_string(),
                 open_issues: 0,
                 closed_issues: 0,
+                due_on: None,
+                created_at: None,
             });
             drop(state);
             Ok(CreateOutcome::Created(number))
@@ -1286,6 +1288,8 @@ mod tests {
             state: state.to_string(),
             open_issues: 0,
             closed_issues: 0,
+            due_on: None,
+            created_at: None,
         }
     }
 

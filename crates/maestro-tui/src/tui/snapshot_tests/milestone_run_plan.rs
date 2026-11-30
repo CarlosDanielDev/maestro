@@ -265,6 +265,8 @@ fn milestone_fetch_fills_issue_cache() {
                 state: m.state,
                 open_issues: m.open_issues,
                 closed_issues: m.closed_issues,
+                due_on: None,
+                created_at: None,
             };
             (ms, Ok(m.issues))
         })

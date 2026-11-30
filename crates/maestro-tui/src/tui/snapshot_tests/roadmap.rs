@@ -13,6 +13,8 @@ fn roadmap_entry(index: u64) -> RoadmapEntry {
             state: "open".to_string(),
             open_issues: 1,
             closed_issues: 0,
+            due_on: None,
+            created_at: None,
         },
         semver: SemVer {
             major: 0,

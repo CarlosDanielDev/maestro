@@ -15,7 +15,7 @@ use crate::tui::screens::IssueBrowserScreen;
 use crate::tui::screens::ProjectStatsScreen;
 use crate::tui::screens::milestone::{MilestoneEntry, MilestoneScreen};
 use crate::tui::screens::prd::PrdScreen;
-use crate::tui::screens::project_stats::ProjectStatsData;
+use crate::tui::screens::project_stats::{LocalStats, Section};
 use crate::tui::theme::Theme;
 use crate::tui::widgets::launch_dialog::{LaunchDialog, LaunchMode};
 use crate::tui::widgets::stats_bar::{StatsBar, StatsBarData};
@@ -109,7 +109,19 @@ fn prd_app() -> App {
 fn stats_app() -> App {
     let mut app = app(TuiMode::ProjectStats);
     let mut screen = ProjectStatsScreen::new();
-    screen.set_data(ProjectStatsData::default());
+    let fetched_at = Utc::now();
+    screen.local = Section::Ready {
+        value: LocalStats::default(),
+        fetched_at,
+    };
+    screen.milestones = Section::Ready {
+        value: vec![],
+        fetched_at,
+    };
+    screen.issues = Section::Ready {
+        value: Default::default(),
+        fetched_at,
+    };
     app.screen_state.project_stats_screen = Some(screen);
     app
 }

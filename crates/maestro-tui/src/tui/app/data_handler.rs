@@ -583,17 +583,20 @@ impl App {
                     screen.finish_create_already_exists(number, state, title);
                 }
             }
-            TuiDataEvent::ProjectStats(Ok(data)) => {
+            TuiDataEvent::ProjectStatsLocal(result) => {
                 if let Some(ref mut screen) = self.screen_state.project_stats_screen {
-                    screen.set_data(data);
+                    screen.apply_local(result);
                 }
             }
-            TuiDataEvent::ProjectStats(Err(e)) => {
-                self.activity_log.push_simple(
-                    "GitHub".into(),
-                    format!("Failed to fetch project stats: {}", e),
-                    LogLevel::Error,
-                );
+            TuiDataEvent::ProjectStatsMilestones(result) => {
+                if let Some(ref mut screen) = self.screen_state.project_stats_screen {
+                    screen.apply_milestones(result);
+                }
+            }
+            TuiDataEvent::ProjectStatsIssues(result) => {
+                if let Some(ref mut screen) = self.screen_state.project_stats_screen {
+                    screen.apply_issues(result);
+                }
             }
             TuiDataEvent::AiPlanningResult(result) => {
                 if let Some(ref mut screen) = self.screen_state.milestone_wizard_screen {

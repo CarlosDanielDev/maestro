@@ -763,8 +763,10 @@ pub(crate) fn handle_screen_action(app: &mut app::App, action: ScreenAction) {
                         .get_or_insert_with(screens::IssueWizardScreen::new);
                 }
                 app::TuiMode::ProjectStats => {
-                    app.screen_state.project_stats_screen =
-                        Some(screens::ProjectStatsScreen::new());
+                    app.screen_state
+                        .project_stats_screen
+                        .get_or_insert_with(screens::ProjectStatsScreen::new)
+                        .start_refresh();
                     app.pending_commands
                         .push(app::TuiCommand::FetchProjectStats);
                 }
@@ -919,9 +921,6 @@ pub(crate) fn handle_screen_action(app: &mut app::App, action: ScreenAction) {
                 }
                 app::TuiMode::IssueWizard => {
                     app.screen_state.issue_wizard_screen = None;
-                }
-                app::TuiMode::ProjectStats => {
-                    app.screen_state.project_stats_screen = None;
                 }
                 app::TuiMode::MilestoneWizard => {
                     app.screen_state.milestone_wizard_screen = None;

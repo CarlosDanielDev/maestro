@@ -487,7 +487,11 @@ pub enum TuiDataEvent {
         title: String,
     },
     /// Aggregated stats for the Project Stats screen (#292).
-    ProjectStats(anyhow::Result<crate::tui::screens::project_stats::ProjectStatsData>),
+    ProjectStatsLocal(anyhow::Result<crate::tui::screens::project_stats::LocalStats>),
+    ProjectStatsMilestones(
+        anyhow::Result<Vec<crate::tui::screens::project_stats::MilestoneProgress>>,
+    ),
+    ProjectStatsIssues(anyhow::Result<crate::tui::screens::project_stats::IssueCounts>),
     /// AI planning result for the Milestone Wizard (#294). `Err(s)` is the
     /// human-readable failure reason rendered on the `Failed` step.
     AiPlanningResult(Result<crate::tui::screens::milestone_wizard::AiGeneratedPlan, String>),

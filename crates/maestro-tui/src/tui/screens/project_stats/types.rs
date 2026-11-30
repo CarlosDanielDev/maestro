@@ -1,9 +1,40 @@
-/// One row in the milestone progress section. Closed/total drive the gauge.
+use chrono::{DateTime, Utc};
+
+/// One independently loaded part of the screen (design §02.4). Each part
+/// moves from `Loading` to `Ready` or `Failed` on its own.
+#[derive(Debug, Clone, Default)]
+pub enum Section<T> {
+    #[default]
+    Loading,
+    Ready {
+        value: T,
+        fetched_at: DateTime<Utc>,
+    },
+    Failed {
+        reason: String,
+    },
+}
+
+impl<T> Section<T> {
+    pub fn from_result(result: anyhow::Result<T>, fetched_at: DateTime<Utc>) -> Self {
+        match result {
+            Ok(value) => Self::Ready { value, fetched_at },
+            Err(e) => Self::Failed {
+                reason: format!("{e:#}"),
+            },
+        }
+    }
+}
+
+/// One row in the milestone section. Closed/total drive the gauge; due date
+/// and creation date drive the risk verdict.
 #[derive(Debug, Clone, Default)]
 pub struct MilestoneProgress {
     pub title: String,
     pub closed: u32,
     pub total: u32,
+    pub due_on: Option<DateTime<Utc>>,
+    pub created_at: Option<DateTime<Utc>>,
 }
 
 impl MilestoneProgress {
@@ -63,12 +94,9 @@ pub struct IssueCounts {
     pub done: u32,
 }
 
-/// All data shown by the Project Stats screen. Assembled by a background
-/// task and shipped via `TuiDataEvent::ProjectStats`.
+/// Data built from local state only (sessions and recent runs).
 #[derive(Debug, Clone, Default)]
-pub struct ProjectStatsData {
-    pub milestones: Vec<MilestoneProgress>,
-    pub issues: IssueCounts,
+pub struct LocalStats {
     pub sessions: SessionMetrics,
     pub recent_activity: Vec<RecentActivityRow>,
 }
