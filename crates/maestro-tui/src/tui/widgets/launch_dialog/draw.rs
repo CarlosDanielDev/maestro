@@ -170,8 +170,13 @@ fn rows(d: &LaunchDialog, theme: &Theme, width: usize) -> Vec<Row> {
     rows.push(Row::Text(where_line(d, theme)));
     if d.block_reason().is_some() {
         rows.push(Row::Gap);
+        let fix = if d.focus == LaunchFocus::Instructions {
+            "⊘ Tab to Mode, then b raises [budget] total_usd"
+        } else {
+            "⊘ press b to raise [budget] total_usd in Settings"
+        };
         rows.push(Row::Text(Line::from(Span::styled(
-            "⊘ press b to raise [budget] total_usd in Settings",
+            fix,
             Style::default().fg(theme.accent_error),
         ))));
     }

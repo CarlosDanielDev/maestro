@@ -136,7 +136,7 @@ fn milestones_rows_show_start_count() {
     assert_eq!(s.start_count(2), Some(0));
 }
 
-fn milestone_app() -> App {
+pub(super) fn milestone_app() -> App {
     let mut app = log_app(TuiMode::MilestoneView);
     app.config = Some(
         toml::from_str(concat!(

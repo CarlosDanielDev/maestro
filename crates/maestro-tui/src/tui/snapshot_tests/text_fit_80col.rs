@@ -309,7 +309,7 @@ fn launch_dialog_states_live_budget_through_ui_draw() {
         out.contains("⊘ locked: over the cap ($50.30 of $50.00)"),
         "{out}"
     );
-    for text in ["raise [budget] total_usd in Settings", "Esc cancel"] {
+    for text in ["b raises [budget] total_usd", "Esc cancel"] {
         assert!(out.contains(text), "{text:?} cut:\n{out}");
     }
 }

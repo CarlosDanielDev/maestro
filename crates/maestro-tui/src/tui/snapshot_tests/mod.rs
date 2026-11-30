@@ -30,6 +30,7 @@ mod issue_browser;
 mod issue_wizard;
 mod landing;
 mod landing_full_app;
+mod launch_budget_fix;
 mod log_drawer;
 mod log_drawer_modals;
 mod milestone;

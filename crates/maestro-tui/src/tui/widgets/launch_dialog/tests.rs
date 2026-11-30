@@ -226,9 +226,10 @@ fn enter_in_instructions_does_not_launch() {
         LaunchAction::None
     );
     assert_eq!(locked.editor_text(), "\n");
-    // The screen forwards no launch either.
+    // The screen forwards no launch either (unlocked: Enter alone must be
+    // what keeps it from launching).
     let mut screen = IssueBrowserScreen::new(vec![issue(42, "Fix crash")]);
-    screen.set_launch_budget(budget(49.8));
+    screen.set_launch_budget(budget(0.0));
     screen.open_launch_overlay_for_selected();
     let action = screen.handle_input(
         &key(KeyCode::Enter),
@@ -243,11 +244,20 @@ fn enter_in_instructions_does_not_launch() {
 #[test]
 fn b_opens_budget_fix() {
     let mut locked = single(49.8);
+    locked.focus = LaunchFocus::Mode;
     assert_eq!(
         locked.handle_input(&key(KeyCode::Char('b'))),
         LaunchAction::OpenBudgetFix,
         "the banner names `b` while launch is locked"
     );
+    // In the Instructions field `b` is a letter, even while locked.
+    let mut typing = single(49.8);
+    assert_eq!(typing.focus, LaunchFocus::Instructions);
+    assert_eq!(
+        typing.handle_input(&key(KeyCode::Char('b'))),
+        LaunchAction::None
+    );
+    assert_eq!(typing.editor_text(), "b");
     // Unlocked, `b` is a plain letter in the instructions.
     let mut open = single(0.0);
     assert_eq!(
@@ -255,18 +265,19 @@ fn b_opens_budget_fix() {
         LaunchAction::None
     );
     assert_eq!(open.editor_text(), "b");
-    // The screen sends the fix up as a Settings push.
+    // The screen sends the fix up as Settings › Budget (from the Mode stop).
     let mut screen = IssueBrowserScreen::new(vec![issue(42, "Fix crash")]);
     screen.set_launch_budget(budget(49.8));
     screen.open_launch_overlay_for_selected();
+    screen.handle_input(
+        &key(KeyCode::Tab),
+        crate::tui::navigation::InputMode::Insert,
+    );
     let action = screen.handle_input(
         &key(KeyCode::Char('b')),
         crate::tui::navigation::InputMode::Insert,
     );
-    assert_eq!(
-        action,
-        ScreenAction::Push(crate::tui::app::TuiMode::Settings)
-    );
+    assert_eq!(action, ScreenAction::OpenBudgetSettings);
     assert!(
         screen.launch_dialog.is_some(),
         "the dialog stays open behind Settings"

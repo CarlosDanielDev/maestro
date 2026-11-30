@@ -199,24 +199,29 @@ impl LaunchDialog {
 
     /// The footer hints while the dialog is open (Issues, Run queue).
     /// Per §02.8: `⌃S` launches from any field, `⏎` launches only outside
-    /// the Instructions field (there it is a newline, #1493), and a locked
-    /// dialog names the `b` fix.
+    /// the Instructions field (there it is a newline, #1493). A locked
+    /// dialog lists no launch key (they do nothing); it names `b` instead,
+    /// outside the Instructions field where `b` is a letter.
     pub fn footer_hints(&self) -> Vec<(&'static str, &'static str)> {
-        let mut hints = vec![("⌃S", "Launch")];
-        let enter = if self.focus == LaunchFocus::Instructions {
-            "New line"
-        } else {
-            "Launch"
-        };
-        hints.push(("Enter", enter));
+        let instructions = self.focus == LaunchFocus::Instructions;
+        let locked = self.block_reason().is_some();
+        let mut hints = Vec::new();
+        if !locked {
+            hints.push(("⌃S", "Launch"));
+        }
+        if instructions {
+            hints.push(("Enter", "New line"));
+        } else if !locked {
+            hints.push(("Enter", "Launch"));
+        }
+        if locked && !instructions {
+            hints.push(("b", "Fix budget"));
+        }
         hints.push(("Tab", "Instructions/Mode"));
         if !self.is_multi() {
             hints.push(("↑/↓", "Mode"));
         } else {
             hints.push(("Ctrl+U", "Unified PR"));
-        }
-        if self.block_reason().is_some() {
-            hints.push(("b", "Fix budget"));
         }
         hints.push(("Esc", "Cancel"));
         hints
@@ -300,8 +305,10 @@ impl LaunchDialog {
             }
             KeyCode::Char('s') if modifiers.contains(KeyModifiers::CONTROL) => self.launch(),
             // While the budget locks launch, `b` runs the fix the banner
-            // names; unlocked, it stays a plain letter.
-            KeyCode::Char('b') if self.block_reason().is_some() => LaunchAction::OpenBudgetFix,
+            // names — outside the Instructions field, where `b` is a letter.
+            KeyCode::Char('b') if !instructions && self.block_reason().is_some() => {
+                LaunchAction::OpenBudgetFix
+            }
             KeyCode::Enter if self.block_reason().is_some() => LaunchAction::None,
             KeyCode::Enter => self.launch(),
             KeyCode::Tab | KeyCode::BackTab => {
