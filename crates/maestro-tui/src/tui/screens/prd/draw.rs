@@ -3,6 +3,7 @@
 #![cfg_attr(not(test), deny(clippy::unwrap_used))]
 
 use crate::prd::model::{Prd, TimelineStatus};
+use crate::tui::ds::armed::ArmedState;
 use crate::tui::screens::prd::doc_strip::{draw_doc_strip, health_span};
 use crate::tui::screens::prd::fit_hints::fit_hints;
 use crate::tui::screens::prd::state::{EditTarget, PrdPane, PrdScreen, PrdSection};
@@ -66,7 +67,9 @@ fn draw_body(f: &mut Frame, area: Rect, screen: &PrdScreen, prd: &Prd, theme: &T
                 .constraints([Constraint::Length(ARMED_BAR_HEIGHT), Constraint::Min(0)])
                 .split(area);
             let description = "overwrites PRD.md, a file maestro did not write";
-            ArmedBar::new(armed, description, std::time::Instant::now()).render(f, rows[0], theme);
+            ArmedBar::new(armed, description, std::time::Instant::now())
+                .to("PRD.md")
+                .render(f, rows[0], theme);
             rows[1]
         }
         None => area,
@@ -344,8 +347,12 @@ fn draw_timeline(f: &mut Frame, area: Rect, block: Block<'_>, prd: &Prd, theme: 
 fn draw_hints(f: &mut Frame, area: Rect, screen: &PrdScreen, theme: &Theme) {
     let hint = if screen.reset_confirm.is_some() {
         "Type reset, then ⏎ to delete the local PRD (a .bak is written first)  ·  Esc cancels"
-    } else if screen.export_confirm.is_some() {
-        "⏎ again within 3s overwrites PRD.md  ·  any other key cancels"
+    } else if let Some(armed) = screen.export_confirm.as_ref() {
+        if matches!(armed.state(), ArmedState::Armed(_)) {
+            "⏎ again within 3s overwrites PRD.md  ·  any other key cancels"
+        } else {
+            "⏎ to arm the PRD.md overwrite  ·  any other key cancels"
+        }
     } else if screen.pending_delete {
         "⚠ Press [d] again to CONFIRM delete  ·  any other key cancels"
     } else if screen.edit.is_some() {

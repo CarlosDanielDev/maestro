@@ -5,6 +5,7 @@ use chrono::Utc;
 use super::log_drawer::{draw, log_app};
 use crate::prd::model::Prd;
 use crate::tui::app::TuiMode;
+use crate::tui::ds::armed::ArmedEnter;
 use crate::tui::screens::prd::PrdScreen;
 
 #[test]
@@ -27,4 +28,39 @@ fn prd_wide() {
     assert!(out.contains("3/6 complete"), "doc strip count:\n{out}");
     assert!(out.contains("Non-Goals"), "sections list:\n{out}");
     insta::assert_snapshot!("prd_wide", terminal.backend());
+}
+
+/// Export over a file maestro did not write: the armed bar must name the
+/// local file, never GitHub (#1270).
+#[test]
+fn prd_export_armed_bar_names_prd_md() {
+    let mut app = log_app(TuiMode::Prd);
+    app.prd = Some(Prd::new());
+    let mut screen = PrdScreen::new();
+    screen.export_confirm = Some(ArmedEnter::new());
+    app.screen_state.prd_screen = Some(screen);
+
+    let terminal = draw(&mut app, 168, 42);
+    let out = format!("{}", terminal.backend());
+    assert!(out.contains("Write to PRD.md"), "armed export bar:\n{out}");
+    assert!(!out.contains("Write to GitHub"), "armed export bar:\n{out}");
+    insta::assert_snapshot!("prd_export_armed", terminal.backend());
+}
+
+/// Before the first Enter the footer must offer the arm step, not the
+/// second-press step (#1270).
+#[test]
+fn prd_export_footer_asks_first_enter_before_arming() {
+    let mut app = log_app(TuiMode::Prd);
+    app.prd = Some(Prd::new());
+    let mut screen = PrdScreen::new();
+    screen.export_confirm = Some(ArmedEnter::new());
+    app.screen_state.prd_screen = Some(screen);
+
+    let terminal = draw(&mut app, 168, 42);
+    let out = format!("{}", terminal.backend());
+    assert!(
+        !out.contains("again within 3s"),
+        "footer before arming:\n{out}"
+    );
 }
