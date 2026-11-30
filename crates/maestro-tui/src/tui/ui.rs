@@ -460,6 +460,7 @@ pub fn draw(f: &mut Frame, app: &mut App) {
                             screen,
                             &theme,
                             spinner_tick,
+                            chrono::Local::now().date_naive(),
                         );
                     }
                 }
@@ -554,7 +555,14 @@ pub fn draw(f: &mut Frame, app: &mut App) {
         TuiMode::Roadmap => {
             crate::tui::screens::roadmap_dispatch::ensure_loaded(app);
             if let Some(screen) = app.screen_state.roadmap_screen.as_mut() {
-                crate::tui::screens::roadmap::draw(f, chunks[1], screen, &theme, spinner_tick);
+                crate::tui::screens::roadmap::draw(
+                    f,
+                    chunks[1],
+                    screen,
+                    &theme,
+                    spinner_tick,
+                    chrono::Local::now().date_naive(),
+                );
             }
         }
         // #1261: drawn last, by `draw_typed_confirm`.

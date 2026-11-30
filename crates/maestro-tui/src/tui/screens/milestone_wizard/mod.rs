@@ -1285,6 +1285,7 @@ mod tests {
             state: "open".into(),
             open_issues: 0,
             closed_issues: 0,
+            due_on: None,
         }]);
 
         let plan = plan_with_one_issue();
@@ -1317,6 +1318,7 @@ mod tests {
             state: "open".into(),
             open_issues: 0,
             closed_issues: 0,
+            due_on: None,
         }]);
         client.set_existing_issues(vec![Issue {
             number: 99,

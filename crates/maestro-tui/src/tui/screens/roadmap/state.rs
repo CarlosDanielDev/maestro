@@ -4,7 +4,7 @@
 #![allow(dead_code)]
 
 use crate::tui::screens::roadmap::dep_levels::dep_levels;
-use crate::tui::screens::roadmap::types::{Filters, RoadmapEntry, SemVer};
+use crate::tui::screens::roadmap::types::{Filters, Group, RoadmapEntry, SemVer};
 use std::collections::HashSet;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -44,12 +44,13 @@ impl RoadmapScreen {
         }
     }
 
-    /// Replace entries; sorts by descending semver (newest first), preserves
-    /// expansion state by milestone number.
+    /// Replace entries; sorts by group, then descending semver (newest first),
+    /// and keeps expansion state by milestone number.
     pub fn set_entries(&mut self, mut entries: Vec<RoadmapEntry>) {
         entries.sort_by(|a, b| {
-            b.semver
-                .cmp(&a.semver)
+            Group::of(&a.milestone)
+                .cmp(&Group::of(&b.milestone))
+                .then_with(|| b.semver.cmp(&a.semver))
                 .then_with(|| a.milestone.number.cmp(&b.milestone.number))
         });
         let max = entries.len();
@@ -61,6 +62,18 @@ impl RoadmapScreen {
             self.offset = 0;
         } else {
             self.offset = self.offset.min(self.rendered_row_count().saturating_sub(1));
+        }
+    }
+
+    /// True when the entry at `idx` opens a new group, so a heading row is drawn above it.
+    pub fn starts_group(&self, idx: usize) -> bool {
+        match (
+            self.entries.get(idx),
+            idx.checked_sub(1).and_then(|prev| self.entries.get(prev)),
+        ) {
+            (Some(cur), Some(prev)) => Group::of(&cur.milestone) != Group::of(&prev.milestone),
+            (Some(_), None) => true,
+            _ => false,
         }
     }
 
@@ -132,19 +145,29 @@ impl RoadmapScreen {
         self.offset = self.offset.min(max_offset);
     }
 
+    /// Rows drawn for one entry: its group heading (if it opens a group),
+    /// its milestone row, and any expanded issue lines.
+    fn entry_row_count(&self, idx: usize, entry: &RoadmapEntry) -> usize {
+        usize::from(self.starts_group(idx)) + 1 + self.expanded_row_count(entry)
+    }
+
     pub fn rendered_row_count(&self) -> usize {
         self.entries
             .iter()
-            .map(|entry| 1 + self.expanded_row_count(entry))
+            .enumerate()
+            .map(|(idx, entry)| self.entry_row_count(idx, entry))
             .sum()
     }
 
     pub fn focused_rendered_row(&self) -> usize {
-        self.entries
+        let before: usize = self
+            .entries
             .iter()
+            .enumerate()
             .take(self.cursor)
-            .map(|entry| 1 + self.expanded_row_count(entry))
-            .sum()
+            .map(|(idx, entry)| self.entry_row_count(idx, entry))
+            .sum();
+        before + usize::from(self.starts_group(self.cursor))
     }
 
     pub fn focused_milestone(&self) -> Option<&RoadmapEntry> {
@@ -206,9 +229,11 @@ mod tests {
                 state: "open".into(),
                 open_issues: 0,
                 closed_issues: 0,
+                due_on: None,
             },
             semver,
             issues: Vec::new(),
+            fetch_error: None,
         }
     }
 

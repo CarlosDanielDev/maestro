@@ -165,6 +165,7 @@ fn iteration_to_milestone(iteration: AzureIteration, today: NaiveDate) -> Milest
         state,
         open_issues: 0,
         closed_issues: 0,
+        due_on: None,
     }
 }
 

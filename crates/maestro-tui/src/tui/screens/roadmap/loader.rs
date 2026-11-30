@@ -17,15 +17,17 @@ const MAX_CONCURRENT_ISSUE_FETCHES: usize = 8;
 pub async fn load_roadmap(client: &dyn RepoProvider) -> Result<Vec<RoadmapEntry>> {
     let milestones = client.list_milestones("all").await?;
     let entries = stream::iter(milestones.into_iter().map(|m| async move {
-        let issues: Vec<Issue> = client
-            .list_issues_by_milestone(&m.title)
-            .await
-            .unwrap_or_default();
+        let (issues, fetch_error): (Vec<Issue>, Option<String>) =
+            match client.list_issues_by_milestone(&m.title).await {
+                Ok(issues) => (issues, None),
+                Err(e) => (Vec::new(), Some(format!("{e:#}"))),
+            };
         let semver = SemVer::parse_or_zero(&m.title);
         RoadmapEntry {
             milestone: m,
             semver,
             issues,
+            fetch_error,
         }
     }))
     .buffer_unordered(MAX_CONCURRENT_ISSUE_FETCHES)

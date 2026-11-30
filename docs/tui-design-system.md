@@ -169,6 +169,14 @@ Reuse with text input: `clipboard.rs` (copy/paste, image attach),
 | `bypass_indicator::render_line` | The `▲ BYPASS` chip (`BYPASS_CHIP`, reverse warn + bold). Only `ds::status_bar` draws it; no screen draws its own bypass banner |
 | `failure_list::failure_lines(&digest, indent, theme)` (`widgets/failure_list.rs`, #1291) | Failure digest from `gates::digest::digest` (§02.23): summary, `FAILURES BY FILE` in output order, first failure open, the rest one line with `:line:col` and lint tag; `✗` test or error, `!` warning (`FailureKind`). Text goes through `sanitize_log`; feed it masked text. No match draws `NO_PARSER`. The Gates view and the CI log use it |
 
+### Roadmap health, groups and fetch errors (`screens/roadmap/health.rs`, `types.rs` `Group`, #1272)
+
+- `Health::of(milestone, today)` gives `Late(days)`, `AtRisk`, `OnTrack`, `NoDate` or `Done`. Health comes only from GitHub data (`due_on`, open and closed counts). `Health::label()` is glyph + word (`✗ late 5d`, `◐ at risk`, `● on track`, `· no date`, `✓ done`). Colour is added by the caller, never used alone.
+- `Group::of(milestone)` sorts rows under headings: `── Next up ──`, `── Ready to close ──` (open, no open issues, at least one closed), `── Shipped ──` (closed). `RoadmapScreen::starts_group(idx)` says where a heading goes. Heading rows count in `rendered_row_count` and `focused_rendered_row`.
+- `RoadmapEntry::fetch_error` keeps a failed per-milestone issue fetch. The expanded row shows `✗ could not load issues: …` in place of the issue list.
+- The header row carries the health legend. A new health state must change `Health`, `label()`, `health_style()` and the legend string in `draw.rs` together.
+- `draw` takes `today: NaiveDate` from the caller so snapshots do not depend on the clock.
+
 ### Armed-Enter — the only way a screen starts a GitHub write (#1250)
 
 Every GitHub write a screen starts (create, comment, review, merge, label,
