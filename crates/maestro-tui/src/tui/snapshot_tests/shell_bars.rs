@@ -154,6 +154,11 @@ async fn crumb_bar_draft_slot_clears_when_fields_cleared() {
     let t = draw(&mut app, 80, 24);
     let out = format!("{}", t.backend());
     assert!(!out.contains("● unsaved draft"), "cleared draft:\n{out}");
+    // Clearing the field must not close the wizard: the crumb row survives.
+    assert!(
+        out.contains("Home › New issue"),
+        "wizard still open after clearing:\n{out}"
+    );
     assert!(out.contains("? help"), "help hint:\n{out}");
 }
 
