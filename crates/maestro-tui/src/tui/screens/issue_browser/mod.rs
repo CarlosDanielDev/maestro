@@ -6,7 +6,7 @@ use crate::tui::navigation::InputMode;
 use crate::tui::navigation::keymap::{KeyBinding, KeyBindingGroup, KeymapProvider};
 use crate::tui::theme::Theme;
 use crate::tui::widgets::launch_dialog::{
-    self, LaunchAction, LaunchBudget, LaunchDialog, LaunchMode,
+    self, LaunchAction, LaunchBudget, LaunchDialog, LaunchMode, LaunchReadiness,
 };
 use crossterm::event::{Event, KeyCode, KeyEvent, KeyEventKind};
 use ratatui::{Frame, layout::Rect};
@@ -107,11 +107,27 @@ impl IssueBrowserScreen {
         self.launch_budget = budget;
     }
 
-    /// Open the launch dialog for `issues`, seeded with the defaults.
+    /// Open the launch dialog for `issues`, seeded with the defaults and
+    /// the single issue's readiness (#1493: milestone + DOR section count).
     fn open_dialog(&mut self, issues: Vec<(u64, String)>) {
         let mode = LaunchMode::from_defaults(self.launch_defaults);
         let mut dialog = LaunchDialog::new(issues, mode);
         dialog.set_budget(self.launch_budget.clone());
+        if let [only] = dialog.selected_issues.as_slice()
+            && let Some(full) = self.issues.iter().find(|i| i.number == only.0)
+        {
+            let dor = crate::milestone_health::dor::check_issue(full);
+            let total = crate::milestone_health::dor::required_sections(dor.issue_type).len();
+            let missing = dor
+                .missing
+                .iter()
+                .filter(|m| matches!(m, crate::milestone_health::types::MissingField::Section(_)))
+                .count();
+            dialog.set_readiness(LaunchReadiness {
+                milestone: full.milestone.map(|m| format!("#{m}")),
+                dor: Some((total - missing, total)),
+            });
+        }
         self.launch_dialog = Some(dialog);
     }
 
@@ -189,6 +205,9 @@ impl Screen for IssueBrowserScreen {
                     .launch_dialog
                     .take()
                     .map_or(ScreenAction::None, |d| launch_action(d, custom_prompt)),
+                // #1493: the fix the banner names — Settings › Budget, where
+                // `[budget] total_usd` is raised. The dialog stays open.
+                LaunchAction::OpenBudgetFix => ScreenAction::OpenBudgetSettings,
                 LaunchAction::None => ScreenAction::None,
             };
         }
@@ -522,8 +541,12 @@ mod tests {
         assert_eq!(action, ScreenAction::None, "first Enter must open overlay");
         assert!(screen.launch_dialog.is_some());
 
-        // Second Enter (empty prompt): dispatches LaunchSessions
-        let action = screen.handle_input(&key_event(KeyCode::Enter), InputMode::Normal);
+        // ⌃S (empty prompt): dispatches LaunchSessions. Enter would be a
+        // newline in Instructions (#1493).
+        let action = screen.handle_input(
+            &key_event_with_modifiers(KeyCode::Char('s'), KeyModifiers::CONTROL),
+            InputMode::Normal,
+        );
         match action {
             ScreenAction::LaunchSessions(configs) => {
                 assert_eq!(configs.len(), 2);
@@ -877,7 +900,10 @@ mod tests {
         for c in "focus on errors".chars() {
             screen.handle_input(&key_event(KeyCode::Char(c)), InputMode::Normal);
         }
-        let action = screen.handle_input(&key_event(KeyCode::Enter), InputMode::Normal);
+        let action = screen.handle_input(
+            &key_event_with_modifiers(KeyCode::Char('s'), KeyModifiers::CONTROL),
+            InputMode::Normal,
+        );
         match action {
             ScreenAction::LaunchSession(config) => {
                 assert_eq!(config.issue_number, Some(1));
@@ -891,7 +917,10 @@ mod tests {
     fn issue_browser_overlay_confirm_empty_returns_launch_custom_prompt_none() {
         let mut screen = IssueBrowserScreen::new(make_three_issues());
         screen.open_launch_overlay_for_selected();
-        let action = screen.handle_input(&key_event(KeyCode::Enter), InputMode::Normal); // confirm empty
+        let action = screen.handle_input(
+            &key_event_with_modifiers(KeyCode::Char('s'), KeyModifiers::CONTROL),
+            InputMode::Normal,
+        ); // confirm empty: ⌃S launches, Enter is a newline (#1493)
         match action {
             ScreenAction::LaunchSession(config) => {
                 assert_eq!(config.custom_prompt, None);
@@ -938,7 +967,10 @@ mod tests {
         for c in "focus on auth".chars() {
             screen.handle_input(&key_event(KeyCode::Char(c)), InputMode::Normal);
         }
-        let action = screen.handle_input(&key_event(KeyCode::Enter), InputMode::Normal);
+        let action = screen.handle_input(
+            &key_event_with_modifiers(KeyCode::Char('s'), KeyModifiers::CONTROL),
+            InputMode::Normal,
+        );
         match action {
             ScreenAction::LaunchSessions(configs) => {
                 assert_eq!(configs.len(), 2);
@@ -955,7 +987,10 @@ mod tests {
     fn multi_select_overlay_confirm_empty_returns_launch_sessions_with_none() {
         let mut screen = screen_with_two_selected();
         screen.handle_input(&key_event(KeyCode::Enter), InputMode::Normal);
-        let action = screen.handle_input(&key_event(KeyCode::Enter), InputMode::Normal);
+        let action = screen.handle_input(
+            &key_event_with_modifiers(KeyCode::Char('s'), KeyModifiers::CONTROL),
+            InputMode::Normal,
+        );
         match action {
             ScreenAction::LaunchSessions(configs) => {
                 assert_eq!(configs.len(), 2);
@@ -985,7 +1020,10 @@ mod tests {
         for c in "hint".chars() {
             screen.handle_input(&key_event(KeyCode::Char(c)), InputMode::Normal);
         }
-        let action = screen.handle_input(&key_event(KeyCode::Enter), InputMode::Normal);
+        let action = screen.handle_input(
+            &key_event_with_modifiers(KeyCode::Char('s'), KeyModifiers::CONTROL),
+            InputMode::Normal,
+        );
         match action {
             ScreenAction::LaunchSession(config) => {
                 assert_eq!(config.issue_number, Some(1));
@@ -1185,7 +1223,10 @@ mod tests {
             InputMode::Normal,
         );
         // Confirm
-        let action = screen.handle_input(&key_event(KeyCode::Enter), InputMode::Normal);
+        let action = screen.handle_input(
+            &key_event_with_modifiers(KeyCode::Char('s'), KeyModifiers::CONTROL),
+            InputMode::Normal,
+        );
         match action {
             ScreenAction::LaunchUnifiedSession(config) => {
                 assert_eq!(config.issues.len(), 2);
@@ -1200,7 +1241,10 @@ mod tests {
         let mut screen = screen_with_two_selected();
         screen.handle_input(&key_event(KeyCode::Enter), InputMode::Normal);
         // Don't toggle — default is false
-        let action = screen.handle_input(&key_event(KeyCode::Enter), InputMode::Normal);
+        let action = screen.handle_input(
+            &key_event_with_modifiers(KeyCode::Char('s'), KeyModifiers::CONTROL),
+            InputMode::Normal,
+        );
         match action {
             ScreenAction::LaunchSessions(configs) => {
                 assert_eq!(configs.len(), 2);
@@ -1217,7 +1261,12 @@ mod tests {
         for code in keys {
             screen.handle_input(&key_event(*code), InputMode::Insert);
         }
-        match screen.handle_input(&key_event(KeyCode::Enter), InputMode::Insert) {
+        // ⌃S confirms from any focus stop; Enter would type a newline when
+        // Instructions keep focus (#1493).
+        match screen.handle_input(
+            &key_event_with_modifiers(KeyCode::Char('s'), KeyModifiers::CONTROL),
+            InputMode::Insert,
+        ) {
             ScreenAction::LaunchSession(config) => config,
             other => panic!("Expected LaunchSession, got {:?}", other),
         }
@@ -1275,8 +1324,16 @@ mod multi_overlay_launch_options_tests {
     //! Autonomous, whatever the `[behavior.launch]` default says.
 
     use super::*;
-    use crate::tui::screens::test_helpers::key_event;
-    use crossterm::event::KeyCode;
+    use crossterm::event::{KeyCode, KeyModifiers};
+
+    /// ⌃S confirms from any focus stop; Enter would be a newline in the
+    /// Instructions field the dialog opens with (#1493).
+    fn confirm() -> crossterm::event::Event {
+        crate::tui::screens::test_helpers::key_event_with_modifiers(
+            KeyCode::Char('s'),
+            KeyModifiers::CONTROL,
+        )
+    }
 
     fn screen_with_multi_dialog(unified: bool, mode: LaunchMode) -> IssueBrowserScreen {
         let mut screen = IssueBrowserScreen::new(Vec::new());
@@ -1289,10 +1346,7 @@ mod multi_overlay_launch_options_tests {
     #[test]
     fn unified_submit_is_autonomous_even_with_a_chat_default() {
         let mut screen = screen_with_multi_dialog(true, LaunchMode::ChatOpen);
-        let action = screen.handle_input(
-            &key_event(KeyCode::Enter),
-            crate::tui::navigation::InputMode::Insert,
-        );
+        let action = screen.handle_input(&confirm(), crate::tui::navigation::InputMode::Insert);
         match action {
             ScreenAction::LaunchUnifiedSession(cfg) => {
                 // Chat modes are single-issue only (#1262 judge): multi runs alone.
@@ -1307,10 +1361,7 @@ mod multi_overlay_launch_options_tests {
     #[test]
     fn per_session_multi_submit_is_autonomous_even_with_a_chat_default() {
         let mut screen = screen_with_multi_dialog(false, LaunchMode::ChatOpen);
-        let action = screen.handle_input(
-            &key_event(KeyCode::Enter),
-            crate::tui::navigation::InputMode::Insert,
-        );
+        let action = screen.handle_input(&confirm(), crate::tui::navigation::InputMode::Insert);
         match action {
             ScreenAction::LaunchSessions(configs) => {
                 assert_eq!(configs.len(), 2);

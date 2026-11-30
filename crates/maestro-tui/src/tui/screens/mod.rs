@@ -121,6 +121,8 @@ pub enum ScreenAction {
     Push(TuiMode),
     /// Pop back to the previous screen.
     Pop,
+    /// Open Settings on the Budget tab (#1493: the launch dialog's `b`).
+    OpenBudgetSettings,
     /// Launch a single session for an issue.
     LaunchSession(SessionConfig),
     /// Launch multiple sessions (e.g., from multi-select or run-all).

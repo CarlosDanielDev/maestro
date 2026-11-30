@@ -105,15 +105,8 @@ impl App {
         match chord {
             'S' if blocked => {}
             'b' => {
-                use crate::tui::screens::{ScreenAction, settings::SettingsTab};
                 self.budget_gate_return = Some(session_id);
-                crate::tui::screen_dispatch::handle_screen_action(
-                    self,
-                    ScreenAction::Push(TuiMode::Settings),
-                );
-                if let Some(screen) = self.screen_state.settings_screen.as_mut() {
-                    screen.jump_to_tab(SettingsTab::Budget);
-                }
+                crate::tui::screen_dispatch::open_budget_settings(self);
             }
             'S' => {
                 self.budget_skip_once.insert(session_id);

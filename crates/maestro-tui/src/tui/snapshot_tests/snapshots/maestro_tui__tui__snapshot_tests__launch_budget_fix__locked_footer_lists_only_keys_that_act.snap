@@ -1,0 +1,28 @@
+---
+source: crates/maestro-tui/src/tui/snapshot_tests/launch_budget_fix.rs
+expression: t.backend()
+---
+" MAESTRO  0.33.1 │ ○ no agents │ $1.20 spent │ TQ:OFF                           "
+"  1 Home   2 Dashboard   3 Issues   4 Milestones   5 Roadmap   6 Stats   7 PRD  "
+"┏━━╭─────────────────────────[ Launch agent on #1 ]─────────────────────────╮━━┓"
+"┃ │ #1 Add login flow                                                      │  ┃"
+"┃  │ No milestone · ! DOR 0/7                                               │  ┃"
+"┃  │ Instructions (optional)                                                │  ┃"
+"┃  │ ┌────────────────────────────────────────────────────────────────────┐ │  ┃"
+"┃  │ │Type your prompt here...                                            │ │  ┃"
+"┃  │ └────────────────────────────────────────────────────────────────────┘ │  ┃"
+"┃  │ MODE  ↑↓ choose                                                        │  ┃"
+"┃  │ ▌● Autonomous → PR   works alone in a worktree, runs gates, opens a PR │  ┃"
+"┃  │  ○ Chat → PR         opens the chat; you steer it; it opens a PR       │  ┃"
+"┗━━│  ○ Chat, stays open  opens the chat; stays open after a PR until quit  │━━┛"
+"┌──│ SPEND  $1.20 of $1.00 spent                                            │──┐"
+"│Ti│ opus  ·  est ≥ $0.05  ·  stops at $0.50 (per-session cap)              │  │"
+"│St│ worst case ▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓ $0.50 → 170% of cap  ·  $0.00 left now     │  │"
+"│──│ WHERE                                                                  │  │"
+"│  │ .maestro/worktrees/issue-1  branch maestro/issue-1                     │  │"
+"│  │ ⊘ press b to raise [budget] total_usd in Settings                      │  │"
+"│  │                                                                        │  │"
+"│  │  ⏎ launch   ⊘ locked: over the cap ($1.25 of $1.00)   Esc cancel       │  │"
+"│  ╰────────────────────────────────────────────────────────────────────────╯  │"
+"└──────────────────────────────────────────────────────────────────────────────┘"
+" b Fix budget   Tab Instructions/Mode   ↑/↓ Mode   Esc Cancel           ⌃Q quit "

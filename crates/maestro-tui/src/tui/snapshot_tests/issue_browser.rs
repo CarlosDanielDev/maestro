@@ -1,8 +1,10 @@
+use super::log_drawer::{draw, log_app};
 use super::*;
+use crate::tui::app::TuiMode;
 use crate::tui::screens::Screen;
 use crate::tui::screens::issue_browser::{FilterMode, IssueBrowserScreen};
 use crate::tui::theme::Theme;
-use crate::tui::widgets::launch_dialog::{LaunchDialog, LaunchFocus, LaunchMode};
+use crate::tui::widgets::launch_dialog::{LaunchDialog, LaunchFocus, LaunchMode, LaunchReadiness};
 use insta::assert_snapshot;
 
 /// A launch dialog in a given state (#1262), for snapshots.
@@ -296,6 +298,33 @@ fn issue_browser_multi_overlay_launch_options_default() {
         .unwrap();
 
     assert_snapshot!(terminal.backend());
+}
+
+/// #1493: the readiness line (milestone + DOR count) renders under the
+/// issue title at 80x24, the smallest terminal the SizeGuard lets through.
+#[test]
+fn launch_dialog_readiness_line() {
+    let mut app = log_app(TuiMode::IssueBrowser);
+    let screen = app
+        .screen_state
+        .issue_browser_screen
+        .as_mut()
+        .expect("issue browser screen");
+    let mut dialog = LaunchDialog::new(
+        vec![(1493, "fix(tui): shared launch dialog".to_string())],
+        LaunchMode::Autonomous,
+    );
+    dialog.set_readiness(LaunchReadiness {
+        milestone: Some("#34".to_string()),
+        dor: Some((6, 7)),
+    });
+    screen.launch_dialog = Some(dialog);
+
+    let t = draw(&mut app, 80, 24);
+    let shown = format!("{}", t.backend());
+    assert!(shown.contains("#34"), "milestone word:\n{shown}");
+    assert!(shown.contains("! DOR 6/7"), "readiness count:\n{shown}");
+    assert_snapshot!(t.backend());
 }
 
 #[test]

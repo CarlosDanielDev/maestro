@@ -8,6 +8,10 @@ fn key(code: KeyCode) -> Event {
     Event::Key(KeyEvent::new(code, KeyModifiers::NONE))
 }
 
+fn ctrl_s() -> Event {
+    Event::Key(KeyEvent::new(KeyCode::Char('s'), KeyModifiers::CONTROL))
+}
+
 fn budget(spent: f64) -> LaunchBudget {
     LaunchBudget {
         model: "opus".into(),
@@ -85,9 +89,13 @@ fn launch_dialog_block_disables() {
         d.block_reason().as_deref(),
         Some("over the cap ($50.30 of $50.00)")
     );
+    // Enter in Instructions is a newline (never a launch, even when locked).
     assert_eq!(d.handle_input(&key(KeyCode::Enter)), LaunchAction::None);
+    assert_eq!(d.editor_text(), "\n");
     d.focus = LaunchFocus::Mode;
     assert_eq!(d.handle_input(&key(KeyCode::Enter)), LaunchAction::None);
+    // ⌃S is the launch chord and stays locked too.
+    assert_eq!(d.handle_input(&ctrl_s()), LaunchAction::None);
     // Esc still leaves.
     assert_eq!(d.handle_input(&key(KeyCode::Esc)), LaunchAction::Cancel);
 
@@ -113,13 +121,10 @@ fn launch_dialog_block_disables() {
 
 #[test]
 fn launch_dialog_warn_still_launches() {
-    // 39.50 + 0.50 = 40.00 = 80% of $50: Warn, not Block.
+    // 39.50 + 0.50 = 40.00 = 80% of $50: Warn, not Block. ⌃S still launches.
     let mut d = single(39.5);
     assert!(d.block_reason().is_none());
-    assert_eq!(
-        d.handle_input(&key(KeyCode::Enter)),
-        LaunchAction::Confirm(None)
-    );
+    assert_eq!(d.handle_input(&ctrl_s()), LaunchAction::Confirm(None));
 }
 
 #[test]
@@ -155,10 +160,7 @@ fn launch_dialog_multi_is_autonomous_only() {
             "{code:?} cannot pick a chat mode"
         );
     }
-    assert_eq!(
-        d.handle_input(&key(KeyCode::Enter)),
-        LaunchAction::Confirm(None)
-    );
+    assert_eq!(d.handle_input(&ctrl_s()), LaunchAction::Confirm(None));
     assert_eq!(d.mode.flags(), (true, false));
 }
 
@@ -191,7 +193,7 @@ fn launch_dialog_mode_keys() {
 }
 
 #[test]
-fn launch_dialog_shift_enter_is_newline_and_enter_trims() {
+fn launch_dialog_enter_is_a_newline_and_ctrl_s_launches() {
     let mut d = single(0.0);
     for c in "  hi".chars() {
         d.handle_input(&key(KeyCode::Char(c)));
@@ -199,16 +201,111 @@ fn launch_dialog_shift_enter_is_newline_and_enter_trims() {
     let shift_enter = Event::Key(KeyEvent::new(KeyCode::Enter, KeyModifiers::SHIFT));
     assert_eq!(d.handle_input(&shift_enter), LaunchAction::None);
     assert_eq!(d.editor_text(), "  hi\n");
-    let ctrl_enter = Event::Key(KeyEvent::new(KeyCode::Enter, KeyModifiers::CONTROL));
+    // Plain Enter in Instructions is a newline too (#1493).
+    assert_eq!(d.handle_input(&key(KeyCode::Enter)), LaunchAction::None);
+    assert_eq!(d.editor_text(), "  hi\n\n");
+    // ⌃S is the launch chord from any field, and it trims.
     assert_eq!(
-        d.handle_input(&ctrl_enter),
-        LaunchAction::Confirm(Some("hi".into())),
-        "Ctrl+Enter also confirms"
-    );
-    assert_eq!(
-        d.handle_input(&key(KeyCode::Enter)),
+        d.handle_input(&ctrl_s()),
         LaunchAction::Confirm(Some("hi".into()))
     );
+}
+
+/// #1493: Enter in the Instructions field must never launch (a newline
+/// press can spend money); only ⌃S launches from there.
+#[test]
+fn enter_in_instructions_does_not_launch() {
+    let mut d = single(0.0);
+    assert_eq!(d.focus, LaunchFocus::Instructions);
+    assert_eq!(d.handle_input(&key(KeyCode::Enter)), LaunchAction::None);
+    assert_eq!(d.editor_text(), "\n", "Enter is a newline");
+    // A locked budget changes nothing: still a newline, never a launch.
+    let mut locked = single(49.8);
+    assert_eq!(
+        locked.handle_input(&key(KeyCode::Enter)),
+        LaunchAction::None
+    );
+    assert_eq!(locked.editor_text(), "\n");
+    // The screen forwards no launch either (unlocked: Enter alone must be
+    // what keeps it from launching).
+    let mut screen = IssueBrowserScreen::new(vec![issue(42, "Fix crash")]);
+    screen.set_launch_budget(budget(0.0));
+    screen.open_launch_overlay_for_selected();
+    let action = screen.handle_input(
+        &key(KeyCode::Enter),
+        crate::tui::navigation::InputMode::Insert,
+    );
+    assert_eq!(action, ScreenAction::None);
+    assert!(screen.launch_dialog.is_some(), "the dialog stays open");
+}
+
+/// #1493: `b` runs the fix the banner names — Settings, where
+/// `[budget] total_usd` is raised.
+#[test]
+fn b_opens_budget_fix() {
+    let mut locked = single(49.8);
+    locked.focus = LaunchFocus::Mode;
+    assert_eq!(
+        locked.handle_input(&key(KeyCode::Char('b'))),
+        LaunchAction::OpenBudgetFix,
+        "the banner names `b` while launch is locked"
+    );
+    // In the Instructions field `b` is a letter, even while locked.
+    let mut typing = single(49.8);
+    assert_eq!(typing.focus, LaunchFocus::Instructions);
+    assert_eq!(
+        typing.handle_input(&key(KeyCode::Char('b'))),
+        LaunchAction::None
+    );
+    assert_eq!(typing.editor_text(), "b");
+    // Unlocked, `b` is a plain letter in the instructions.
+    let mut open = single(0.0);
+    assert_eq!(
+        open.handle_input(&key(KeyCode::Char('b'))),
+        LaunchAction::None
+    );
+    assert_eq!(open.editor_text(), "b");
+    // The screen sends the fix up as Settings › Budget (from the Mode stop).
+    let mut screen = IssueBrowserScreen::new(vec![issue(42, "Fix crash")]);
+    screen.set_launch_budget(budget(49.8));
+    screen.open_launch_overlay_for_selected();
+    screen.handle_input(
+        &key(KeyCode::Tab),
+        crate::tui::navigation::InputMode::Insert,
+    );
+    let action = screen.handle_input(
+        &key(KeyCode::Char('b')),
+        crate::tui::navigation::InputMode::Insert,
+    );
+    assert_eq!(action, ScreenAction::OpenBudgetSettings);
+    assert!(
+        screen.launch_dialog.is_some(),
+        "the dialog stays open behind Settings"
+    );
+}
+
+/// #1493: opening the dialog seeds the readiness line from the full issue
+/// (milestone number + DOR section count).
+#[test]
+fn open_launch_seeds_the_readiness_line() {
+    let mut full = issue(42, "Ready to launch");
+    full.body = "## Overview\nworks\n\
+                 ## Expected Behavior\nlaunches\n\
+                 ## Acceptance Criteria\n- [x] dialog opens\n\
+                 ## Files to Modify\nlaunch_dialog\n\
+                 ## Test Hints\nnone\n\
+                 ## Blocked By\n\n- None\n\
+                 ## Definition of Done\ngate green\n"
+        .to_string();
+    let mut screen = IssueBrowserScreen::new(vec![full]);
+    screen.open_launch_overlay_for_selected();
+    let d = screen.launch_dialog.as_ref().unwrap();
+    let r = d
+        .readiness
+        .as_ref()
+        .expect("readiness seeded from the issue");
+    assert_eq!(r.dor, Some((7, 7)));
+    assert_eq!(r.milestone, None, "the fixture issue has no milestone");
 }
 
 #[test]

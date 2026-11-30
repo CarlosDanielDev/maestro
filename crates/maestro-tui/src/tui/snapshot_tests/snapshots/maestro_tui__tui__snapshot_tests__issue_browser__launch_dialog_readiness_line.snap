@@ -1,0 +1,28 @@
+---
+source: crates/maestro-tui/src/tui/snapshot_tests/issue_browser.rs
+expression: t.backend()
+---
+" MAESTRO  0.33.1 │ ○ no agents │ $0.00 spent │ TQ:OFF                           "
+"  1 Home   2 Dashboard   3 Issues   4 Milestones   5 Roadmap   6 Stats   7 PRD  "
+"┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━[ 󰝦 Issues ]━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓"
+"┃ ╭───────────────────────[ Launch agent on #1493 ]────────────────────────╮  ┃"
+"┃  │ #1493 fix(tui): shared launch dialog                                   │  ┃"
+"┃  │ #34 · ! DOR 6/7                                                        │  ┃"
+"┃  │ Instructions (optional)                                                │  ┃"
+"┃  │ ┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓ │  ┃"
+"┃  │ ┃Type your prompt here...                                            ┃ │  ┃"
+"┃  │ ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛ │  ┃"
+"┃  │ MODE  Tab to change                                                    │  ┃"
+"┃  │  ● Autonomous → PR   works alone in a worktree, runs gates, opens a PR │  ┃"
+"┗━━│  ○ Chat → PR         opens the chat; you steer it; it opens a PR       │━━┛"
+"┌──│  ○ Chat, stays open  opens the chat; stays open after a PR until quit  │──┐"
+"│Ti│ SPEND  $0.00 spent · no total cap                                      │  │"
+"│St│ opus  ·  est ≥ $0.00  ·  no per-session cap                            │  │"
+"│──│ WHERE                                                                  │  │"
+"│  │ .maestro/worktrees/issue-1493  branch maestro/issue-1493               │  │"
+"│  │                                                                        │  │"
+"│  │  ⏎ Launch   starts now · no GitHub writes until its PR   Esc cancel    │  │"
+"│  ╰────────────────────────────────────────────────────────────────────────╯  │"
+"│                                                                              │"
+"└──────────────────────────────────────────────────────────────────────────────┘"
+" ⌃S Launch   Enter New line   Tab Instructions/Mode   ↑/↓ Mode          ⌃Q quit "
