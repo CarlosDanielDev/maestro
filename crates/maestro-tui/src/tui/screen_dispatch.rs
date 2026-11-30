@@ -730,7 +730,6 @@ fn fleet_notice(app: &mut app::App, message: String, level: crate::tui::activity
     }
 }
 
-/// Process a ScreenAction returned by a screen's input handler.
 /// Push Settings and land on its Budget tab: the one fix for a budget
 /// block, shared by the pre-spawn gate's `b` and the launch dialog's `b`.
 pub(crate) fn open_budget_settings(app: &mut app::App) {
@@ -740,6 +739,7 @@ pub(crate) fn open_budget_settings(app: &mut app::App) {
     }
 }
 
+/// Process a ScreenAction returned by a screen's input handler.
 pub(crate) fn handle_screen_action(app: &mut app::App, action: ScreenAction) {
     match action {
         ScreenAction::None => {}
@@ -1579,8 +1579,8 @@ pub(crate) fn handle_screen_action(app: &mut app::App, action: ScreenAction) {
                 }
             }
         }
-        // #1269: Milestones `R` plans the run; nothing spawns here.
         ScreenAction::OpenBudgetSettings => open_budget_settings(app),
+        // #1269: Milestones `R` plans the run; nothing spawns here.
         ScreenAction::PlanRun { milestone } => {
             crate::tui::screens::run_queue::open_run_queue(app, milestone);
         }
