@@ -58,7 +58,7 @@ jobs:
             # labels). gh issue create has no --json flag — it prints the
             # new issue's URL, so take the number from there; re-querying
             # by label can miss for minutes while the search index lags.
-            gh label create tsan-weekly --force >/dev/null 2>&1 || true
+            gh label create tsan-weekly >/dev/null 2>&1 || true
             issue_url=$(gh issue create \
               --title "Weekly ThreadSanitizer Report" \
               --label "tsan-weekly" \
