@@ -5,10 +5,12 @@
 
 use crate::tui::panels::compact_gauge_bar_counts;
 use crate::tui::screens::roadmap::dep_levels::dep_levels;
+use crate::tui::screens::roadmap::health::Health;
 use crate::tui::screens::roadmap::state::RoadmapScreen;
-use crate::tui::screens::roadmap::types::{Filters, RoadmapEntry, StatusFilter};
+use crate::tui::screens::roadmap::types::{Filters, Group, RoadmapEntry, StatusFilter};
 use crate::tui::theme::Theme;
 use crate::tui::widgets::{EmptyState, focused_selection_style};
+use chrono::NaiveDate;
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Direction, Layout, Rect};
 use ratatui::style::{Modifier, Style};
@@ -16,12 +18,14 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Borders, List, ListItem, Paragraph};
 use unicode_width::UnicodeWidthStr;
 
+/// `today` decides schedule health; the caller passes the clock so snapshots stay fixed.
 pub fn draw(
     f: &mut Frame,
     area: Rect,
     screen: &mut RoadmapScreen,
     theme: &Theme,
     spinner_tick: usize,
+    today: NaiveDate,
 ) {
     let chunks = Layout::default()
         .direction(Direction::Vertical)
@@ -33,7 +37,7 @@ pub fn draw(
         .split(area);
 
     draw_header(f, chunks[0], screen, theme);
-    draw_body(f, chunks[1], screen, theme, spinner_tick);
+    draw_body(f, chunks[1], screen, theme, spinner_tick, today);
     draw_hints(f, chunks[2], screen, theme);
 }
 
@@ -63,13 +67,15 @@ fn draw_header(f: &mut Frame, area: Rect, screen: &RoadmapScreen, theme: &Theme)
             " Roadmap ({} milestones, {filter_label}) ",
             screen.entries.len()
         ));
-    let editing = screen
+    let line = screen
         .editing_filter
         .as_ref()
         .map(|f| format!("editing: {f:?}"))
-        .unwrap_or_default();
+        .unwrap_or_else(|| {
+            "Health: ✗ late · ◐ at risk · ● on track · · no date · ✓ done".to_string()
+        });
     f.render_widget(
-        Paragraph::new(editing)
+        Paragraph::new(line)
             .style(Style::default().fg(theme.text_secondary))
             .block(block),
         area,
@@ -82,6 +88,7 @@ fn draw_body(
     screen: &mut RoadmapScreen,
     theme: &Theme,
     spinner_tick: usize,
+    today: NaiveDate,
 ) {
     if screen.entries.is_empty() {
         if screen.is_loading {
@@ -101,7 +108,7 @@ fn draw_body(
     let block = Block::default()
         .borders(Borders::ALL)
         .border_style(Style::default().fg(theme.accent_identifier))
-        .title(" Milestones (descending semver) ");
+        .title(" Milestones (by group, newest first) ");
     let inner = block.inner(area);
     let visible_rows = inner.height as usize;
     screen.clamp_offset_to_cursor(visible_rows);
@@ -109,6 +116,9 @@ fn draw_body(
 
     let mut items: Vec<ListItem> = Vec::new();
     for (idx, entry) in screen.entries.iter().enumerate() {
+        if screen.starts_group(idx) {
+            items.push(group_heading(Group::of(&entry.milestone), theme));
+        }
         let is_focused = idx == screen.cursor;
         items.push(milestone_row(
             entry,
@@ -116,6 +126,7 @@ fn draw_body(
             &screen.filters,
             inner.width,
             theme,
+            today,
         ));
         if screen.is_expanded(entry.milestone.number) {
             for line in expanded_issue_lines(entry, &screen.filters, theme) {
@@ -128,13 +139,43 @@ fn draw_body(
     f.render_widget(List::new(items).block(block), area);
 }
 
+fn group_heading(group: Group, theme: &Theme) -> ListItem<'static> {
+    ListItem::new(Line::from(Span::styled(
+        format!("── {} ──", group.title()),
+        Style::default()
+            .fg(theme.text_secondary)
+            .add_modifier(Modifier::BOLD),
+    )))
+}
+
+/// The selection highlight stops at the title (index.html 02.6 MilestoneRow).
+/// On the focused row the health cell keeps its own colour and gets no
+/// selection background, so the state stays readable under the cursor.
+fn health_style(health: Health, theme: &Theme, focused: bool) -> Style {
+    let color = match health {
+        Health::Late(_) => theme.accent_error,
+        Health::AtRisk => theme.accent_warning,
+        Health::OnTrack => theme.accent_success,
+        Health::NoDate => theme.text_muted,
+        Health::Done => theme.status_completed,
+    };
+    let style = Style::default().fg(color);
+    if focused {
+        style.add_modifier(Modifier::BOLD)
+    } else {
+        style
+    }
+}
+
 fn milestone_row<'a>(
     entry: &'a RoadmapEntry,
     focused: bool,
     filters: &Filters,
     width: u16,
     theme: &Theme,
+    today: NaiveDate,
 ) -> ListItem<'a> {
+    let health = Health::of(&entry.milestone, today);
     let total = entry.milestone.open_issues + entry.milestone.closed_issues;
     let pct = if total > 0 {
         f64::from(entry.milestone.closed_issues) / f64::from(total) * 100.0
@@ -170,7 +211,11 @@ fn milestone_row<'a>(
         Style::default().fg(status_color)
     };
     let count_text = format!("{}/{}{filter_marker}", entry.milestone.closed_issues, total);
-    let row_text = format!("  {} {bar} {count_text}", entry.milestone.title);
+    let health_text = health.label();
+    let row_text = format!(
+        "  {} {health_text} {bar} {count_text}",
+        entry.milestone.title
+    );
     let trailing = if focused {
         width.saturating_sub(row_text.width() as u16) as usize
     } else {
@@ -185,6 +230,10 @@ fn milestone_row<'a>(
         } else {
             row_style.add_modifier(Modifier::BOLD)
         },
+    ));
+    spans.push(Span::styled(
+        format!("{health_text} "),
+        health_style(health, theme, focused),
     ));
     spans.push(Span::styled(format!("{bar} "), status_style));
     spans.push(Span::styled(
@@ -206,6 +255,13 @@ fn expanded_issue_lines<'a>(
     filters: &Filters,
     theme: &Theme,
 ) -> Vec<ListItem<'a>> {
+    if let Some(error) = &entry.fetch_error {
+        return vec![ListItem::new(Line::from(Span::styled(
+            format!("      ✗ could not load issues: {error}"),
+            Style::default().fg(theme.accent_error),
+        )))];
+    }
+
     let visible: Vec<_> = entry.issues.iter().filter(|i| filters.matches(i)).collect();
 
     if visible.is_empty() {

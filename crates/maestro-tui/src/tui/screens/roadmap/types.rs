@@ -12,6 +12,39 @@ pub struct RoadmapEntry {
     pub milestone: Milestone,
     pub semver: SemVer,
     pub issues: Vec<Issue>,
+    /// Set when the milestone's issues could not be fetched. Kept so the
+    /// row can say why it is empty (#1272).
+    pub fetch_error: Option<String>,
+}
+
+/// Roadmap section a milestone is listed under (#1272).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Group {
+    NextUp,
+    ReadyToClose,
+    Shipped,
+}
+
+impl Group {
+    /// Closed milestones are shipped. Open ones with issues, all closed,
+    /// are ready to close. Everything else is still work to do.
+    pub fn of(milestone: &crate::provider::types::Milestone) -> Self {
+        if milestone.state.eq_ignore_ascii_case("closed") {
+            Self::Shipped
+        } else if milestone.open_issues == 0 && milestone.closed_issues > 0 {
+            Self::ReadyToClose
+        } else {
+            Self::NextUp
+        }
+    }
+
+    pub fn title(self) -> &'static str {
+        match self {
+            Self::NextUp => "Next up",
+            Self::ReadyToClose => "Ready to close",
+            Self::Shipped => "Shipped",
+        }
+    }
 }
 
 /// Lightweight semver triple parsed from a milestone title like `v0.16.0`.
