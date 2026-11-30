@@ -18,7 +18,7 @@ use crate::config::ProviderConfig;
 use crate::provider::create_provider;
 use crate::provider::github::client::RepoProvider;
 use crate::session::team_runner::{TeamLauncher, team_verdict, wait_for_verdict};
-use crate::session::types::{Session, SessionStatus};
+use crate::session::types::{GateResultEntry, Session, SessionStatus};
 use crate::state::types::IssueNumber;
 use crate::tui::app;
 use async_trait::async_trait;
@@ -35,6 +35,8 @@ pub(super) struct SessionMark {
     pub issue: Option<IssueNumber>,
     pub status: SessionStatus,
     pub hollow: bool,
+    /// `Some(passed)` when the session ran gates, `None` when none ran (#1370).
+    pub gates: Option<bool>,
 }
 
 /// Publish the pool's sessions to the team runners. Does nothing when no
@@ -50,6 +52,7 @@ pub(super) fn publish_sessions(tx: &watch::Sender<Vec<SessionMark>>, sessions: &
             issue: s.issue_number,
             status: s.status,
             hollow: s.is_hollow_completion,
+            gates: gates_passed(&s.gate_results),
         })
         .collect();
     tx.send_if_modified(|current| {
@@ -59,6 +62,16 @@ pub(super) fn publish_sessions(tx: &watch::Sender<Vec<SessionMark>>, sessions: &
         *current = marks;
         true
     });
+}
+
+/// All gate results passed (`Some(true)`), one failed (`Some(false)`), or no
+/// gate ran at all (`None`).
+fn gates_passed(results: &[GateResultEntry]) -> Option<bool> {
+    if results.is_empty() {
+        None
+    } else {
+        Some(results.iter().all(|r| r.passed))
+    }
 }
 
 /// #1500: the session ids each issue already has in the pool when a team
@@ -169,6 +182,16 @@ impl TeamLauncher for RealTeamLauncher {
     fn wave_started(&self, wave: usize) {
         let _ = self.tx.send(app::TuiDataEvent::TeamWaveStarted(wave));
     }
+
+    fn gates_result(&self, issue: IssueNumber) -> Option<bool> {
+        let prior = self.prior_for(issue);
+        self.sessions
+            .borrow()
+            .iter()
+            .rev()
+            .find(|m| m.issue == Some(issue) && !prior.contains(&m.id))
+            .and_then(|m| m.gates)
+    }
 }
 
 #[cfg(test)]
@@ -181,6 +204,7 @@ mod tests {
             issue: Some(issue),
             status,
             hollow,
+            gates: None,
         }
     }
 

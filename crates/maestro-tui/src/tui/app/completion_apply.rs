@@ -49,6 +49,11 @@ impl App {
                 );
             }
 
+            // Every gate, pass or fail: the Gates rail lists them all (#1291),
+            // and the run ledger reads them on both paths (#1370).
+            let gate_results: Vec<crate::session::types::GateResultEntry> =
+                out.gate_results.iter().map(|(r, _)| r.into()).collect();
+
             if !all_required_passed {
                 let failures: Vec<String> = out
                     .gate_results
@@ -56,10 +61,6 @@ impl App {
                     .filter(|(r, required)| !r.passed && *required)
                     .map(|(r, _)| r.message.clone())
                     .collect();
-
-                // Every gate, pass or fail: the Gates rail lists them all (#1291).
-                let gate_results: Vec<crate::session::types::GateResultEntry> =
-                    out.gate_results.iter().map(|(r, _)| r.into()).collect();
 
                 if let Some(managed) = self.pool.find_by_issue_mut(issue_number) {
                     managed.session.gate_results = gate_results;
@@ -112,14 +113,15 @@ impl App {
                 // with the session parked in GATES_RUNNING, so
                 // history records the documented
                 // RUNNING → GATES_RUNNING → COMPLETED flow.
-                if let Some(managed) = self.pool.find_by_issue_mut(issue_number)
-                    && managed.session.status == SessionStatus::GatesRunning
-                {
-                    checked_transition(
-                        &mut managed.session,
-                        SessionStatus::Completed,
-                        TransitionReason::GatesPassed,
-                    );
+                if let Some(managed) = self.pool.find_by_issue_mut(issue_number) {
+                    managed.session.gate_results = gate_results;
+                    if managed.session.status == SessionStatus::GatesRunning {
+                        checked_transition(
+                            &mut managed.session,
+                            SessionStatus::Completed,
+                            TransitionReason::GatesPassed,
+                        );
+                    }
                 }
                 let session_id = self
                     .pool

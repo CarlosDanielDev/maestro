@@ -8,6 +8,7 @@ maestro.log
 maestro-prompt-history.json
 .maestro/worktrees/
 .maestro/logs/
+.maestro/runs/
 .maestro/adapt-cache.json
 .maestro/prd.toml
 .maestro/notifications.conf
