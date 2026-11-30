@@ -2,7 +2,7 @@
 //! or drops whole parts. It is never cut mid-word, and money never prints
 //! as `-0`.
 
-use chrono::Utc;
+use chrono::{TimeZone, Utc};
 use insta::assert_snapshot;
 use ratatui::{Terminal, backend::TestBackend};
 
@@ -109,7 +109,8 @@ fn prd_app() -> App {
 fn stats_app() -> App {
     let mut app = app(TuiMode::ProjectStats);
     let mut screen = ProjectStatsScreen::new();
-    let fetched_at = Utc::now();
+    let fetched_at = Utc.with_ymd_and_hms(2026, 11, 30, 12, 0, 0).unwrap();
+    app.now = fetched_at;
     screen.local = Section::Ready {
         value: LocalStats::default(),
         fetched_at,

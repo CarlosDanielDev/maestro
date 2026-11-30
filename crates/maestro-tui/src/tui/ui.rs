@@ -280,6 +280,7 @@ pub fn draw(f: &mut Frame, app: &mut App) {
         TuiMode::ProjectStats => {
             if let Some(ref mut screen) = app.screen_state.project_stats_screen {
                 screen.set_spinner_context(spinner_tick);
+                screen.set_now(app.now);
                 screen.draw(f, chunks[1], &app.theme);
             }
         }

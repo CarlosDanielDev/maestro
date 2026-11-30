@@ -1,5 +1,6 @@
 use super::{MilestoneRisk, Section, age_label};
 use crate::tui::ds::fit::ellipsize_line;
+use crate::tui::screens::sanitize_for_terminal;
 use crate::tui::theme::Theme;
 use chrono::Utc;
 use ratatui::{
@@ -18,6 +19,12 @@ pub(super) fn titled<T>(name: &str, section: &Section<T>, now: chrono::DateTime<
     }
 }
 
+/// Failure reason as one clean terminal row. The text comes from GitHub or
+/// git, so escape bytes and newlines are removed before it is drawn.
+pub(super) fn failed_reason_text(reason: &str) -> String {
+    sanitize_for_terminal(reason).replace('\n', " ")
+}
+
 /// Body for a section with no value yet: a skeleton line while loading, or
 /// the reason and how to retry when it failed. Never a fake zero.
 pub(super) fn render_unavailable<T>(
@@ -31,7 +38,7 @@ pub(super) fn render_unavailable<T>(
     let lines = match section {
         Section::Failed { reason } => vec![
             Line::from(Span::styled(
-                format!("Failed: {reason}"),
+                format!("Failed: {}", failed_reason_text(reason)),
                 Style::default().fg(theme.accent_error),
             )),
             Line::from(Span::styled(

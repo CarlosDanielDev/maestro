@@ -373,8 +373,8 @@ pub enum TuiCommand {
     /// Create a new GitHub issue from a wizard payload (#291+#298).
     CreateIssue(crate::tui::screens::issue_wizard::IssueCreationPayload),
     /// Fetch milestones, issue counts, and session metrics for the
-    /// Project Stats screen (#292).
-    FetchProjectStats,
+    /// Project Stats screen (#292). Only the parts in the plan go to GitHub.
+    FetchProjectStats(crate::tui::screens::project_stats::FetchPlan),
     /// Launch a `claude --print` subprocess to structure a milestone plan
     /// from the goals/non-goals/references the user supplied (#294).
     LaunchAiPlanning(crate::tui::screens::milestone_wizard::MilestonePlanPayload),

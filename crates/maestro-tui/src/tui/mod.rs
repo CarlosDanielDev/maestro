@@ -349,6 +349,7 @@ async fn event_loop(
         }
 
         if let Some(terminal) = terminal.as_mut() {
+            app.now = chrono::Utc::now();
             terminal.draw(|f| ui::draw(f, app))?;
             // Best-effort: a failed title write must never stop the run loop.
             let _ = app.sync_terminal_title(terminal.backend_mut());
@@ -807,7 +808,7 @@ async fn event_loop(
                         let _ = tx.send(app::TuiDataEvent::AiPlanningResult(parsed));
                     });
                 }
-                app::TuiCommand::FetchProjectStats => {
+                app::TuiCommand::FetchProjectStats(plan) => {
                     use crate::tui::screens::project_stats::{
                         IssueCounts, local_stats, milestone_progress,
                     };
@@ -821,37 +822,41 @@ async fn event_loop(
                     let provider_config = provider_config_from_app(app);
                     let milestones_config = provider_config.clone();
                     let milestones_tx = tx.clone();
-                    tokio::spawn(async move {
-                        let result = with_provider(milestones_config, |client| async move {
-                            let milestones = client.list_milestones("open").await?;
-                            Ok(milestone_progress(milestones))
-                        })
-                        .await;
-                        let _ =
-                            milestones_tx.send(app::TuiDataEvent::ProjectStatsMilestones(result));
-                    });
+                    if plan.milestones {
+                        tokio::spawn(async move {
+                            let result = with_provider(milestones_config, |client| async move {
+                                let milestones = client.list_milestones("open").await?;
+                                Ok(milestone_progress(milestones))
+                            })
+                            .await;
+                            let _ = milestones_tx
+                                .send(app::TuiDataEvent::ProjectStatsMilestones(result));
+                        });
+                    }
                     // Each issue count is its own call; one failure fails the section
                     // instead of turning into a zero.
-                    tokio::spawn(async move {
-                        let result = with_provider(provider_config, |client| async move {
-                            let (open, closed, ready, failed, done) = tokio::join!(
-                                client.list_issues(&[]),
-                                client.list_issues(&["state:closed"]),
-                                client.list_issues(&["maestro:ready"]),
-                                client.list_issues(&["maestro:failed"]),
-                                client.list_issues(&["maestro:done"]),
-                            );
-                            Ok(IssueCounts {
-                                open: open?.len() as u32,
-                                closed: closed?.len() as u32,
-                                ready: ready?.len() as u32,
-                                failed: failed?.len() as u32,
-                                done: done?.len() as u32,
+                    if plan.issues {
+                        tokio::spawn(async move {
+                            let result = with_provider(provider_config, |client| async move {
+                                let (open, closed, ready, failed, done) = tokio::join!(
+                                    client.list_issues(&[]),
+                                    client.list_issues(&["state:closed"]),
+                                    client.list_issues(&["maestro:ready"]),
+                                    client.list_issues(&["maestro:failed"]),
+                                    client.list_issues(&["maestro:done"]),
+                                );
+                                Ok(IssueCounts {
+                                    open: open?.len() as u32,
+                                    closed: closed?.len() as u32,
+                                    ready: ready?.len() as u32,
+                                    failed: failed?.len() as u32,
+                                    done: done?.len() as u32,
+                                })
                             })
-                        })
-                        .await;
-                        let _ = tx.send(app::TuiDataEvent::ProjectStatsIssues(result));
-                    });
+                            .await;
+                            let _ = tx.send(app::TuiDataEvent::ProjectStatsIssues(result));
+                        });
+                    }
                 }
                 app::TuiCommand::SyncPrd => {
                     let tx = app.data_tx.clone();

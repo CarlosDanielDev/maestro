@@ -12,9 +12,10 @@ use crate::tui::screens::project_stats::{
 
 #[test]
 fn stats_partial_failure() {
-    let now = Utc::now();
+    let now = Utc.with_ymd_and_hms(2026, 11, 30, 12, 0, 0).unwrap();
     let mut app = log_app(TuiMode::ProjectStats);
     app.show_activity_log = false;
+    app.now = now;
 
     let mut screen = ProjectStatsScreen::new();
     screen.local = Section::Ready {

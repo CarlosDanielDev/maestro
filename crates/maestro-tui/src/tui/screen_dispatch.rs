@@ -763,12 +763,13 @@ pub(crate) fn handle_screen_action(app: &mut app::App, action: ScreenAction) {
                         .get_or_insert_with(screens::IssueWizardScreen::new);
                 }
                 app::TuiMode::ProjectStats => {
-                    app.screen_state
+                    let plan = app
+                        .screen_state
                         .project_stats_screen
                         .get_or_insert_with(screens::ProjectStatsScreen::new)
                         .start_refresh();
                     app.pending_commands
-                        .push(app::TuiCommand::FetchProjectStats);
+                        .push(app::TuiCommand::FetchProjectStats(plan));
                 }
                 app::TuiMode::MilestoneWizard => {
                     let provider_kind = app

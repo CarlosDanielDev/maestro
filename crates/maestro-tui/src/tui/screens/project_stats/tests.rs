@@ -1,7 +1,8 @@
+use super::draw_helpers::failed_reason_text;
 use super::risk::{MilestoneRisk, risk_of};
 use super::*;
 use crate::tui::screens::test_helpers::key_event;
-use chrono::{Duration, TimeZone, Utc};
+use chrono::{DateTime, Duration, TimeZone, Utc};
 use ratatui::{Terminal, backend::TestBackend};
 
 fn make_local() -> LocalStats {
@@ -41,6 +42,11 @@ fn make_issues() -> IssueCounts {
         failed: 1,
         done: 8,
     }
+}
+
+/// A fixed clock, so age labels do not depend on when the test runs.
+pub(super) fn fixed_now() -> DateTime<Utc> {
+    Utc.with_ymd_and_hms(2026, 11, 30, 12, 0, 0).unwrap()
 }
 
 fn render(screen: &mut ProjectStatsScreen, width: u16, height: u16) -> String {
@@ -246,9 +252,10 @@ fn age_label_units() {
 #[test]
 fn stats_cached_with_age() {
     let mut s = ProjectStatsScreen::new();
+    s.set_now(fixed_now());
     s.milestones = Section::Ready {
         value: vec![make_progress()],
-        fetched_at: Utc::now() - Duration::minutes(3),
+        fetched_at: fixed_now() - Duration::minutes(3),
     };
     s.issues = Section::Failed {
         reason: "rate limited".into(),
@@ -282,4 +289,75 @@ fn milestone_dates_parse_from_github_strings() {
     );
     assert_eq!(rows[0].created_at, None);
     assert_eq!((rows[0].closed, rows[0].total), (1, 4));
+}
+
+#[test]
+fn failed_reason_is_sanitized_before_drawing() {
+    let mut s = ProjectStatsScreen::new();
+    s.milestones = Section::Failed {
+        reason: "gh \x1b[31mred\x1b[0m\nsecond line".into(),
+    };
+
+    let text = render(&mut s, 100, 30);
+    assert!(!text.contains('\x1b'), "escape bytes removed:\n{text}");
+    let failed_row = text
+        .lines()
+        .find(|l| l.contains("Failed:"))
+        .unwrap_or_else(|| panic!("failed row drawn:\n{text}"));
+    assert!(
+        failed_row.contains("second line"),
+        "newline folded into the row:\n{text}"
+    );
+}
+
+#[test]
+fn failed_reason_text_is_one_clean_row() {
+    let out = failed_reason_text("gh \x1b[31mred\x1b[0m\nsecond line");
+    assert!(!out.contains('\x1b'), "escape bytes removed: {out:?}");
+    assert!(!out.contains('\n'), "newline removed: {out:?}");
+    assert_eq!(out, "gh  [31mred [0m second line");
+}
+
+#[test]
+fn reopen_refetches_only_parts_that_are_not_ready() {
+    let mut s = ProjectStatsScreen::new();
+    let cached = Utc.with_ymd_and_hms(2026, 11, 30, 11, 57, 0).unwrap();
+    s.milestones = Section::Ready {
+        value: vec![make_progress()],
+        fetched_at: cached,
+    };
+    s.issues = Section::Failed {
+        reason: "rate limited".into(),
+    };
+
+    let plan = s.start_refresh();
+    assert_eq!(
+        plan,
+        FetchPlan {
+            milestones: false,
+            issues: true,
+        }
+    );
+    assert!(
+        matches!(s.milestones, Section::Ready { fetched_at, .. } if fetched_at == cached),
+        "cached milestones kept"
+    );
+    assert!(matches!(s.issues, Section::Loading));
+}
+
+#[test]
+fn age_labels_use_the_clock_given_to_the_screen() {
+    let now = fixed_now();
+    let mut s = ProjectStatsScreen::new();
+    s.set_now(now);
+    s.issues = Section::Ready {
+        value: make_issues(),
+        fetched_at: now - Duration::minutes(3),
+    };
+
+    let text = render(&mut s, 100, 30);
+    assert!(
+        text.contains("Issues · 3m ago"),
+        "age from given clock:\n{text}"
+    );
 }

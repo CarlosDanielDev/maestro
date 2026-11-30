@@ -5,7 +5,6 @@ use super::{ProjectStatsScreen, Section, risk_of};
 use crate::tui::ds::fit::ellipsize_line;
 use crate::tui::theme::Theme;
 use crate::tui::widgets::EmptyState;
-use chrono::Utc;
 use ratatui::{
     Frame,
     layout::{Alignment, Constraint, Direction, Layout, Rect},
@@ -61,7 +60,7 @@ impl ProjectStatsScreen {
     }
 
     fn draw_milestones(&self, f: &mut Frame, area: Rect, theme: &Theme) {
-        let now = Utc::now();
+        let now = self.now;
         let title = titled("Milestones", &self.milestones, now);
         let block = theme.styled_block(&title, false);
         let inner = block.inner(area);
@@ -128,7 +127,7 @@ impl ProjectStatsScreen {
     }
 
     fn draw_issues(&self, f: &mut Frame, area: Rect, theme: &Theme) {
-        let now = Utc::now();
+        let now = self.now;
         let title = titled("Issues", &self.issues, now);
         let block = theme.styled_block(&title, false);
         let inner = block.inner(area);
@@ -195,7 +194,7 @@ impl ProjectStatsScreen {
     }
 
     fn draw_sessions(&self, f: &mut Frame, area: Rect, theme: &Theme) {
-        let now = Utc::now();
+        let now = self.now;
         let title = titled("Sessions", &self.local, now);
         let block = theme.styled_block(&title, false);
         let inner = block.inner(area);
@@ -275,7 +274,7 @@ impl ProjectStatsScreen {
     }
 
     fn draw_recent(&self, f: &mut Frame, area: Rect, theme: &Theme) {
-        let title = titled("Recent activity", &self.local, Utc::now());
+        let title = titled("Recent activity", &self.local, self.now);
         let block = theme.styled_block(&title, false);
         let inner = block.inner(area);
         let recent = match &self.local {

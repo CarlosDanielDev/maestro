@@ -25,6 +25,8 @@ pub struct ProjectStatsScreen {
     pub issues: Section<IssueCounts>,
     pub(super) scroll_offset: usize,
     spinner_tick: usize,
+    /// Clock for age labels. Set by the caller before each draw.
+    now: DateTime<Utc>,
 }
 
 impl ProjectStatsScreen {
@@ -35,11 +37,16 @@ impl ProjectStatsScreen {
             issues: Section::Loading,
             scroll_offset: 0,
             spinner_tick: 0,
+            now: Utc::now(),
         }
     }
 
     pub fn set_spinner_context(&mut self, spinner_tick: usize) {
         self.spinner_tick = spinner_tick;
+    }
+
+    pub fn set_now(&mut self, now: DateTime<Utc>) {
+        self.now = now;
     }
 
     pub fn apply_local(&mut self, result: anyhow::Result<LocalStats>) {
@@ -55,12 +62,17 @@ impl ProjectStatsScreen {
     }
 
     /// Called when the tab is opened again. Cached sections keep their data
-    /// and age; failed sections go back to `Loading` so they retry.
-    pub fn start_refresh(&mut self) {
+    /// and age; failed sections go back to `Loading` so they retry. The
+    /// returned plan says which GitHub parts must be fetched again.
+    pub fn start_refresh(&mut self) -> FetchPlan {
         self.scroll_offset = 0;
         retry_if_failed(&mut self.milestones);
         retry_if_failed(&mut self.issues);
         retry_if_failed(&mut self.local);
+        FetchPlan {
+            milestones: !is_ready(&self.milestones),
+            issues: !is_ready(&self.issues),
+        }
     }
 
     fn max_scroll(&self) -> usize {
@@ -75,6 +87,18 @@ fn retry_if_failed<T>(section: &mut Section<T>) {
     if matches!(section, Section::Failed { .. }) {
         *section = Section::Loading;
     }
+}
+
+fn is_ready<T>(section: &Section<T>) -> bool {
+    matches!(section, Section::Ready { .. })
+}
+
+/// Which GitHub parts a Project Stats fetch must load. Local stats are
+/// always rebuilt, since they cost nothing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FetchPlan {
+    pub milestones: bool,
+    pub issues: bool,
 }
 
 impl Default for ProjectStatsScreen {
