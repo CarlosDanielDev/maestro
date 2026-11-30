@@ -160,3 +160,55 @@ fn roadmap_compact() -> anyhow::Result<()> {
     assert_snapshot!(terminal.backend());
     Ok(())
 }
+
+#[test]
+fn roadmap_focused_row_keeps_health_colour() -> anyhow::Result<()> {
+    let mut terminal = Terminal::new(TestBackend::new(80, 22))?;
+    let theme = Theme::dark();
+    let mut screen = roadmap_fixture();
+    // v0.31.0 is late; it is the fourth row after sorting.
+    screen.cursor = 3;
+
+    terminal.draw(|f| {
+        crate::tui::screens::roadmap::draw(f, f.area(), &mut screen, &theme, 0, today());
+    })?;
+
+    let buffer = terminal.backend().buffer();
+    let row = (0..buffer.area.height)
+        .find(|&y| buffer_row(buffer, y).contains("v0.31.0"))
+        .expect("focused milestone row is drawn");
+    let x = (0..buffer.area.width)
+        .find(|&x| buffer[(x, row)].symbol() == "✗")
+        .expect("late glyph is drawn on the focused row");
+    assert_eq!(
+        buffer[(x, row)].fg,
+        theme.accent_error,
+        "focused row should keep its health colour"
+    );
+    Ok(())
+}
+
+fn buffer_row(buffer: &ratatui::buffer::Buffer, y: u16) -> String {
+    (0..buffer.area.width)
+        .map(|x| buffer[(x, y)].symbol().to_string())
+        .collect()
+}
+
+#[test]
+fn roadmap_title_describes_row_order() -> anyhow::Result<()> {
+    let mut terminal = Terminal::new(TestBackend::new(80, 22))?;
+    let theme = Theme::dark();
+    let mut screen = roadmap_fixture();
+
+    terminal.draw(|f| {
+        crate::tui::screens::roadmap::draw(f, f.area(), &mut screen, &theme, 0, today());
+    })?;
+
+    let output = buffer_text(&terminal);
+    assert!(
+        output.contains(" Milestones (by group, newest first) "),
+        "{output}"
+    );
+    assert!(!output.contains("descending semver"), "{output}");
+    Ok(())
+}

@@ -108,7 +108,7 @@ fn draw_body(
     let block = Block::default()
         .borders(Borders::ALL)
         .border_style(Style::default().fg(theme.accent_identifier))
-        .title(" Milestones (descending semver) ");
+        .title(" Milestones (by group, newest first) ");
     let inner = block.inner(area);
     let visible_rows = inner.height as usize;
     screen.clamp_offset_to_cursor(visible_rows);
@@ -148,7 +148,9 @@ fn group_heading(group: Group, theme: &Theme) -> ListItem<'static> {
     )))
 }
 
-fn health_style(health: Health, theme: &Theme) -> Style {
+/// On the focused row the colour stays and the selection background is kept,
+/// so the state is still readable under the cursor (index.html 02.6 MilestoneRow).
+fn health_style(health: Health, theme: &Theme, focused: bool) -> Style {
     let color = match health {
         Health::Late(_) => theme.accent_error,
         Health::AtRisk => theme.accent_warning,
@@ -156,7 +158,12 @@ fn health_style(health: Health, theme: &Theme) -> Style {
         Health::NoDate => theme.text_muted,
         Health::Done => theme.status_completed,
     };
-    Style::default().fg(color)
+    let style = Style::default().fg(color);
+    if focused {
+        style.bg(theme.selection_bg).add_modifier(Modifier::BOLD)
+    } else {
+        style
+    }
 }
 
 fn milestone_row<'a>(
@@ -225,11 +232,7 @@ fn milestone_row<'a>(
     ));
     spans.push(Span::styled(
         format!("{health_text} "),
-        if focused {
-            row_style
-        } else {
-            health_style(health, theme)
-        },
+        health_style(health, theme, focused),
     ));
     spans.push(Span::styled(format!("{bar} "), status_style));
     spans.push(Span::styled(

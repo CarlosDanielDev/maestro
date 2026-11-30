@@ -5,7 +5,7 @@ expression: terminal.backend()
 "┌ Roadmap (30 milestones, no filters) ─────────────────────────────────────────┐"
 "│Health: ✗ late · ◐ at risk · ● on track · · no date · ✓ done                  │"
 "└──────────────────────────────────────────────────────────────────────────────┘"
-"┌ Milestones (descending semver) ──────────────────────────────────────────────┐"
+"┌ Milestones (by group, newest first) ─────────────────────────────────────────┐"
 "│  v0.0.16 · no date [············] 0/1                                        │"
 "│  v0.0.17 · no date [············] 0/1                                        │"
 "│  v0.0.18 · no date [············] 0/1                                        │"

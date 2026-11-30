@@ -20,7 +20,8 @@ impl Health {
     /// 7 days with under 80% closed is at risk. No due date is no date.
     pub fn of(m: &Milestone, today: NaiveDate) -> Self {
         let total = m.open_issues + m.closed_issues;
-        if total > 0 && m.open_issues == 0 {
+        let closed_state = m.state.eq_ignore_ascii_case("closed");
+        if closed_state || (total > 0 && m.open_issues == 0) {
             return Self::Done;
         }
         let Some(due) = m.due_on.as_deref().and_then(parse_day) else {
@@ -69,6 +70,13 @@ mod tests {
         }
     }
 
+    fn closed(open: u32, closed: u32, due: Option<&str>) -> Milestone {
+        Milestone {
+            state: "closed".into(),
+            ..ms(open, closed, due)
+        }
+    }
+
     #[test]
     fn roadmap_health() {
         let today = NaiveDate::from_ymd_opt(2026, 11, 30).expect("date");
@@ -80,6 +88,13 @@ mod tests {
             (ms(2, 0, None), Health::NoDate),
             (ms(0, 3, Some("2026-11-01T08:00:00Z")), Health::Done),
             (ms(4, 0, Some("not a date")), Health::NoDate),
+            // A closed milestone is done even if issues are still open.
+            (closed(2, 1, Some("2026-11-01T08:00:00Z")), Health::Done),
+            // Day boundaries: due today is not late; 7 days is at risk; 8 days is on track.
+            (ms(3, 1, Some("2026-11-30T08:00:00Z")), Health::AtRisk),
+            (ms(3, 1, Some("2026-12-07T08:00:00Z")), Health::AtRisk),
+            (ms(3, 1, Some("2026-12-08T08:00:00Z")), Health::OnTrack),
+            (ms(3, 1, Some("2026-11-29T08:00:00Z")), Health::Late(1)),
         ];
         for (milestone, expected) in cases {
             assert_eq!(Health::of(&milestone, today), expected, "{milestone:?}");
