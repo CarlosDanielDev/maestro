@@ -1855,6 +1855,65 @@ docs = "claude"
             screen.resolved_teams().keys().collect::<Vec<_>>()
         );
     }
+
+    /// #1495 (round 2), the real entry path: the health cache the dispatcher
+    /// seeds (`populate_team_wizard_data`) must warn — `? not checked` on
+    /// Plan & launch — and Plan `Enter` must still open the launch dialog.
+    /// The whole flow runs through `handle_key` + `ui::draw` at 120x30.
+    #[tokio::test]
+    async fn seeded_health_warns_and_launch_still_opens_the_dialog() {
+        use crate::orchestration::dag::{IssueMeta, IssueState};
+        use crate::tui::screens::team_wizard::test_helpers::make_issue_meta;
+        use crate::tui::screens::team_wizard::types::{
+            LaunchInputKind, LaunchPhase, LaunchStep, TeamWizardMode,
+        };
+        use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+        use ratatui::{Terminal, backend::TestBackend};
+        use std::collections::HashMap;
+
+        let cfg = config_with_mixed_coder();
+        let mut app = crate::tui::make_test_app("team-launch-seeded-health");
+        let mut screen = screens::TeamWizardScreen::new(Default::default());
+        populate_team_wizard_data(&mut screen, Some(&cfg));
+        screen.switch_mode(TeamWizardMode::Launch);
+        screen.set_launch_team_for_test("mixed-coder");
+        screen.set_launch_input_for_test(LaunchInputKind::IssueSet, None);
+        screen.set_launch_manual_issues_for_test(vec![10]);
+        let metas: HashMap<u64, IssueMeta> =
+            [(10, make_issue_meta(10, IssueState::Open, None, &[]))]
+                .into_iter()
+                .collect();
+        screen.apply_issue_metas(metas);
+        screen.set_launch_step_for_test(LaunchStep::Plan);
+        screen.build_plan_preview_for_test();
+        app.tui_mode = crate::tui::app::TuiMode::TeamWizard;
+        app.screen_state.team_wizard_screen = Some(screen);
+
+        // The seeded agents show as a warning, not as blockers.
+        let mut t = Terminal::new(TestBackend::new(120, 30)).unwrap();
+        t.draw(|f| crate::tui::ui::draw(f, &mut app)).unwrap();
+        let drawn: String = t
+            .backend()
+            .buffer()
+            .content()
+            .iter()
+            .map(|c| c.symbol())
+            .collect();
+        assert!(drawn.contains("? not checked"), "{drawn}");
+
+        // Plan `Enter` still opens the launch dialog.
+        crate::tui::input_handler::handle_key(
+            &mut app,
+            KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE),
+        )
+        .await;
+        let s = app.screen_state.team_wizard_screen.as_ref().unwrap();
+        assert_eq!(
+            s.launch_phase(),
+            LaunchPhase::Dialog,
+            "launch must not be blocked by the seeded cache"
+        );
+    }
 }
 
 #[cfg(test)]
