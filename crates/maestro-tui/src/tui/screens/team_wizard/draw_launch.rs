@@ -134,8 +134,8 @@ impl TeamWizardScreen {
         let step = self.launch_step().index();
         let input_ok = !self.launch.manual_issues.is_empty();
         let preflight = match &self.launch.preflight {
-            Some(Ok(())) => CheckState::Ok,
-            Some(Err(_)) => CheckState::Missing,
+            Some(s) if !s.is_clean() => CheckState::Missing,
+            Some(_) => CheckState::Ok,
             None => CheckState::Pending,
         };
         let runs = match &self.launch.plan {

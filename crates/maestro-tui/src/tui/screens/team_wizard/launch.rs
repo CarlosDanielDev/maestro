@@ -215,7 +215,7 @@ impl TeamWizardScreen {
                 LaunchInputKind::IdeaInbox => Some(IDEA_INBOX_DISABLED),
             },
             LaunchStep::Plan => match (&self.launch.preflight, &self.launch.plan) {
-                (Some(Err(_)), _) => Some("Pre-flight failed · fix the blockers first"),
+                (Some(s), _) if !s.is_clean() => Some("Pre-flight failed · fix the blockers first"),
                 (None, _) => Some("Pre-flight not run"),
                 (_, None) => Some("No plan · go back and pick the input"),
                 (_, Some(p)) if p.final_count == 0 => {

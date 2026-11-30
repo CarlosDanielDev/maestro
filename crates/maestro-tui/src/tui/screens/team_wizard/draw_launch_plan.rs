@@ -57,12 +57,21 @@ impl TeamWizardScreen {
         lines.extend(self.lane_lines(plan, theme));
         lines.push(Line::default());
         lines.extend(cost_lines(plan, &self.launch_budget, theme));
-        if let Some(Err(summary)) = &self.launch.preflight {
-            lines.push(Line::default());
+        if let Some(summary) = &self.launch.preflight {
+            if !summary.blocking.is_empty() || !summary.warnings.is_empty() {
+                lines.push(Line::default());
+            }
             for b in &summary.blocking {
                 lines.push(text(
                     format!("✗ {}", sanitize_for_terminal(&b.render_line())),
                     Style::default().fg(theme.accent_error),
+                ));
+            }
+            // Seeded agents (#1495): not checked, never a blocker.
+            for w in &summary.warnings {
+                lines.push(text(
+                    format!("? {}", sanitize_for_terminal(w)),
+                    Style::default().fg(theme.accent_warning),
                 ));
             }
         }
