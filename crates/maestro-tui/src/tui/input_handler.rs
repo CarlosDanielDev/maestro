@@ -1204,7 +1204,11 @@ pub(crate) fn is_text_input_mode(app: &App) -> bool {
         app::TuiMode::ConfirmKill(_) | app::TuiMode::BypassWarning => true,
         // #1287: the run loop's "Stop the run?" typed confirm.
         app::TuiMode::QueueExecution => state.run_loop.stop.is_some(),
-        app::TuiMode::Prd => state.prd_screen.as_ref().is_some_and(|s| s.edit.is_some()),
+        // #1270: the typed reset word is text, so letters never fire global keys.
+        app::TuiMode::Prd => state
+            .prd_screen
+            .as_ref()
+            .is_some_and(|s| s.edit.is_some() || s.reset_confirm.is_some()),
         app::TuiMode::Roadmap => {
             (state.roadmap_screen.as_ref()).is_some_and(|s| s.editing_filter.is_some())
         }

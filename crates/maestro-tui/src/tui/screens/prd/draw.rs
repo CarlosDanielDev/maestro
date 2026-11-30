@@ -3,10 +3,12 @@
 #![cfg_attr(not(test), deny(clippy::unwrap_used))]
 
 use crate::prd::model::{Prd, TimelineStatus};
-use crate::tui::screens::prd::chips::{save_chip, sync_chip};
+use crate::tui::screens::prd::doc_strip::{draw_doc_strip, health_span};
 use crate::tui::screens::prd::fit_hints::fit_hints;
 use crate::tui::screens::prd::state::{EditTarget, PrdPane, PrdScreen, PrdSection};
 use crate::tui::theme::Theme;
+use crate::tui::widgets::armed_bar::{ARMED_BAR_HEIGHT, ArmedBar};
+use chrono::Utc;
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Direction, Layout, Rect};
 use ratatui::style::{Modifier, Style};
@@ -26,7 +28,7 @@ pub fn draw(f: &mut Frame, area: Rect, screen: &PrdScreen, prd: &Prd, theme: &Th
         .direction(Direction::Vertical)
         .constraints([
             Constraint::Length(intro_height), // welcome banner (first view)
-            Constraint::Length(3),            // header (status + counts)
+            Constraint::Length(3),            // doc strip (file, health, save/pull)
             Constraint::Min(10),              // body
             Constraint::Length(3),            // hints
         ])
@@ -35,9 +37,12 @@ pub fn draw(f: &mut Frame, area: Rect, screen: &PrdScreen, prd: &Prd, theme: &Th
     if screen.first_view {
         draw_intro(f, chunks[0], theme);
     }
-    draw_header(f, chunks[1], screen, prd, theme);
+    draw_doc_strip(f, chunks[1], screen, prd, theme);
     draw_body(f, chunks[2], screen, prd, theme);
     draw_hints(f, chunks[3], screen, theme);
+    if let Some(confirm) = screen.reset_confirm.as_ref() {
+        confirm.render(f, area, theme);
+    }
 }
 
 fn draw_intro(f: &mut Frame, area: Rect, theme: &Theme) {
@@ -52,56 +57,40 @@ fn draw_intro(f: &mut Frame, area: Rect, theme: &Theme) {
     f.render_widget(Paragraph::new(line).block(block), area);
 }
 
-fn draw_header(f: &mut Frame, area: Rect, screen: &PrdScreen, prd: &Prd, theme: &Theme) {
-    let dirty_marker = if screen.dirty { "*" } else { "" };
-    let title = format!(" PRD{} — focus: {} ", dirty_marker, screen.focus.label());
-    let block = Block::default()
-        .borders(Borders::ALL)
-        .border_style(Style::default().fg(theme.accent_identifier))
-        .title(title);
-
-    let mut spans = Vec::new();
-    spans.push(Span::styled(
-        format!(
-            "Vision: {} chars • Goals: {} • Non-Goals: {} • Stakeholders: {} • Timeline: {}   ",
-            prd.vision.len(),
-            prd.goals.len(),
-            prd.non_goals.len(),
-            prd.stakeholders.len(),
-            prd.timeline.len(),
-        ),
-        Style::default().fg(theme.text_secondary),
-    ));
-    if let Some(chip) = sync_chip(&screen.sync_status, theme) {
-        spans.push(chip);
-        spans.push(Span::raw("  "));
-    }
-    if let Some(chip) = save_chip(&screen.save_status, screen.dirty, theme) {
-        spans.push(chip);
-    }
-
-    f.render_widget(Paragraph::new(Line::from(spans)).block(block), area);
-}
-
 fn draw_body(f: &mut Frame, area: Rect, screen: &PrdScreen, prd: &Prd, theme: &Theme) {
+    // An armed export shows its bar above the body (#1270).
+    let area = match screen.export_confirm.as_ref() {
+        Some(armed) => {
+            let rows = Layout::default()
+                .direction(Direction::Vertical)
+                .constraints([Constraint::Length(ARMED_BAR_HEIGHT), Constraint::Min(0)])
+                .split(area);
+            let description = "overwrites PRD.md, a file maestro did not write";
+            ArmedBar::new(armed, description, std::time::Instant::now()).render(f, rows[0], theme);
+            rows[1]
+        }
+        None => area,
+    };
     let columns = Layout::default()
         .direction(Direction::Horizontal)
         .constraints([Constraint::Percentage(35), Constraint::Percentage(65)])
         .split(area);
 
-    draw_section_list(f, columns[0], screen, theme);
+    draw_section_list(f, columns[0], screen, prd, theme);
     draw_focused_section(f, columns[1], screen, prd, theme);
 }
 
-fn draw_section_list(f: &mut Frame, area: Rect, screen: &PrdScreen, theme: &Theme) {
+fn draw_section_list(f: &mut Frame, area: Rect, screen: &PrdScreen, prd: &Prd, theme: &Theme) {
+    let now = Utc::now();
     let items: Vec<ListItem> = PrdSection::ALL
         .iter()
         .map(|section| {
             let selected = *section == screen.focus;
             let style = selection_style(theme, selected, theme.text_primary);
             ListItem::new(Line::from(vec![
-                Span::styled("  ", style),
-                Span::styled(section.label(), style),
+                Span::styled(" ", style),
+                health_span(section.health(prd, now), theme),
+                Span::styled(format!(" {}", section.label()), style),
             ]))
         })
         .collect();
@@ -353,8 +342,10 @@ fn draw_timeline(f: &mut Frame, area: Rect, block: Block<'_>, prd: &Prd, theme: 
 }
 
 fn draw_hints(f: &mut Frame, area: Rect, screen: &PrdScreen, theme: &Theme) {
-    let hint = if screen.pending_reset {
-        "⚠ Press [R] again to CONFIRM reset (deletes the local PRD)  ·  any other key cancels"
+    let hint = if screen.reset_confirm.is_some() {
+        "Type reset, then ⏎ to delete the local PRD (a .bak is written first)  ·  Esc cancels"
+    } else if screen.export_confirm.is_some() {
+        "⏎ again within 3s overwrites PRD.md  ·  any other key cancels"
     } else if screen.pending_delete {
         "⚠ Press [d] again to CONFIRM delete  ·  any other key cancels"
     } else if screen.edit.is_some() {

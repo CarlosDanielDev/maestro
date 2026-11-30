@@ -10,7 +10,7 @@
 // land in Phase 2; serde + state-machine methods are tests-only today.
 #![allow(dead_code)]
 
-use chrono::NaiveDate;
+use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -138,6 +138,10 @@ pub struct Prd {
     pub stakeholders: Vec<Stakeholder>,
     #[serde(default)]
     pub timeline: Vec<TimelineMilestone>,
+    /// When `current_state` and `timeline` last came from GitHub (#1270).
+    /// `serde(default)` keeps existing `prd.toml` files loading unchanged.
+    #[serde(default)]
+    pub synced_at: Option<DateTime<Utc>>,
 }
 
 impl Prd {
@@ -152,6 +156,7 @@ impl Prd {
             current_state: CurrentState::default(),
             stakeholders: Vec::new(),
             timeline: Vec::new(),
+            synced_at: None,
         }
     }
 

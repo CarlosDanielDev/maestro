@@ -31,12 +31,9 @@ pub fn dispatch_input(app: &mut App, event: &Event) -> ScreenAction {
         return handle_explore_key(app, key.code);
     }
 
-    // Poka-yoke (#1): a pending PRD reset is disarmed by any key other than
-    // `R`. Runs before the R handler below so a second R still confirms.
-    if !matches!(key.code, crossterm::event::KeyCode::Char('R'))
-        && let Some(s) = app.screen_state.prd_screen.as_mut()
-    {
-        s.pending_reset = false;
+    // Poka-yoke (#1270): an open reset or export confirm takes the key first.
+    if super::prd_confirms::handle_key(app, &repo_root(), *key) {
+        return ScreenAction::None;
     }
 
     // Top-level keys that aren't part of the focused-section editor.
@@ -47,28 +44,7 @@ pub fn dispatch_input(app: &mut App, event: &Event) -> ScreenAction {
             return ScreenAction::None;
         }
         crossterm::event::KeyCode::Char('R') => {
-            let armed = app
-                .screen_state
-                .prd_screen
-                .as_ref()
-                .is_some_and(|s| s.pending_reset);
-            if armed {
-                // Second R — confirm the irreversible delete.
-                if let Some(s) = app.screen_state.prd_screen.as_mut() {
-                    s.pending_reset = false;
-                }
-                reset_prd(app);
-            } else {
-                // First R — arm and warn, do NOT touch the file yet.
-                if let Some(s) = app.screen_state.prd_screen.as_mut() {
-                    s.pending_reset = true;
-                }
-                app.activity_log.push_simple(
-                    "PRD".into(),
-                    "Press R again to confirm reset — this deletes the local PRD file.".into(),
-                    LogLevel::Warn,
-                );
-            }
+            super::prd_confirms::open_reset(app);
             return ScreenAction::None;
         }
         _ => {}
@@ -152,24 +128,6 @@ fn ingest_chosen_candidate(app: &mut App) {
     save_prd(app);
 }
 
-/// Wipe the local PRD and re-sync from sources. Triggered by `[R]`.
-fn reset_prd(app: &mut App) {
-    let store = FilePrdStore::new(repo_root());
-    let _ = std::fs::remove_file(store.prd_path());
-    app.prd = Some(Prd::new());
-    if let Some(s) = app.screen_state.prd_screen.as_mut() {
-        s.dirty = false;
-        s.sync_status = crate::tui::screens::prd::PrdSyncStatus::Idle;
-        s.save_status = crate::tui::screens::prd::PrdSaveStatus::default();
-    }
-    app.activity_log.push_simple(
-        "PRD".into(),
-        "PRD reset — re-discovering sources from GitHub + local + Azure…".into(),
-        LogLevel::Warn,
-    );
-    queue_sync(app);
-}
-
 /// Translate `PrdAction` → `ScreenAction` while performing side effects on
 /// App state (save/sync/export). Pulled out so the dispatcher above stays
 /// focused on borrow scoping.
@@ -182,7 +140,7 @@ fn drop_guard(action: PrdAction, app: &mut App) -> ScreenAction {
             ScreenAction::None
         }
         PrdAction::Export => {
-            export_prd(app);
+            super::prd_confirms::request_export(app, &repo_root());
             ScreenAction::None
         }
         PrdAction::Sync => {
@@ -258,32 +216,17 @@ fn save_prd(app: &mut App) {
     }
 }
 
-fn export_prd(app: &mut App) {
-    let Some(prd) = app.prd.as_ref() else {
-        return;
-    };
-    match write_prd_export(&repo_root(), prd) {
-        Ok(path) => app.activity_log.push_simple(
-            "PRD".into(),
-            format!("Exported PRD to {}", path.display()),
-            LogLevel::Info,
-        ),
-        Err(e) => app.activity_log.push_simple(
-            "PRD".into(),
-            format!("Export failed: {e}"),
-            LogLevel::Error,
-        ),
-    }
-}
-
 /// Write `PRD.md` at `root`, refusing a repo-planted symlink there (#1313).
-fn write_prd_export(root: &std::path::Path, prd: &Prd) -> std::io::Result<std::path::PathBuf> {
+pub(super) fn write_prd_export(
+    root: &std::path::Path,
+    prd: &Prd,
+) -> std::io::Result<std::path::PathBuf> {
     let rel = std::path::Path::new("PRD.md");
     crate::util::write_contained(root, rel, &to_markdown(prd))?;
     Ok(root.join(rel))
 }
 
-fn queue_sync(app: &mut App) {
+pub(super) fn queue_sync(app: &mut App) {
     // Mark the screen state so the header chip flips to "⟳ Syncing…" on
     // the next render — without this the user has no immediate feedback
     // that their keypress did anything.
@@ -315,30 +258,19 @@ mod tests {
     }
 
     #[test]
-    fn first_r_arms_reset_without_deleting() {
-        // Poka-yoke (#1): a single R must never delete the PRD file — it arms.
-        let mut app = crate::tui::make_test_app("prd-reset-arm");
+    fn r_opens_typed_reset_confirm_only() {
+        // Poka-yoke (#1270): R opens the typed confirm; it never resets by itself.
+        let mut app = crate::tui::make_test_app("prd-reset-open");
+        app.prd = Some(Prd::new());
+        app.screen_state.prd_screen = Some(crate::tui::screens::prd::PrdScreen::new());
         let action = dispatch_input(&mut app, &key(KeyCode::Char('R')));
         assert_eq!(action, ScreenAction::None);
-        let armed = app
+        let open = app
             .screen_state
             .prd_screen
             .as_ref()
-            .is_some_and(|s| s.pending_reset);
-        assert!(armed, "first R must only arm the confirm, not reset");
-    }
-
-    #[test]
-    fn other_key_disarms_pending_reset() {
-        let mut app = crate::tui::make_test_app("prd-reset-disarm");
-        dispatch_input(&mut app, &key(KeyCode::Char('R'))); // arm
-        dispatch_input(&mut app, &key(KeyCode::Down)); // any other key
-        let armed = app
-            .screen_state
-            .prd_screen
-            .as_ref()
-            .is_some_and(|s| s.pending_reset);
-        assert!(!armed, "a non-R key must cancel the armed reset");
+            .is_some_and(|s| s.reset_confirm.is_some());
+        assert!(open, "R must open the typed reset confirm");
     }
 
     // ── Export symlink hardening (#1313) ──────────────────────────────

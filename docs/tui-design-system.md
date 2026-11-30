@@ -831,3 +831,15 @@ insta::assert_snapshot!(terminal.backend());
 - [ ] Empty, loading, and error states are visible and actionable.
 - [ ] New screen: all 7 wiring steps, incl. `ui.rs` draw arm and snapshot `mod`.
 - [ ] `cargo fmt --check && cargo clippy -- -D warnings -A dead_code && cargo test` green.
+
+### PRD doc strip, section health and the PRD confirms (#1270)
+
+| Item | Where | For |
+|---|---|---|
+| `PrdSection::health(prd, now) -> SectionHealth` | `screens/prd/health.rs` | `Complete` / `Thin` / `Empty` per §02.5: Vision under 80 chars is thin; Goals 1 or 2 is thin; Current State is thin when the last pull is older than 24 h; Timeline with no dates is thin |
+| `doc_strip::health_span(health, theme)` | `screens/prd/doc_strip.rs` | The one glyph and colour for a health level (`✓` `!` `○`). The doc strip and the section list both use it |
+| `doc_strip::draw_doc_strip(...)` | `screens/prd/doc_strip.rs` | The PRD header: file path, six glyphs, `n/6 complete`, then the sync and save chips. Replaces the counts header |
+| `prd_confirms::open_reset` / `handle_key` | `screens/prd_confirms.rs` | `[R]` opens `ds::confirm::TypedConfirm` (word `reset`). While it is open it takes every key. Confirm copies `prd.toml` to `prd.toml.bak` first; a failed copy stops the reset |
+| `prd_confirms::request_export` | `screens/prd_confirms.rs` | `[e]`: writes at once when `PRD.md` is absent or matches the last export; otherwise the first `⏎` arms `ArmedEnter`, the second within `ARM_WINDOW` writes. Any other key disarms. The bar is `widgets::armed_bar` above the body |
+
+Rules: the reset word is text input (`input_handler::is_text_input_mode` is true while the confirm is open), so letters never reach global keys. Pull results set `Prd::synced_at`; the file write waits for the next save.
