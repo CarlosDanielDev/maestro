@@ -850,3 +850,12 @@ first. One entry per decision.
 - **ADR:** warning (not blocking) because no production path can clear a block — a real check that would replace the seed does not exist yet, so the owner chose flag-over-block (2026-11-29); naming the check→write window in docs instead of closing it because closing it (content hash, lock or atomic rename) is a behaviour change no Done-when item asks for. Rejected: blocking on seeded entries (no real check exists in the TUI, so it would block every launch — the round-1 bug) and silently skipping unchecked entries (the original bug — preflight passing on no information).
 - **Differs from the target:** the checklist keeps its four rows and `Pre-flight` reads `✓` for warnings-only (it tracks blockers); the warn lives in the plan body line and on the preset card. The target's separate `Agent health` warn checklist row was not built — restructuring the checklist rows is not this issue's scope.
 - **Source:** #1495.
+
+## 2026-11-29 — The wizard CrumbBar slot says "unsaved draft" until autosave ships
+
+- **What:** the CrumbBar state slot in the issue wizard reads `● unsaved draft` (dot in `accent_success`, text in `text_secondary`), shown only while `IssueWizardScreen::draft_is_dirty()` is true, next to the unchanged `Esc back  ? help` hints — the slot no longer replaces them.
+- **Why:** #1492, judge of PR #1586 round 1. The design's slot (`● draft saved 12s ago`) depends on "(proposed autosave)" (index.html:618) which does not exist yet: leaving the wizard drops the draft (`ScreenAction::Pop` sets `issue_wizard_screen = None`) on the same screen that says "Esc again closes and drops this draft", so "draft saved" was a false promise. The CrumbBar shows `● unsaved draft` until autosave ships in its own issue.
+- **Section:** `§02.2` CrumbBar ("Shell rules": state slot on the right) and the `?` help hint kept beside the draft state (index.html:6653).
+- **ADR (truthful label now):** the owner chose (2026-11-29) the truthful label now; real autosave comes later in its own issue. Rejected: showing "draft saved" without saving (false promise — a blocking owner rule).
+- **Differs from the target:** the target shows `● draft saved 12s ago` (proposed autosave); here the draft is memory-only and the hints stay beside the slot at every width (both fit at 80 columns).
+- **Source:** #1492.

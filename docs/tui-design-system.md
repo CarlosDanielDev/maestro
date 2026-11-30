@@ -284,7 +284,7 @@ these rows.
 | `ds::tab_bar::TABS` | The seven top-level screens: `1 Home` (`Landing`), `2 Dashboard`, `3 Issues`, `4 Milestones`, `5 Roadmap`, `6 Stats`, `7 PRD` |
 | `ds::tab_bar::draw(f, area, active, theme)` | The shell row on a tab screen. Active tab is REVERSED + bold (reads under NO_COLOR); `? help` on the right when it fits |
 | `ds::tab_bar::tab_for_digit(c)` / `tab_index(mode)` / `tab_label(mode)` | Digit → mode, and "is this mode a tab?" |
-| `ds::crumb_bar::draw(f, area, &crumbs, state, theme)` | The shell row inside a flow (any mode that is not a tab): `Home › New issue`, elided with `elide_breadcrumbs`. `state` is the right-aligned slot (draft saved, fetch age, write state); `None` shows `Esc back  ? help` |
+| `ds::crumb_bar::draw(f, area, &crumbs, state, theme)` | The shell row inside a flow (any mode that is not a tab): `Home › New issue`, elided with `elide_breadcrumbs`. `state: Option<Line>` is the right-aligned slot (`● unsaved draft` in the issue wizard, fetch age, write state), drawn beside the `Esc back  ? help` hints, which always show |
 | `ds::crumb_bar::crumbs(stack, current)` / `crumb_label(mode)` | Crumb labels from the nav stack: tab name for a tab, else `breadcrumb_label` |
 | `ds::key_hints::draw(f, area, &hints, pin_quit, theme)` | The footer: `key label` pairs, cut from the end at their drawn width, the quit hint `ds::key_hints::QUIT` pinned right (`pin_quit = false` only in the quit dialog). `QUIT` is `⌃Q quit` (#1260) |
 | `ds::key_hints::from_pairs(&[(key, label)])` | A screen's `(key, label)` list as `InlineHint`s, in order |

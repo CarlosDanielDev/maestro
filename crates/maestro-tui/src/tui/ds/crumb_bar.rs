@@ -1,7 +1,7 @@
 //! CrumbBar (design system "Shell rules", §02.2): replaces the TabBar inside
 //! flows (wizards, drill-ins). Shows where you are (`Home › New issue`) and,
-//! on the right, a state slot (draft saved, fetch age, write state). With no
-//! state it shows `Esc back  ? help`.
+//! on the right, a state slot (unsaved draft, fetch age, write state) next to
+//! the `Esc back  ? help` hints.
 
 use ratatui::{
     Frame,
@@ -33,18 +33,21 @@ pub fn crumbs(stack: &[TuiMode], current: TuiMode) -> Vec<&'static str> {
         .collect()
 }
 
-pub fn draw(f: &mut Frame, area: Rect, crumbs: &[&str], state: Option<Span<'_>>, theme: &Theme) {
+pub fn draw(f: &mut Frame, area: Rect, crumbs: &[&str], state: Option<Line<'_>>, theme: &Theme) {
     let muted = Style::default().fg(theme.text_muted);
     let key = key_style(theme);
-    let right = match state {
-        Some(span) => Line::from(vec![span, Span::raw(" ")]),
-        None => Line::from(vec![
-            Span::styled("Esc", key),
-            Span::styled(" back  ", muted),
-            Span::styled("?", key),
-            Span::styled(" help ", muted),
-        ]),
-    };
+    // The hints stay visible even with a state slot (#1492 round 2: the
+    // wizard slot never replaces `Esc back  ? help`).
+    let mut spans = Vec::new();
+    if let Some(slot) = state {
+        spans.extend(slot);
+        spans.push(Span::styled("  ", muted));
+    }
+    spans.push(Span::styled("Esc", key));
+    spans.push(Span::styled(" back  ", muted));
+    spans.push(Span::styled("?", key));
+    spans.push(Span::styled(" help ", muted));
+    let right = Line::from(spans);
     let room = area.width.saturating_sub(right.width() as u16 + 2);
     let fitted = elide_breadcrumbs(crumbs, room, SEP);
     let last = fitted.len().saturating_sub(1);
@@ -70,7 +73,7 @@ mod tests {
     use super::*;
     use ratatui::{Terminal, backend::TestBackend};
 
-    fn row(crumbs: &[&str], state: Option<Span<'_>>, width: u16) -> String {
+    fn row(crumbs: &[&str], state: Option<Line<'_>>, width: u16) -> String {
         let mut t = Terminal::new(TestBackend::new(width, 1)).unwrap();
         let theme = Theme::dark();
         t.draw(|f| draw(f, f.area(), crumbs, state.clone(), &theme))
@@ -89,9 +92,15 @@ mod tests {
 
     #[test]
     fn state_slot_is_right_aligned() {
-        let out = row(&["Home", "New issue"], Some(Span::raw("● draft saved")), 80);
+        let out = row(
+            &["Home", "New issue"],
+            Some(Line::from(Span::raw("● saved 12s ago"))),
+            80,
+        );
         assert!(out.starts_with(" Home › New issue"), "{out:?}");
-        assert!(out.trim_end().ends_with("● draft saved"), "{out:?}");
+        assert!(out.contains("● saved 12s ago"), "{out:?}");
+        // #1492 round 2: the slot sits next to the hints, never instead of.
+        assert!(out.trim_end().ends_with("Esc back  ? help"), "{out:?}");
     }
 
     #[test]
