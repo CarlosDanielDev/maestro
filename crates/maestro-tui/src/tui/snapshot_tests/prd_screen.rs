@@ -33,7 +33,7 @@ fn prd_wide() {
 /// Export over a file maestro did not write: the armed bar must name the
 /// local file, never GitHub (#1270).
 #[test]
-fn prd_export_armed_bar_names_prd_md() {
+fn prd_export_ready_bar_names_prd_md() {
     let mut app = log_app(TuiMode::Prd);
     app.prd = Some(Prd::new());
     let mut screen = PrdScreen::new();
@@ -44,7 +44,7 @@ fn prd_export_armed_bar_names_prd_md() {
     let out = format!("{}", terminal.backend());
     assert!(out.contains("Write to PRD.md"), "armed export bar:\n{out}");
     assert!(!out.contains("Write to GitHub"), "armed export bar:\n{out}");
-    insta::assert_snapshot!("prd_export_armed", terminal.backend());
+    insta::assert_snapshot!("prd_export_ready", terminal.backend());
 }
 
 /// Before the first Enter the footer must offer the arm step, not the
@@ -63,4 +63,22 @@ fn prd_export_footer_asks_first_enter_before_arming() {
         !out.contains("again within 3s"),
         "footer before arming:\n{out}"
     );
+}
+
+/// After the first Enter the export is armed: the footer must ask for the
+/// second Enter within 3s (#1270).
+#[test]
+fn prd_export_footer_asks_second_enter_when_armed() {
+    let mut app = log_app(TuiMode::Prd);
+    app.prd = Some(Prd::new());
+    let mut armed = ArmedEnter::new();
+    armed.on_enter(std::time::Instant::now());
+    let mut screen = PrdScreen::new();
+    screen.export_confirm = Some(armed);
+    app.screen_state.prd_screen = Some(screen);
+
+    let terminal = draw(&mut app, 168, 42);
+    let out = format!("{}", terminal.backend());
+    assert!(out.contains("again within 3s"), "footer when armed:\n{out}");
+    assert!(!out.contains("⏎ to arm"), "footer when armed:\n{out}");
 }
