@@ -114,6 +114,32 @@ fn board_lists_managed_adopted_and_external_rows() {
     insta::assert_snapshot!(render(&mut screen, 110, 10));
 }
 
+/// #1092: external and adopted rows come from the real local ~/.claude
+/// history, and the board says so while such a row is rendered.
+#[test]
+fn board_with_external_row_shows_privacy_note() {
+    let mut screen = FleetBoardScreen::new(fixture(), now());
+    let rendered = render(&mut screen, 110, 10);
+    assert!(
+        rendered.contains("Reads your real local ~/.claude history."),
+        "privacy note missing:\n{rendered}"
+    );
+    insta::assert_snapshot!(rendered);
+}
+
+/// #1092: a managed-only board read nothing outside the pool, so no note —
+/// an always-on note is noise.
+#[test]
+fn board_with_only_managed_rows_shows_no_privacy_note() {
+    let mut screen = FleetBoardScreen::new(vec![managed("wire the parser", "maestro", 30)], now());
+    let rendered = render(&mut screen, 110, 10);
+    assert!(
+        !rendered.contains("~/.claude"),
+        "managed-only board must not carry the note:\n{rendered}"
+    );
+    insta::assert_snapshot!(rendered);
+}
+
 #[test]
 fn board_filter_narrows_rows_by_repo_or_title() {
     let mut screen = FleetBoardScreen::new(fixture(), now());

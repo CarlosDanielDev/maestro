@@ -37,7 +37,7 @@ Most deep guides live in the [project Wiki](https://github.com/CarlosDanielDev/m
 
 ### TUI dashboard
 - Interactive landing screen with quick-actions menu, contextual work suggestions, and recent activity
-- Fleet board (landing key `f`) — one screen lists maestro sessions and every Claude Code conversation on the machine; sort by last-active or stale-first, filter by repo or title
+- Fleet board (landing key `f`) — one screen lists maestro sessions and every Claude Code conversation on the machine; sort by last-active or stale-first, filter by repo or title; while an external or adopted row is listed it shows a one-line note that it reads your real local `~/.claude` history
 - Adopt Session picker (landing key `a`) — pick an external Claude Code conversation to adopt; a conversation active in the last 10 minutes shows a LIVE badge and asks first
 - DOS-style F-key status bar (F1 Help, F2 Summary, F3 Full, F4 Costs, F5 Tokens, F6 Deps, F9 Pause, F10 Kill, Ctrl+X Exit)
 - Rich activity log — file paths, command previews, tool durations, extended-thinking markers

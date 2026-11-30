@@ -4,8 +4,8 @@ expression: "render(&mut screen, 110, 10)"
 ---
 ┌────────────────────────────────────[ Fleet Board (last active first) ]─────────────────────────────────────┐
 │Filter: api▏                                                                                                │
+│Reads your real local ~/.claude history.                                                                    │
 │> EXTERNAL api-service    add auth endpoint  external  1d ago                                               │
-│                                                                                                            │
 │                                                                                                            │
 │                                                                                                            │
 │                                                                                                            │

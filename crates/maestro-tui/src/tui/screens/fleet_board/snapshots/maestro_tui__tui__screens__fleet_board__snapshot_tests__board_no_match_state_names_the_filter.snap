@@ -4,9 +4,9 @@ expression: "render(&mut screen, 110, 10)"
 ---
 ┌────────────────────────────────────[ Fleet Board (last active first) ]─────────────────────────────────────┐
 │Filter: zzz▏                                                                                                │
+│                                                                                                            │
 │No sessions match 'zzz'                                                                                     │
 │Backspace edits the filter; Esc clears it.                                                                  │
-│                                                                                                            │
 │                                                                                                            │
 │                                                                                                            │
 │                                                                                                            │
