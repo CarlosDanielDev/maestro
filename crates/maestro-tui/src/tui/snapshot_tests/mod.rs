@@ -56,6 +56,7 @@ mod settings_layout_parity;
 mod settings_notifications_parity;
 mod settings_project_parity;
 mod settings_review_parity;
+mod settings_schema_rows;
 mod settings_sessions_parity;
 mod settings_teams_parity;
 mod settings_teams_warnings_parity;

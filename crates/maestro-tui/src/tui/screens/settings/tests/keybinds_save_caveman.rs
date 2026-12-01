@@ -203,7 +203,9 @@ fn ctrl_s_with_valid_config_path_returns_update_config() {
     let (mut screen, _f) = screen_with_config_path();
     dirty_screen(&mut screen);
 
-    let action = screen.handle_input(&ctrl_s_event(), InputMode::Normal);
+    screen.handle_input(&ctrl_s_event(), InputMode::Normal);
+
+    let action = confirm_save(&mut screen);
 
     assert!(
         matches!(action, ScreenAction::UpdateConfig(_)),

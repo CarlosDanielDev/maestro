@@ -912,3 +912,48 @@ first. One entry per decision.
 - **ADR (group by state, not by position):** a milestone is Ready to close only when it is open, has no open issues, and has at least one closed issue. An open milestone with no issues at all stays in Next up, because nothing is finished and the row should not say "ready". Rejected: putting every open milestone with zero open issues in Ready to close (an empty milestone would look finished).
 - **Differs from the target:** (1) Next up keeps newest-first order (descending semver); the target says nearest version first. Changing it changes an existing test, so it waits for its own issue. (2) Shipped rows are not collapsed to one summary row with a sparkline; they keep one row each. (3) The legend is one line in the header row, not a legend row inside the panel; there is no detail panel, due-date column, blocked count or critical path yet. (4) Health has no ASCII fallback. These are the open items of the remaining 02.6 work, not this change.
 - **Source:** #1272.
+
+## 2026-12-01 — Settings rows draw the schema label, default and help on a line under the control
+
+- **What:** each schema-backed Settings row keeps its widget, which still shows the dotted key. A second line under it reads `  <schema label> · default <value> · <help>` in muted text. Hand-made rows are unchanged.
+- **Why:** #1278 (Done-when item 1). The schema already had label, default and help; the rows did not draw them.
+- **Section:** `§02.15` Settings, "Setting row" and "Help line underneath".
+- **ADR (keep the key as the widget label):** the save path finds widgets by label (`widget_by_label`), so changing the label to the schema label would break saving. The schema label moves to the help line for now. The full row (marker, state, kind, unit, range) waits for the Inspector and marker work.
+- **Differs from the target:** no state marker (● ✗ !), no kind marker (▲ ↻), no unit or range text, and the label is not the primary text. Help is dropped when a validation line is shown, because that line takes the slot.
+- **Source:** #1278.
+
+## 2026-12-01 — Settings search matches every field by key path and schema label; a category with a hit stays in the rail
+
+- **What:** the Settings search keeps a category when its tab label or one of its fields matches the query (case-insensitive). A field matches on its key path (the widget label inside its table) or its schema label. Categories with no hit are hidden, not dimmed.
+- **Why:** #1278 (Done-when item 2). A search for `overflow_threshold` found nothing, because it only looked at category names.
+- **Section:** `§02.15` Settings, "Search" and "Category rail".
+- **ADR (search the fields, keep the old rule for names):** a query that is a category name still finds that category, so the old behaviour stays. Fields are added to the same match, so one query can find a setting in any category.
+- **Differs from the target:** no dimming (categories are hidden), no hit counts in the rail, no `/` focus field, and the key path is relative to its table (no `sessions.` prefix). The "Tab = rail ↔ settings" change waits for the layout work.
+- **Source:** #1278.
+
+## 2026-12-01 — Ctrl+S reviews the TOML diff; an armed Enter writes it
+
+- **What:** Ctrl+S in Settings opens a review: a line diff from the file on disk to what the save would write, built by the comment-preserving writer (`Config::save_into_str`). The first Enter (or Ctrl+S) arms the save and the bar names the file. The second within 3s writes. Esc closes the review, and any other key disarms. The cross-entry checks run first, so a blocked save shows the banner, not a diff.
+- **Why:** #1278 (Done-when item 3). Ctrl+S wrote at once, so one reflexive key saved changes the user had not seen.
+- **Section:** `§02.15` Settings, "Review changes (⌃S)" and "Save" in the audit.
+- **ADR (diff the real writer's output against disk):** the diff is `save_into_str(disk_text)` against `disk_text`, not a re-serialised config. Only the writer's output shows which comments and key order survive, so the review shows the change that will land.
+- **Differs from the target:** no effect column (live, restart, new sessions), no "not in this save" section, no grouping by table, and no pending-changes panel. The diff is one flat list. The diff shows at most 500 lines (the milestone-health cap) and a notice says so.
+- **Source:** #1278.
+
+## 2026-12-01 — A file changed on disk since load blocks the Settings save
+
+- **What:** the screen keeps the file text it loaded (or last saved). Before the review opens, and again before the armed save writes, a different file on disk refuses the save with `"<path> changed on disk since it was loaded; reload Settings before saving"`. The file is left as it is.
+- **Why:** #1278 (Done-when item 4). Saving over an edit made outside Settings drops that edit.
+- **Section:** `§02.15` Settings, "Review changes (⌃S)" and the save-state line in the CrumbBar.
+- **ADR (compare text, not mtime):** the check compares the file text with the text loaded, not its modified time. A save that rewrites the same text does not count as a change, and an editor that touches the file without changing it does not block the save.
+- **Differs from the target:** the block says reload, but Settings has no reload action yet, so the user reopens the screen. No "reload or keep mine" choice.
+- **Source:** #1278.
+
+## 2026-12-01 — github.auto_merge is a danger row: ▲ marker and a typed CONFIRM before it turns on
+
+- **What:** the auto-merge row's help line starts with `▲`. Turning it on (Space or Enter on the off row) opens a typed confirm: type `CONFIRM`, then Enter. Esc or a wrong word leaves it off. Turning it off needs no confirm.
+- **Why:** #1278 (Done-when item 5), and the 2026-11-14 poka-yoke decision in that issue. Auto-merge merges without a human once checks pass.
+- **Section:** `§02.15` Settings, "Audit" finding 2 (the bypass row) and the "Setting row" markers (▲ danger).
+- **ADR (reuse `TypedConfirm`, not the bypass flow):** the bypass warning is tied to app-level bypass state and a pending request. Auto-merge only needs "type the word, then the value changes", so the generic `ds::confirm::TypedConfirm` is enough. The word is `CONFIRM`, the same as the bypass warning, so the user learns one word.
+- **Differs from the target:** the marker is a text prefix on the help line, not a state column. The confirm names the consequence in one line and does not show the full repo or branch list.
+- **Source:** #1278.

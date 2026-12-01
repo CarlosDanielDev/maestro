@@ -147,6 +147,7 @@ alert_threshold_pct = 80
         state: KeyEventState::NONE,
     });
     screen.handle_input(&ctrl_s, InputMode::Normal);
+    confirm_save(&mut screen);
 
     let saved = std::fs::read_to_string(f.path()).unwrap();
     assert!(
@@ -238,7 +239,12 @@ fn agents_default_referencing_existing_entry_passes_save() {
         state: KeyEventState::NONE,
     });
     screen.handle_input(&ctrl_s, InputMode::Normal);
+    let action = confirm_save(&mut screen);
 
+    assert!(
+        matches!(action, ScreenAction::UpdateConfig(_)),
+        "the valid save must run and write"
+    );
     assert!(
         screen.save_error_flash.is_none(),
         "save banner must be empty for a valid agents.default, got {:?}",

@@ -1,3 +1,4 @@
+use crate::tui::ds::confirm::TypedConfirm;
 use crate::tui::navigation::InputMode;
 use crate::tui::theme::Theme;
 use crate::tui::widgets::WidgetAction;
@@ -26,6 +27,14 @@ impl Screen for SettingsScreen {
         else {
             return ScreenAction::None;
         };
+
+        // The review takes every key, so a focused text field cannot eat Enter (#1278).
+        if self.save_review.is_some() {
+            return self.handle_save_review_key(code, modifiers);
+        }
+        if self.auto_merge_confirm.is_some() {
+            return self.handle_auto_merge_confirm_key(code, modifiers);
+        }
 
         if self.active_widget_needs_insert() {
             let idx = self.field_index;
@@ -110,24 +119,7 @@ impl Screen for SettingsScreen {
                         level: crate::tui::activity_log::LogLevel::Error,
                     };
                 }
-                match self.save_config() {
-                    Ok(()) => {
-                        let config = self.config.clone();
-                        // Promote preview to actual theme on save
-                        self.live_preview = false;
-                        ScreenAction::UpdateConfig(Box::new(config))
-                    }
-                    Err(e) => {
-                        tracing::error!("Settings save failed: {:#}", e);
-                        let stored: String = format!("{:#}", e).chars().take(512).collect();
-                        self.save_error_flash = Some((stored.clone(), std::time::Instant::now()));
-                        ScreenAction::LogActivity {
-                            tag: "SETTINGS".into(),
-                            message: format!("Save failed — {}", stored),
-                            level: crate::tui::activity_log::LogLevel::Error,
-                        }
-                    }
-                }
+                self.open_save_review()
             }
             (KeyCode::Char('r'), KeyModifiers::CONTROL) => {
                 self.reset_to_original();
@@ -255,6 +247,21 @@ impl Screen for SettingsScreen {
                     if label.starts_with("Normalize Agent Config") {
                         return ScreenAction::NormalizeAgentConfig;
                     }
+                }
+                // Turning `github.auto_merge` on waits for the typed confirm (#1278).
+                if self.focused_auto_merge_is_off()
+                    && matches!(code, KeyCode::Char(' ') | KeyCode::Enter)
+                {
+                    self.auto_merge_confirm = Some(TypedConfirm::new(
+                        "Turn on auto-merge?",
+                        "CONFIRM",
+                        "turn on",
+                        vec![(
+                            String::new(),
+                            "PRs merge without a human once their checks pass.".to_string(),
+                        )],
+                    ));
+                    return ScreenAction::None;
                 }
                 // Delegate to active widget for non-navigation keys
                 let idx = self.field_index;
