@@ -902,11 +902,22 @@ pub(crate) fn handle_screen_action(app: &mut app::App, action: ScreenAction) {
                     let repo = FleetBoardScreen::current_repo();
                     let pool: Vec<crate::session::types::Session> =
                         app.pool.all_sessions().into_iter().cloned().collect();
-                    app.screen_state.fleet_board_screen = Some(FleetBoardScreen::scanning(
-                        std::time::SystemTime::now(),
-                        &repo,
-                        scan_id,
-                    ));
+                    // Pool rows are in memory: list them now, so a row can be selected
+                    // on open (#1598). Transcript rows stream in after.
+                    let board = {
+                        let pool_refs: Vec<&crate::session::types::Session> = pool.iter().collect();
+                        let mut board = FleetBoardScreen::scanning(
+                            std::time::SystemTime::now(),
+                            &repo,
+                            scan_id,
+                        );
+                        board.apply_scan_rows(
+                            scan_id,
+                            screens::fleet_board::rows::build_rows(&pool_refs, &repo, &[]),
+                        );
+                        board
+                    };
+                    app.screen_state.fleet_board_screen = Some(board);
                     app.pending_commands.push(app::TuiCommand::ScanFleet {
                         scan_id,
                         pool,

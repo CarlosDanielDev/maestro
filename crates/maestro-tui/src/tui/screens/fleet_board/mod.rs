@@ -92,11 +92,17 @@ impl FleetBoardScreen {
     }
 
     /// Replace the rows with a fresh snapshot from scan `scan_id`. A snapshot
-    /// from any other scan is dropped.
+    /// from any other scan is dropped. The cursor stays on the row it was on,
+    /// even when the new snapshot re-sorts the list.
     pub fn apply_scan_rows(&mut self, scan_id: u64, rows: Vec<FleetRow>) {
-        if self.scan_id == Some(scan_id) {
-            self.rows = rows;
-            self.reapply();
+        if self.scan_id != Some(scan_id) {
+            return;
+        }
+        let held = self.selected_row().map(|row| row.source.clone());
+        self.rows = rows;
+        self.reapply();
+        if let Some(source) = held {
+            self.select_where(|candidate| *candidate == source);
         }
     }
 
@@ -129,11 +135,20 @@ impl FleetBoardScreen {
     /// Move the cursor to the pool row for `session_id`, if it is listed. A
     /// session the filter hides stays where the cursor is.
     pub fn select_pool_session(&mut self, session_id: uuid::Uuid) {
-        let position = self.visible.iter().position(|&i| {
-            matches!(self.rows[i].source, rows::FleetSource::Pool { session_id: id } if id == session_id)
-        });
+        self.select_where(
+            |source| matches!(source, FleetSource::Pool { session_id: id } if *id == session_id),
+        );
+    }
+
+    /// Move the cursor to the first visible row whose source matches.
+    fn select_where(&mut self, wanted: impl Fn(&FleetSource) -> bool) {
+        let position = self
+            .visible
+            .iter()
+            .position(|&i| wanted(&self.rows[i].source));
         if let Some(position) = position {
             self.selected = position;
+            self.sync_scroll();
         }
     }
 

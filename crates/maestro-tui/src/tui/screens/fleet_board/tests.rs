@@ -235,6 +235,29 @@ fn fleet_groups_current_repo_first() {
     );
 }
 
+/// A snapshot that re-sorts the list keeps the cursor on the same row.
+#[test]
+fn fleet_scan_keeps_the_cursor_on_its_row() {
+    // Clone the same rows into each snapshot: a real scan keeps session ids.
+    let first = pool_row("first", 900);
+    let second = pool_row("second", 5);
+    let newest = row_in("newest", "maestro", 1);
+    let mut board = FleetBoardScreen::scanning(now(), "maestro", 2);
+    board.apply_scan_rows(2, vec![first.clone(), second.clone()]);
+    press(&mut board, KeyCode::Down);
+    assert_eq!(
+        board.selected_row().map(|r| r.title.clone()).as_deref(),
+        Some("first")
+    );
+
+    board.apply_scan_rows(2, vec![first, second, newest]);
+    assert_eq!(
+        board.selected_row().map(|r| r.title.clone()).as_deref(),
+        Some("first"),
+        "the cursor must stay on its row"
+    );
+}
+
 /// A scan streams: the board starts with the pool rows, takes each later
 /// snapshot of the same scan, and ends the scanning header at the end. A
 /// snapshot from another scan is dropped.
