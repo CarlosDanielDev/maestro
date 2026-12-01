@@ -130,6 +130,20 @@ get enum dispatch, `edit_hint()` for the keybind bar, and
 
 `WidgetAction`: `None`, `Changed`, `RequestInsertMode`, `RequestNormalMode`.
 
+### Settings schema rows (`screens/settings/draw.rs`, #1278)
+
+| Item | Where | What it does |
+|---|---|---|
+| `SettingsField::schema` | `screens/settings/types.rs` | The `FieldSchema` a row was built from. `None` for hand-made rows (caveman, bypass toggle, and the rest). |
+| `draw_schema_help(f, row, schema, theme)` | `screens/settings/draw.rs` | Draws `  <schema label> · default <value> · <help>` on the line under the control, in `theme.text_muted`. Skipped when the row shows a validation line. |
+| `default_text(DefaultValue)` | `screens/settings/draw.rs` | The default as text: `[]` for an empty list, `""` for an empty string. `None` for `Empty` and `Nested`. |
+
+The widget keeps its key as its label, because `widget_by_label` finds widgets by label when saving.
+
+Settings save review (`screens/settings/save_flow.rs`, `draw.rs`, #1278): Ctrl+S opens `SaveReview` (diff of the file on disk against `Config::save_into_str`, drawn with the milestone-health `diff_lines`). Enter arms the `ArmedEnter` and a second Enter within 3s saves; Esc closes; any other key disarms. The cross-entry checks run before the review opens, so a blocked save shows no diff. The diff shows at most 500 lines and says so. A file changed on disk since the screen loaded or last saved it blocks both the review and the armed save (`disk_changed_since_load`, `loaded_text`). `github.auto_merge` is a danger row: its help line starts with `▲`, and Space or Enter on the off row opens a `TypedConfirm` (`CONFIRM`). The value turns on only after the confirm.
+
+Settings search (`screens/settings/mod.rs`, #1278): `sidebar_visible_indices()` keeps a category when its tab label or one of its fields matches the query. `field_matches(field, needle)` checks the widget label (key path inside the table) and the schema label.
+
 ### Text input — read this before adding any text field
 
 | Option | Where | Status |

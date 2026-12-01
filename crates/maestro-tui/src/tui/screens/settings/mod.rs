@@ -2,6 +2,7 @@ pub mod caveman_row;
 mod draw;
 mod input;
 mod keymap;
+mod save_flow;
 pub(crate) mod schema_tab;
 mod tabs;
 pub mod types;
@@ -35,6 +36,15 @@ pub(super) fn widget_by_label<'a>(
         .map(|f| &f.widget)
 }
 
+/// Does a field match a lowercased search needle by key path or schema
+/// label? Key path is the widget label (the dotted key inside its table).
+fn field_matches(field: &SettingsField, needle: &str) -> bool {
+    field.widget.label().to_lowercase().contains(needle)
+        || field
+            .schema
+            .is_some_and(|schema| schema.label.to_lowercase().contains(needle))
+}
+
 impl SettingsScreen {
     pub fn new(config: Config, flags: FeatureFlags) -> Self {
         let fields_per_tab = tabs::build_fields(&config);
@@ -43,6 +53,7 @@ impl SettingsScreen {
             original_config: config.clone(),
             config,
             config_path: None,
+            loaded_text: None,
             // Open on the first alphabetical tab so the sidebar selection
             // matches the visible order from the moment the screen opens.
             active_tab: SettingsTab::ALPHABETICAL_INDICES[0],
@@ -51,6 +62,8 @@ impl SettingsScreen {
             scroll_offset: 0,
             confirm_discard: false,
             save_flash: None,
+            save_review: None,
+            auto_merge_confirm: None,
             save_error_flash: None,
             live_preview: false,
             feature_flags: flags,
@@ -70,6 +83,7 @@ impl SettingsScreen {
     }
 
     pub fn with_config_path(mut self, path: std::path::PathBuf) -> Self {
+        self.loaded_text = std::fs::read_to_string(&path).ok();
         self.config_path = Some(path);
         self
     }
@@ -113,13 +127,9 @@ impl SettingsScreen {
         self.fields_per_tab = tabs::build_fields(&self.config);
     }
 
-    fn save_config(&mut self) -> Result<(), anyhow::Error> {
-        let Some(path) = self.config_path.as_ref() else {
-            tracing::warn!("Settings save attempted with no config_path resolved");
-            anyhow::bail!(
-                "No config file resolved — cannot save. Run `maestro init` to create one."
-            );
-        };
+    /// Cross-entry checks that block a save. They run before the Ctrl+S
+    /// review opens, so a blocked save never shows a diff (#1278).
+    pub(super) fn validate_cross_entry(&self) -> Result<(), anyhow::Error> {
         // Cross-entry validation gate: surfaces `agents.default` referring to
         // a missing entry (and any future cross-entry rules) in the Save banner.
         self.config
@@ -131,6 +141,17 @@ impl SettingsScreen {
             crate::orchestration::team::validate_extends(&self.config.teams)
                 .with_context(|| "settings cross-entry validation".to_string())?;
         }
+        Ok(())
+    }
+
+    fn save_config(&mut self) -> Result<(), anyhow::Error> {
+        let Some(path) = self.config_path.as_ref() else {
+            tracing::warn!("Settings save attempted with no config_path resolved");
+            anyhow::bail!(
+                "No config file resolved — cannot save. Run `maestro init` to create one."
+            );
+        };
+        self.validate_cross_entry()?;
         // Soft cross-entry validation for `role_overrides.<role>.<field>`
         // (#908). Records warnings for the Save banner; Save still
         // proceeds — these are soft hints, not hard errors.
@@ -147,6 +168,7 @@ impl SettingsScreen {
         self.config
             .save(path)
             .with_context(|| format!("saving settings to {}", path.display()))?;
+        self.loaded_text = std::fs::read_to_string(path).ok();
         self.original_config = self.config.clone();
         self.save_flash = Some(std::time::Instant::now());
         self.save_error_flash = None;
@@ -296,9 +318,10 @@ impl SettingsScreen {
             .unwrap_or(0)
     }
 
-    /// Subset of [`SettingsTab::ALPHABETICAL_INDICES`] whose labels match
-    /// the current sidebar search (case-insensitive substring). Empty
-    /// search returns all alphabetical indices.
+    /// Subset of [`SettingsTab::ALPHABETICAL_INDICES`] that the sidebar
+    /// search keeps (case-insensitive substring). A category stays when its
+    /// tab label matches or one of its fields matches by key path or schema
+    /// label (#1278). Empty search returns all alphabetical indices.
     pub(super) fn sidebar_visible_indices(&self) -> Vec<usize> {
         if self.sidebar_search.is_empty() {
             return SettingsTab::ALPHABETICAL_INDICES.to_vec();
@@ -312,6 +335,9 @@ impl SettingsScreen {
                     .label()
                     .to_lowercase()
                     .contains(&needle)
+                    || self.fields_per_tab[idx]
+                        .iter()
+                        .any(|field| field_matches(field, &needle))
             })
             .collect()
     }

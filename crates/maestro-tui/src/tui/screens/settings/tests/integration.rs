@@ -41,7 +41,8 @@ desktop = true
         kind: KeyEventKind::Press,
         state: KeyEventState::NONE,
     });
-    let action = screen.handle_input(&ctrl_s, InputMode::Normal);
+    screen.handle_input(&ctrl_s, InputMode::Normal);
+    let action = confirm_save(&mut screen);
     assert!(!screen.is_dirty());
     assert!(matches!(action, ScreenAction::UpdateConfig(_)));
 

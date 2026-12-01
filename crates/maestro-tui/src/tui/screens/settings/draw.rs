@@ -31,6 +31,97 @@ fn focused_row_style(theme: &Theme) -> Style {
         .add_modifier(Modifier::BOLD | Modifier::REVERSED)
 }
 
+/// The line under a schema row: `label · default X · help` (#1278).
+/// Only drawn when the row has no validation line, which takes that slot.
+fn draw_schema_help(
+    f: &mut Frame,
+    row: Rect,
+    schema: &crate::config::schema::FieldSchema,
+    danger: bool,
+    theme: &Theme,
+) {
+    let help_area = Rect {
+        y: row.y + 1,
+        height: 1,
+        ..row
+    };
+    if help_area.height == 0 || row.height < 2 {
+        return;
+    }
+    // ▲ marks a danger row (#1278).
+    let marker = if danger { "▲ " } else { "  " };
+    let mut text = format!("{marker}{}", schema.label);
+    if let Some(default) = default_text(schema.default) {
+        text.push_str(&format!(" · default {default}"));
+    }
+    if !schema.help.is_empty() {
+        text.push_str(&format!(" · {}", schema.help));
+    }
+    let line = Line::from(Span::styled(text, Style::default().fg(theme.text_muted)));
+    f.render_widget(Paragraph::new(line), help_area);
+}
+
+/// The default as the user reads it. `None` for markers with no value.
+fn default_text(default: crate::config::schema::DefaultValue) -> Option<String> {
+    use crate::config::schema::DefaultValue;
+    match default {
+        DefaultValue::Bool(b) => Some(b.to_string()),
+        DefaultValue::Int(i) => Some(i.to_string()),
+        DefaultValue::Float(v) => Some(v.to_string()),
+        DefaultValue::Str("") => Some("\"\"".to_string()),
+        DefaultValue::Str(s) => Some(s.to_string()),
+        DefaultValue::StrList([]) => Some("[]".to_string()),
+        DefaultValue::StrList(items) => Some(items.join(", ")),
+        DefaultValue::Empty | DefaultValue::Nested => None,
+        // The enum is non-exhaustive: a new variant shows no default until it is named here.
+        _ => None,
+    }
+}
+
+/// The Ctrl+S review body: the diff with `-` and `+` lines, the armed bar,
+/// and the keys (#1278).
+fn draw_save_review(
+    f: &mut Frame,
+    body: Rect,
+    keys: Rect,
+    review: &super::types::SaveReview,
+    path: &str,
+    theme: &Theme,
+) {
+    use crate::tui::screens::milestone_health::diff::DiffLine;
+    use crate::tui::widgets::armed_bar::ArmedBar;
+    let parts = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([Constraint::Min(1), Constraint::Length(2)])
+        .split(body);
+    let mut lines: Vec<Line> = Vec::new();
+    if review.truncated {
+        lines.push(Line::from(Span::styled(
+            "  diff shows the first 500 lines only",
+            Style::default().fg(theme.accent_warning),
+        )));
+    }
+    for line in &review.lines {
+        let (text, color) = match line {
+            DiffLine::Same(s) => (format!("  {s}"), theme.text_muted),
+            DiffLine::Removed(s) => (format!("- {s}"), theme.accent_error),
+            DiffLine::Added(s) => (format!("+ {s}"), theme.accent_success),
+        };
+        lines.push(Line::from(Span::styled(
+            sanitize_for_terminal(&text),
+            Style::default().fg(color),
+        )));
+    }
+    f.render_widget(Paragraph::new(lines), parts[0]);
+    let what = format!("write the changes above to {path}");
+    ArmedBar::new(&review.armed, &what, std::time::Instant::now()).render(f, parts[1], theme);
+    let hint = "⏎ arm · ⏎ again to save · Esc back to editing";
+    f.render_widget(
+        Paragraph::new(Span::styled(hint, Style::default().fg(theme.text_muted))),
+        keys,
+    );
+}
+
 fn render_focused_row_bg(f: &mut Frame, area: Rect, theme: &Theme) {
     if area.height == 0 || area.width == 0 {
         return;
@@ -194,6 +285,9 @@ impl SettingsScreen {
                         .is_some_and(|fb| !fb.message.is_empty())
                     {
                         2
+                    } else if field.schema.is_some() {
+                        // Schema rows add a help line under the control.
+                        2
                     } else {
                         1
                     }
@@ -277,6 +371,10 @@ impl SettingsScreen {
                 field
                     .widget
                     .draw(f, field_area, theme, focused, validation.as_ref());
+                if let Some(schema) = field.schema.filter(|_| validation.is_none()) {
+                    let danger = active_tab == SettingsTab::GitHub && schema.key == "auto_merge";
+                    draw_schema_help(f, field_area, schema, danger, theme);
+                }
             }
             y_offset += h;
         }
@@ -406,6 +504,20 @@ impl SettingsScreen {
                 Constraint::Length(1), // keybinds
             ])
             .split(inner);
+
+        if let Some(review) = &self.save_review {
+            let path = self
+                .config_path
+                .as_ref()
+                .map(|p| p.display().to_string())
+                .unwrap_or_default();
+            draw_save_review(f, vertical[0], vertical[1], review, &path, theme);
+            return;
+        }
+        if let Some(confirm) = &self.auto_merge_confirm {
+            confirm.render(f, vertical[0], theme);
+            return;
+        }
 
         // Sidebar (left) | vertical separator | content (right).
         // Sidebar width = longest label + 4 (prefix + breathing room),

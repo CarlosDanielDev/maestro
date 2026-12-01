@@ -1,8 +1,11 @@
 use std::collections::HashMap;
 
 use crate::config::Config;
+use crate::config::schema::FieldSchema;
 use crate::flags::store::FeatureFlags;
 use crate::settings::CavemanModeState;
+use crate::tui::ds::armed::ArmedEnter;
+use crate::tui::screens::milestone_health::diff::DiffLine;
 use crate::tui::widgets::WidgetKind;
 
 use super::validation::{FieldKey, ValidationFeedback, ValidatorFn};
@@ -93,21 +96,38 @@ impl SettingsTab {
     }
 }
 
+/// The Ctrl+S review: the TOML diff against the file on disk, and the
+/// armed save that writes it (#1278).
+pub(super) struct SaveReview {
+    pub(super) lines: Vec<DiffLine>,
+    /// The file or the new config is longer than the diff can show.
+    pub(super) truncated: bool,
+    pub(super) armed: ArmedEnter,
+}
+
 /// A single field in a settings tab, pairing a label with a widget.
 pub struct SettingsField {
     pub widget: WidgetKind,
+    /// The registry entry this row was built from. `None` for hand-made rows.
+    pub schema: Option<&'static FieldSchema>,
 }
 
 pub struct SettingsScreen {
     pub config: Config,
     pub(super) original_config: Config,
     pub config_path: Option<std::path::PathBuf>,
+    /// The file text as this screen last loaded or saved it. A different
+    /// file on disk blocks the save (#1278).
+    pub(super) loaded_text: Option<String>,
     pub(super) active_tab: usize,
     pub(super) field_index: usize,
     pub(crate) fields_per_tab: Vec<Vec<SettingsField>>,
     pub(super) scroll_offset: usize,
     pub(super) confirm_discard: bool,
     pub(super) save_flash: Option<std::time::Instant>,
+    pub(super) save_review: Option<SaveReview>,
+    /// Typed confirm for turning `github.auto_merge` on (#1278).
+    pub(super) auto_merge_confirm: Option<crate::tui::ds::confirm::TypedConfirm>,
     pub(super) save_error_flash: Option<(String, std::time::Instant)>,
     pub live_preview: bool,
     pub(super) feature_flags: FeatureFlags,

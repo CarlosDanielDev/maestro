@@ -25,6 +25,23 @@ const MINIMAL_SETTINGS_TOML: &str = "[project]\nrepo = \"owner/repo\"\n[sessions
 /// Construct a `SettingsScreen` backed by a real tempfile so `Ctrl+s`
 /// actually writes. The `NamedTempFile` must be kept alive by the caller
 /// for the duration of the test — dropping it deletes the backing file.
+/// After Ctrl+S opens the review, Enter arms and a second Enter saves.
+/// Returns the action of the second Enter, the one that writes (#1278).
+/// Asserts the review is open and armed in between, so a refused save
+/// cannot pass the Enters on to a widget.
+fn confirm_save(screen: &mut SettingsScreen) -> ScreenAction {
+    assert!(
+        screen.save_review_open(),
+        "Ctrl+S must open the review first"
+    );
+    screen.handle_input(&key_event(KeyCode::Enter), InputMode::Normal);
+    assert!(
+        screen.save_review_open(),
+        "the first Enter must arm, not close"
+    );
+    screen.handle_input(&key_event(KeyCode::Enter), InputMode::Normal)
+}
+
 fn screen_with_config_path() -> (SettingsScreen, tempfile::NamedTempFile) {
     use std::io::Write;
     let mut f = tempfile::NamedTempFile::new().unwrap();
@@ -35,10 +52,12 @@ fn screen_with_config_path() -> (SettingsScreen, tempfile::NamedTempFile) {
 }
 
 mod agents_tab;
+mod auto_merge;
 mod basic;
 mod dirty;
 mod flags_validation;
 mod integration;
 mod keybinds_save_caveman;
+mod save_review;
 mod sidebar_search;
 mod teams_tab;

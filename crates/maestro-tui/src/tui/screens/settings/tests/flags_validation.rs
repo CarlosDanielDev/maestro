@@ -195,7 +195,12 @@ fn save_with_no_validation_errors_does_not_set_error_flash() {
         state: KeyEventState::NONE,
     });
     screen.handle_input(&ctrl_s, InputMode::Normal);
+    let action = confirm_save(&mut screen);
 
+    assert!(
+        matches!(action, ScreenAction::UpdateConfig(_)),
+        "the valid save must run and write"
+    );
     assert!(
         screen.save_error_flash.is_none(),
         "valid save must not set save_error_flash"
@@ -213,7 +218,8 @@ fn save_allowed_when_no_validation_errors() {
         kind: KeyEventKind::Press,
         state: KeyEventState::NONE,
     });
-    let action = screen.handle_input(&ctrl_s, InputMode::Normal);
+    screen.handle_input(&ctrl_s, InputMode::Normal);
+    let action = confirm_save(&mut screen);
     assert!(matches!(action, ScreenAction::UpdateConfig(_)));
 }
 

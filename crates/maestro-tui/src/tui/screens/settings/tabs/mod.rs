@@ -23,7 +23,10 @@ use crate::tui::widgets::WidgetKind;
 use super::{CAVEMAN_LABEL, SettingsField, SettingsScreen, widget_by_label};
 
 fn field(widget: WidgetKind) -> SettingsField {
-    SettingsField { widget }
+    SettingsField {
+        widget,
+        schema: None,
+    }
 }
 
 pub(super) const BYPASS_LABEL: &str =

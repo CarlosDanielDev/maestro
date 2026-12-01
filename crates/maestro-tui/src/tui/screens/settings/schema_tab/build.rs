@@ -40,7 +40,7 @@ fn push_field(
     out: &mut Vec<SettingsField>,
     table_name: &str,
     prefix: &[&str],
-    field: &FieldSchema,
+    field: &'static FieldSchema,
     root: &toml::Value,
 ) {
     if let FieldKind::NestedTable(inner) = field.kind {
@@ -62,7 +62,10 @@ fn push_field(
             entry_fields,
             parent_value.as_ref(),
         ));
-        out.push(SettingsField { widget });
+        out.push(SettingsField {
+            widget,
+            schema: Some(field),
+        });
         return;
     }
 
@@ -70,7 +73,10 @@ fn push_field(
     let value = resolve_field_value(table_name, prefix, field.key, root);
     let section_path = section_path_for(table_name, prefix);
     let widget = widget_for_kind(label, &section_path, field, value.as_ref());
-    out.push(SettingsField { widget });
+    out.push(SettingsField {
+        widget,
+        schema: Some(field),
+    });
 }
 
 fn resolve_table_value(
