@@ -683,12 +683,12 @@ Rules: a part with no value draws its own skeleton line while loading. The risk 
 | Piece | What it does |
 |---|---|
 | `IssueQuery::parse(text)` / `matches(issue)` (`issue_browser/query.rs`) | The `/` filter: words match the title, `label:x` matches a label exactly, `ms:N` a milestone number, `#N` an issue number. A token that does not parse is a plain word |
-| `row::row_state(running, blocked, in_progress, pr_open)` / `RowState` (`issue_browser/row.rs`) | One state per row, most urgent wins: `● running` (a live session holds it) · `⊘ blocked` (a declared blocker is in the open list) · `◇ in progress` (`maestro:in-progress` label) · `⇡ PR open` · `○ free`. The glyph and the word both draw, so NO_COLOR reads |
+| `row::row_state(running, blocked, in_progress, pr_open)` / `RowState` (`issue_browser/row.rs`) | One state per row, most urgent wins: `● running` (a running session holds it; a queued one does not) · `⊘ blocked` (a declared blocker is in the open list) · `◇ in progress` (`maestro:in-progress` label) · `⇡ PR open` · `○ free`. The glyph and the word both draw, so NO_COLOR reads |
 | `row::readiness(issue)` | `(sections present, sections required)` from `dor::check_issue`, drawn as `✓ 7/7` or `! 3/7` |
-| `resume::live_session_for_issue(sessions, n)` (`issue_browser/resume.rs`) | What `⏎` on a row does: a live pool session on the issue wins over the launch dialog. An interactive one reopens the chat; any other opens its fleet row |
+| `resume::live_session_for_issue(sessions, n)` / `running_issues(sessions)` (`issue_browser/resume.rs`) | What `⏎` on a row does. Any live session on the issue (queued ones too) wins over the launch dialog: an interactive one reopens its chat; a one-shot one opens the Fleet board on its row, with a status line that says `running` or `queued`. `running_issues` is the set behind `●` and uses the same holder rule (`holds_issue`), so a row and `⏎` cannot disagree |
 | `ListLine` / `list_lines()` (`issue_browser/list.rs`) | Milestone group headers (`milestone #N · n shown`, `no milestone · n shown`) above their rows. Groups are contiguous and sorted by milestone, no milestone last |
 
-Row columns, dropped as the pane narrows: state glyph, `#n`, title (always), labels at ≥ 100 cells, milestone at ≥ 70, readiness always, state word at ≥ 80. Rows and the preview's metadata line are built on data events (`set_issues`, `set_live_issues`), not in `draw`. The preview shows title, labels, a `milestone · blocked by · ready n/7 · state` line, then the body through `ds::md_block` (bare headings).
+Row columns, dropped as the pane narrows: state glyph, `#n`, title (always), labels at ≥ 100 cells, milestone at ≥ 70, readiness always, state word at ≥ 80. Rows and the preview's metadata line are built on data events (`set_issues`, `set_running_issues`), not in `draw`. The preview shows title, labels, a `milestone · blocked by · ready n/7 · state` line, then the body through `ds::md_block` (bare headings).
 
 Rules: a row never shows a state it cannot prove. `⇡ PR open` has no source in the app yet, so the screen never sets it.
 

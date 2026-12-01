@@ -42,7 +42,7 @@ fn grouped_issues() -> Vec<crate::provider::types::Issue> {
 
 fn grouped_screen() -> IssueBrowserScreen {
     let mut screen = IssueBrowserScreen::new(grouped_issues());
-    screen.set_live_issues(std::collections::HashSet::from([102]));
+    screen.set_running_issues(std::collections::HashSet::from([102]));
     screen
 }
 

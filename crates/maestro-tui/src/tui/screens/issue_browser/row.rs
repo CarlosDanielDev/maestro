@@ -80,8 +80,9 @@ pub(crate) fn readiness(issue: &Issue) -> (usize, usize) {
     (total - missing, total)
 }
 
-/// Facts for one row. `open_numbers` is the open-issue list the browser
-/// holds: a blocker counts only when it is in that list.
+/// Facts for one row. `running` says a running session holds the issue.
+/// `open_numbers` is the open-issue list the browser holds: a blocker counts
+/// only when it is in that list.
 pub(crate) fn row_info(issue: &Issue, running: bool, open_numbers: &HashSet<u64>) -> RowInfo {
     let blocked_by = issue.all_blockers();
     let blocked = blocked_by.iter().any(|n| open_numbers.contains(n));

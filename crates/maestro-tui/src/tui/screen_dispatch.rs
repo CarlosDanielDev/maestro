@@ -721,6 +721,24 @@ fn open_fleet_row(app: &mut app::App, session_id: uuid::Uuid) {
     }
 }
 
+/// `⏎` on an issue held by a one-shot session (#1268): open the Fleet board
+/// on that session's row and say on its status line what holds the issue.
+/// A one-shot session has no chat to reopen, so the board is the one screen
+/// that shows it.
+fn open_held_session(app: &mut app::App, issue_number: u64, session_id: uuid::Uuid, queued: bool) {
+    handle_screen_action(app, ScreenAction::Push(app::TuiMode::FleetBoard));
+    let short: String = session_id.to_string().chars().take(8).collect();
+    let message = if queued {
+        format!("#{issue_number} is queued in session {short}. It starts when a slot opens.")
+    } else {
+        format!("#{issue_number} is running in one-shot session {short}. Its row is selected here.")
+    };
+    if let Some(board) = app.screen_state.fleet_board_screen.as_mut() {
+        board.select_pool_session(session_id);
+    }
+    fleet_notice(app, message, crate::tui::activity_log::LogLevel::Info);
+}
+
 /// A Fleet board notice, shown on the board's status line and in the log.
 fn fleet_notice(app: &mut app::App, message: String, level: crate::tui::activity_log::LogLevel) {
     app.activity_log
@@ -1252,10 +1270,10 @@ pub(crate) fn handle_screen_action(app: &mut app::App, action: ScreenAction) {
                 });
         }
         ScreenAction::ResumeOrLaunchIssue { issue_number } => {
-            // Re-entry (#738 AC): if a live session holds this issue, reopen
-            // it and skip the launch dialog (#1268: any kind of session, so
-            // a second agent never starts on the same issue). Otherwise fall
-            // back to the normal launch dialog.
+            // Re-entry (#738 AC): a live session holds this issue, so do not
+            // spawn a second agent on it (#1268). An interactive one reopens
+            // its chat; a one-shot one opens on the Fleet board's row.
+            // Otherwise open the normal launch dialog.
             let held = {
                 let sessions = app.pool.all_sessions();
                 screens::issue_browser::resume::live_session_for_issue(&sessions, issue_number).map(
@@ -1263,13 +1281,16 @@ pub(crate) fn handle_screen_action(app: &mut app::App, action: ScreenAction) {
                         (
                             s.id,
                             s.session_mode == crate::session::types::SessionMode::Interactive,
+                            matches!(s.status, crate::session::types::SessionStatus::Queued),
                         )
                     },
                 )
             };
             match held {
-                Some((_, true)) => open_interaction_session(app, issue_number, false, None),
-                Some((session_id, false)) => open_fleet_row(app, session_id),
+                Some((_, true, _)) => open_interaction_session(app, issue_number, false, None),
+                Some((session_id, false, queued)) => {
+                    open_held_session(app, issue_number, session_id, queued);
+                }
                 None => {
                     if let Some(browser) = app.screen_state.issue_browser_screen.as_mut() {
                         browser.open_launch_overlay_for_selected();

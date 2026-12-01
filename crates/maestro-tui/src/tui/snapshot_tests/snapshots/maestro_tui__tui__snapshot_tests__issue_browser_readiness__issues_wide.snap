@@ -1,6 +1,6 @@
 ---
-source: crates/maestro-tui/src/tui/snapshot_tests/issue_browser.rs
-assertion_line: 410
+source: crates/maestro-tui/src/tui/snapshot_tests/issue_browser_readiness.rs
+assertion_line: 61
 expression: terminal.backend()
 ---
 "┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━[ 󰝦 Issues ]━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓"

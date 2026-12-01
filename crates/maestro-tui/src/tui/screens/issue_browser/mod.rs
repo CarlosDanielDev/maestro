@@ -34,8 +34,8 @@ pub struct IssueBrowserScreen {
     pub(crate) issues: Vec<Issue>,
     /// Per-row facts, parallel to `issues` (#1268). Refreshed on data events.
     pub(crate) rows: Vec<RowInfo>,
-    /// Issues that a live pool session holds (#1268).
-    pub(crate) live_issues: HashSet<u64>,
+    /// Issues a running pool session holds (#1268). Queued sessions do not count.
+    pub(crate) running_issues: HashSet<u64>,
     pub(crate) filtered_indices: Vec<usize>,
     pub(crate) selected: usize,
     scroll_offset: usize,
@@ -71,7 +71,7 @@ impl IssueBrowserScreen {
         let mut screen = Self {
             issues,
             rows: Vec::new(),
-            live_issues: HashSet::new(),
+            running_issues: HashSet::new(),
             filtered_indices,
             selected: 0,
             scroll_offset: 0,
@@ -94,22 +94,22 @@ impl IssueBrowserScreen {
         screen
     }
 
-    /// Recompute the row facts from the issues and the live sessions. Called
+    /// Recompute the row facts from the issues and the running sessions. Called
     /// on data events only: `draw` runs every tick and must not parse bodies.
     fn refresh_rows(&mut self) {
         let open: HashSet<u64> = self.issues.iter().map(|i| i.number).collect();
         self.rows = self
             .issues
             .iter()
-            .map(|i| row::row_info(i, self.live_issues.contains(&i.number), &open))
+            .map(|i| row::row_info(i, self.running_issues.contains(&i.number), &open))
             .collect();
     }
 
-    /// The issues a live pool session holds, synced from App each frame
+    /// The issues a running pool session holds, synced from App each frame
     /// (#1268). The rows show them as running.
-    pub fn set_live_issues(&mut self, live: HashSet<u64>) {
-        if self.live_issues != live {
-            self.live_issues = live;
+    pub fn set_running_issues(&mut self, running: HashSet<u64>) {
+        if self.running_issues != running {
+            self.running_issues = running;
             self.refresh_rows();
         }
     }
@@ -587,6 +587,34 @@ mod tests {
         let mut screen = IssueBrowserScreen::new(vec![]);
         let action = screen.handle_input(&key_event(KeyCode::Enter), InputMode::Normal);
         assert_eq!(action, ScreenAction::None);
+    }
+
+    #[test]
+    fn filter_confirmed_with_enter_survives_a_data_refresh() {
+        // ⏎ closes the `/` input but the query stays in force; the next
+        // refresh of the issues must keep it (regression, #1268).
+        let issues = || {
+            vec![
+                make_issue(1, "Add login"),
+                make_issue(2, "Fix crash"),
+                make_issue(3, "Add logout"),
+            ]
+        };
+        let mut screen = IssueBrowserScreen::new(issues());
+        screen.handle_input(&key_event(KeyCode::Char('/')), InputMode::Normal);
+        for c in "add".chars() {
+            screen.handle_input(&key_event(KeyCode::Char(c)), InputMode::Normal);
+        }
+        screen.handle_input(&key_event(KeyCode::Enter), InputMode::Normal);
+        assert_eq!(screen.filter_mode, FilterMode::None);
+        assert_eq!(screen.filtered_indices.len(), 2);
+
+        screen.set_issues(issues());
+        assert_eq!(
+            screen.filtered_indices.len(),
+            2,
+            "the confirmed filter must still hide #2 after a refresh"
+        );
     }
 
     // ---- multi-select ----

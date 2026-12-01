@@ -139,10 +139,11 @@ impl IssueBrowserScreen {
     }
 
     pub(super) fn reapply_filters(&mut self) {
-        // The label filter reads the `/` query (#1268); milestone mode reads
-        // the typed number instead.
-        let query =
-            (self.filter_mode == FilterMode::Label).then(|| IssueQuery::parse(&self.filter_text));
+        // The `/` text is a query (#1268) in every mode but milestone, where
+        // the typed number is read instead. It stays in force after Enter
+        // closes the input, as it did before.
+        let query = (self.filter_mode != FilterMode::Milestone)
+            .then(|| IssueQuery::parse(&self.filter_text));
 
         // When in milestone filter mode, parse typed text as milestone number
         let typed_milestone: Option<u64> =
