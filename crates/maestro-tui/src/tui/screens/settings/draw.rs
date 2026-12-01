@@ -37,6 +37,7 @@ fn draw_schema_help(
     f: &mut Frame,
     row: Rect,
     schema: &crate::config::schema::FieldSchema,
+    danger: bool,
     theme: &Theme,
 ) {
     let help_area = Rect {
@@ -47,7 +48,9 @@ fn draw_schema_help(
     if help_area.height == 0 || row.height < 2 {
         return;
     }
-    let mut text = format!("  {}", schema.label);
+    // ▲ marks a danger row (#1278).
+    let marker = if danger { "▲ " } else { "  " };
+    let mut text = format!("{marker}{}", schema.label);
     if let Some(default) = default_text(schema.default) {
         text.push_str(&format!(" · default {default}"));
     }
@@ -369,7 +372,8 @@ impl SettingsScreen {
                     .widget
                     .draw(f, field_area, theme, focused, validation.as_ref());
                 if let Some(schema) = field.schema.filter(|_| validation.is_none()) {
-                    draw_schema_help(f, field_area, schema, theme);
+                    let danger = active_tab == SettingsTab::GitHub && schema.key == "auto_merge";
+                    draw_schema_help(f, field_area, schema, danger, theme);
                 }
             }
             y_offset += h;

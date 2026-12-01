@@ -126,6 +126,8 @@ pub struct SettingsScreen {
     pub(super) confirm_discard: bool,
     pub(super) save_flash: Option<std::time::Instant>,
     pub(super) save_review: Option<SaveReview>,
+    /// Typed confirm for turning `github.auto_merge` on (#1278).
+    pub(super) auto_merge_confirm: Option<crate::tui::ds::confirm::TypedConfirm>,
     pub(super) save_error_flash: Option<(String, std::time::Instant)>,
     pub live_preview: bool,
     pub(super) feature_flags: FeatureFlags,

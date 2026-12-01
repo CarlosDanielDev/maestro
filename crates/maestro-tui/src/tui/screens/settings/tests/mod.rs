@@ -42,6 +42,7 @@ fn screen_with_config_path() -> (SettingsScreen, tempfile::NamedTempFile) {
 }
 
 mod agents_tab;
+mod auto_merge;
 mod basic;
 mod dirty;
 mod flags_validation;

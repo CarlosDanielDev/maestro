@@ -62,6 +62,7 @@ impl SettingsScreen {
             confirm_discard: false,
             save_flash: None,
             save_review: None,
+            auto_merge_confirm: None,
             save_error_flash: None,
             live_preview: false,
             feature_flags: flags,

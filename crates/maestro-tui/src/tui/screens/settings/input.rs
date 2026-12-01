@@ -1,6 +1,8 @@
+use crate::tui::ds::confirm::{ConfirmOutcome, TypedConfirm};
 use crate::tui::navigation::InputMode;
 use crate::tui::theme::Theme;
 use crate::tui::widgets::WidgetAction;
+use crate::tui::widgets::WidgetKind;
 use anyhow::Context;
 use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
 use ratatui::{Frame, layout::Rect};
@@ -108,6 +110,57 @@ impl SettingsScreen {
         std::fs::read_to_string(path).ok() != self.loaded_text
     }
 
+    fn github_tab_index() -> usize {
+        SettingsTab::ALL
+            .iter()
+            .position(|t| *t == SettingsTab::GitHub)
+            .unwrap_or(0)
+    }
+
+    /// The focused row is `github.auto_merge` and it is off.
+    fn focused_auto_merge_is_off(&self) -> bool {
+        if self.active_tab() != SettingsTab::GitHub {
+            return false;
+        }
+        self.fields_per_tab[Self::github_tab_index()]
+            .get(self.field_index)
+            .is_some_and(|f| {
+                f.widget.label() == "auto_merge"
+                    && matches!(&f.widget, WidgetKind::Toggle(t) if !t.value)
+            })
+    }
+
+    /// Keys while the auto-merge confirm is open: it takes every key. The
+    /// value turns on only after the typed word is confirmed.
+    fn handle_auto_merge_confirm_key(
+        &mut self,
+        code: &KeyCode,
+        modifiers: &KeyModifiers,
+    ) -> ScreenAction {
+        let key = KeyEvent::new(*code, *modifiers);
+        let Some(confirm) = self.auto_merge_confirm.as_mut() else {
+            return ScreenAction::None;
+        };
+        match confirm.handle_key(key) {
+            ConfirmOutcome::Pending => {}
+            ConfirmOutcome::Cancelled => self.auto_merge_confirm = None,
+            ConfirmOutcome::Confirmed => {
+                self.auto_merge_confirm = None;
+                let tab = Self::github_tab_index();
+                if let Some(field) = self.fields_per_tab[tab]
+                    .iter_mut()
+                    .find(|f| f.widget.label() == "auto_merge")
+                    && let WidgetKind::Toggle(ref mut toggle) = field.widget
+                {
+                    toggle.value = true;
+                }
+                self.sync_widgets_to_config();
+                self.run_all_validations();
+            }
+        }
+        ScreenAction::None
+    }
+
     /// Writes the config. Success promotes the preview; failure shows the error.
     fn commit_save(&mut self) -> ScreenAction {
         if let Some(path) = self.config_path.clone()
@@ -161,6 +214,9 @@ impl Screen for SettingsScreen {
         // The review takes every key, so a focused text field cannot eat Enter (#1278).
         if self.save_review.is_some() {
             return self.handle_save_review_key(code, modifiers);
+        }
+        if self.auto_merge_confirm.is_some() {
+            return self.handle_auto_merge_confirm_key(code, modifiers);
         }
 
         if self.active_widget_needs_insert() {
@@ -374,6 +430,22 @@ impl Screen for SettingsScreen {
                     if label.starts_with("Normalize Agent Config") {
                         return ScreenAction::NormalizeAgentConfig;
                     }
+                }
+                // Turning `github.auto_merge` on waits for the typed confirm (#1278).
+                if self.focused_auto_merge_is_off()
+                    && modifiers.is_empty()
+                    && matches!(code, KeyCode::Char(' ') | KeyCode::Enter)
+                {
+                    self.auto_merge_confirm = Some(TypedConfirm::new(
+                        "Turn on auto-merge?",
+                        "CONFIRM",
+                        "turn on",
+                        vec![(
+                            String::new(),
+                            "PRs merge without a human once their checks pass.".to_string(),
+                        )],
+                    ));
+                    return ScreenAction::None;
                 }
                 // Delegate to active widget for non-navigation keys
                 let idx = self.field_index;
