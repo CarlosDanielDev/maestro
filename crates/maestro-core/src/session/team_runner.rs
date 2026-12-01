@@ -30,7 +30,7 @@ use uuid::Uuid;
 #[path = "team_runner_ledger.rs"]
 mod ledger;
 pub use ledger::SessionFacts;
-use ledger::{push_finished, record, record_finish};
+use ledger::{PR_SETTLE_TIMEOUT, push_finished, record, record_finish, settle_pr};
 
 #[async_trait]
 pub trait TeamLauncher: Send + Sync {
@@ -43,6 +43,11 @@ pub trait TeamLauncher: Send + Sync {
     /// Called when wave `wave` (0-based) starts spawning, so a UI can show
     /// which waves are still waiting.
     fn wave_started(&self, _wave: usize) {}
+
+    /// Resolve once the PR step of `issue`'s session has settled: a PR was
+    /// recorded, or none will be made (#1370). The PR comes after the
+    /// verdict, so the runner waits here before it reads the facts.
+    async fn wait_for_pr_settled(&self, _issue: IssueNumber) {}
 
     /// Facts of the session that ended `issue` (#1370). Read after
     /// `wait_until_terminal`.
@@ -258,6 +263,11 @@ pub async fn run_team_recorded(
                         },
                     );
                     let verdict = launcher.wait_until_terminal(issue).await;
+                    // The PR is made after the verdict; only a clean finish can
+                    // still open one.
+                    if verdict.is_ok() {
+                        settle_pr(&*launcher, issue, PR_SETTLE_TIMEOUT).await;
+                    }
                     let facts = launcher.session_facts(issue);
                     record_finish(&ledger, issue, &verdict, facts.as_ref());
                     if let Some(facts) = facts {

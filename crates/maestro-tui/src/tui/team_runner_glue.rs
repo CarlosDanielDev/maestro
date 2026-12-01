@@ -40,7 +40,9 @@ pub(super) struct SessionMark {
     pub model: String,
     pub cost_usd: f64,
     pub pr_number: Option<u64>,
-    pub pr_branch: Option<String>,
+    pub branch: Option<String>,
+    /// The session's PR step is over (#1370).
+    pub pr_settled: bool,
 }
 
 /// Publish the pool's sessions to the team runners. Does nothing when no
@@ -60,7 +62,8 @@ pub(super) fn publish_sessions(tx: &watch::Sender<Vec<SessionMark>>, sessions: &
             model: s.model.clone(),
             cost_usd: s.cost_usd,
             pr_number: s.pr_number,
-            pr_branch: s.pr_branch.clone(),
+            branch: s.branch.clone(),
+            pr_settled: s.pr_settled,
         })
         .collect();
     tx.send_if_modified(|current| {
@@ -129,6 +132,18 @@ fn issue_verdict(
     }
 }
 
+/// The newest session of `issue` that appeared after its spawn.
+fn latest_mark<'a>(
+    marks: &'a [SessionMark],
+    issue: IssueNumber,
+    prior: &HashSet<Uuid>,
+) -> Option<&'a SessionMark> {
+    marks
+        .iter()
+        .rev()
+        .find(|m| m.issue == Some(issue) && !prior.contains(&m.id))
+}
+
 pub(super) struct RealTeamLauncher {
     pub tx: UnboundedSender<app::TuiDataEvent>,
     pub provider_config: ProviderConfig,
@@ -191,21 +206,25 @@ impl TeamLauncher for RealTeamLauncher {
         let _ = self.tx.send(app::TuiDataEvent::TeamWaveStarted(wave));
     }
 
+    async fn wait_for_pr_settled(&self, issue: IssueNumber) {
+        let prior = self.prior_for(issue);
+        let mut rx = self.sessions.clone();
+        // A closed feed ends the wait: nobody can settle the PR any more.
+        let _ = rx
+            .wait_for(|marks| latest_mark(marks, issue, &prior).is_some_and(|m| m.pr_settled))
+            .await;
+    }
+
     fn session_facts(&self, issue: IssueNumber) -> Option<SessionFacts> {
         let prior = self.prior_for(issue);
-        self.sessions
-            .borrow()
-            .iter()
-            .rev()
-            .find(|m| m.issue == Some(issue) && !prior.contains(&m.id))
-            .map(|m| SessionFacts {
-                id: m.id,
-                model: m.model.clone(),
-                branch: m.pr_branch.clone(),
-                cost_usd: m.cost_usd,
-                gates: m.gates,
-                pr_number: m.pr_number,
-            })
+        latest_mark(&self.sessions.borrow(), issue, &prior).map(|m| SessionFacts {
+            id: m.id,
+            model: m.model.clone(),
+            branch: m.branch.clone(),
+            cost_usd: m.cost_usd,
+            gates: m.gates,
+            pr_number: m.pr_number,
+        })
     }
 }
 
@@ -223,7 +242,8 @@ mod tests {
             model: "fake-model".into(),
             cost_usd: 0.0,
             pr_number: None,
-            pr_branch: None,
+            branch: None,
+            pr_settled: false,
         }
     }
 
@@ -286,6 +306,40 @@ mod tests {
         publish_sessions(&watch_tx, &[&old, &new]);
         let waited = tokio::time::timeout(wait, launcher.wait_until_terminal(10)).await;
         assert_eq!(waited.ok(), Some(Ok(())), "the spawned session decides");
+    }
+
+    /// #1370: the PR is recorded after the verdict. The runner waits for the
+    /// settle flag, then reads the PR and the spawn-time branch.
+    #[tokio::test]
+    async fn pr_settle_waits_for_the_flag_and_facts_carry_pr_and_branch() {
+        let mut session = Session::new("p".into(), "m".into(), "o".into(), Some(10), None);
+        session.status = SessionStatus::Completed;
+        session.branch = Some("maestro/issue-10".into());
+        let (watch_tx, _) = watch::channel(Vec::new());
+        let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+        let launcher = RealTeamLauncher {
+            tx,
+            provider_config: ProviderConfig::default(),
+            sessions: watch_tx.subscribe(),
+            prior: Mutex::new(HashMap::new()),
+        };
+        publish_sessions(&watch_tx, &[&session]);
+        let wait = std::time::Duration::from_millis(50);
+        let waited = tokio::time::timeout(wait, launcher.wait_for_pr_settled(10)).await;
+        assert!(waited.is_err(), "settled before the PR step finished");
+        let facts = launcher.session_facts(10).expect("facts");
+        assert_eq!(facts.branch.as_deref(), Some("maestro/issue-10"));
+        assert_eq!(facts.pr_number, None);
+
+        session.pr_number = Some(100);
+        session.pr_settled = true;
+        publish_sessions(&watch_tx, &[&session]);
+        let waited = tokio::time::timeout(wait, launcher.wait_for_pr_settled(10)).await;
+        assert!(waited.is_ok(), "the settled flag must release the runner");
+        assert_eq!(
+            launcher.session_facts(10).expect("facts").pr_number,
+            Some(100)
+        );
     }
 
     #[test]

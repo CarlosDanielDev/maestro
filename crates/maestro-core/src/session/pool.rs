@@ -284,6 +284,7 @@ impl SessionPool {
                 Some(components.join("\n\n"))
             };
 
+            session.branch = branch.clone();
             // Session remains Queued until ManagedSession::spawn() transitions it
             let mut managed =
                 ManagedSession::with_worktree(session, worktree_path, branch, system_prompt);

@@ -1,10 +1,11 @@
 //! Run ledger glue for the team runner (#1370): what the runner reads from
 //! a finished session, and how each stage is written to the ledger.
 
-use super::HOLLOW_REASON;
+use super::{HOLLOW_REASON, TeamLauncher};
 use crate::state::types::IssueNumber;
 use crate::work::run_ledger::{LedgerEvent, LedgerSession, Outcome, RunLedger};
 use std::sync::Mutex;
+use std::time::Duration;
 use uuid::Uuid;
 
 /// What the run ledger reads about one finished session (#1370).
@@ -70,4 +71,20 @@ pub(super) fn record_finish(
     if let Some(pr_number) = facts.and_then(|f| f.pr_number) {
         record(ledger, LedgerEvent::Pr { issue, pr_number });
     }
+}
+
+/// How long the runner waits for a finished session's PR step before it
+/// writes the ledger without a `pr` event (#1370).
+pub(super) const PR_SETTLE_TIMEOUT: Duration = Duration::from_secs(300);
+
+/// Wait for `issue`'s PR step to settle, at most `timeout`. `false` when
+/// the signal never came: the caller records no PR and nothing false.
+pub(super) async fn settle_pr(
+    launcher: &dyn TeamLauncher,
+    issue: IssueNumber,
+    timeout: Duration,
+) -> bool {
+    tokio::time::timeout(timeout, launcher.wait_for_pr_settled(issue))
+        .await
+        .is_ok()
 }
