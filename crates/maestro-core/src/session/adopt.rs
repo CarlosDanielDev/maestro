@@ -30,6 +30,82 @@ pub struct AdoptOutcome {
     pub live_warning: bool,
 }
 
+/// Why adoption is refused. `SessionPool::create_adopted_session` and
+/// [`adoptability`] both give these reasons; `Display` is the create error text.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Refusal {
+    /// The id fails the `--resume` argv allowlist.
+    InvalidId { agent_session_id: String },
+    /// The transcript's cwd is missing or is a file.
+    CwdNotDirectory { cwd: std::path::PathBuf },
+    /// A live maestro session already drives this conversation.
+    AlreadyOpen {
+        agent_session_id: String,
+        session: uuid::Uuid,
+    },
+}
+
+impl std::fmt::Display for Refusal {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::InvalidId { agent_session_id } => write!(
+                f,
+                "invalid agent session id {agent_session_id:?} — adoption refused (the id feeds `--resume` argv)"
+            ),
+            Self::CwdNotDirectory { cwd } => write!(
+                f,
+                "adopted cwd is not a directory: {} — adoption refused",
+                cwd.display()
+            ),
+            Self::AlreadyOpen {
+                agent_session_id,
+                session,
+            } => write!(f, "{agent_session_id} is already open in session {session}"),
+        }
+    }
+}
+
+/// The verdict for one transcript: adoptable (with the live warning) or refused.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Adoptability {
+    Adoptable { live_warning: bool },
+    Refused(Refusal),
+}
+
+/// The one set of adopt checks, shared by `create_adopted_session` (which
+/// refuses on `Refused`) and the picker's verdict. Same order as create: id,
+/// then cwd, then an open maestro session. Registers nothing.
+pub fn adoptability(
+    agent_session_id: &str,
+    cwd: &Path,
+    pool: &crate::session::pool::SessionPool,
+    now: SystemTime,
+) -> Adoptability {
+    if !crate::session::parser::is_valid_session_id(agent_session_id) {
+        return Adoptability::Refused(Refusal::InvalidId {
+            agent_session_id: agent_session_id.to_string(),
+        });
+    }
+    if !cwd.is_dir() {
+        return Adoptability::Refused(Refusal::CwdNotDirectory {
+            cwd: cwd.to_path_buf(),
+        });
+    }
+    if let Some(open) = pool
+        .all_sessions()
+        .into_iter()
+        .find(|s| s.agent_session_id.as_deref() == Some(agent_session_id) && s.status.is_live())
+    {
+        return Adoptability::Refused(Refusal::AlreadyOpen {
+            agent_session_id: agent_session_id.to_string(),
+            session: open.id,
+        });
+    }
+    Adoptability::Adoptable {
+        live_warning: transcript_is_live(agent_session_id, cwd, now),
+    }
+}
+
 /// Whether `path` was modified within `quiet` of `now`. A missing or
 /// unreadable-mtime file is never "recent"; a future mtime (clock skew)
 /// counts as maximally fresh.
