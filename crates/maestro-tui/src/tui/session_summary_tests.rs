@@ -2,18 +2,23 @@ use crate::session::types::SessionStatus;
 use crate::tui::app::types::{CompletionSessionLine, CompletionSummaryData, TuiMode};
 use ratatui::{Terminal, backend::TestBackend};
 
-fn completed_line() -> CompletionSessionLine {
+fn completed_line(
+    issue: u64,
+    cost_usd: f64,
+    elapsed: &str,
+    pr_link: &str,
+) -> CompletionSessionLine {
     CompletionSessionLine {
-        session_id: uuid::Uuid::nil(),
-        label: "#1496".to_string(),
+        session_id: uuid::Uuid::from_u128(issue as u128),
+        label: format!("#{issue}"),
         status: SessionStatus::Completed,
-        cost_usd: 0.42,
-        elapsed: "3m".to_string(),
-        pr_link: String::new(),
+        cost_usd,
+        elapsed: elapsed.to_string(),
+        pr_link: pr_link.to_string(),
         error_summary: String::new(),
         gate_failures: vec![],
         worktree_path: None,
-        issue_number: Some(1496),
+        issue_number: Some(issue),
         model: "opus".to_string(),
         agent_id: None,
     }
@@ -31,11 +36,21 @@ fn render_completion(summary: CompletionSummaryData) -> String {
     format!("{}", terminal.backend())
 }
 
-fn one_completed_session() -> CompletionSummaryData {
+/// A realistic success run: two completed sessions, one with its PR link.
+fn successful_run() -> CompletionSummaryData {
+    let sessions = vec![
+        completed_line(
+            1496,
+            0.42,
+            "3m",
+            "https://github.com/CarlosDanielDev/maestro/pull/1602",
+        ),
+        completed_line(1497, 0.27, "5m", ""),
+    ];
     CompletionSummaryData {
-        session_count: 1,
-        total_cost_usd: 0.42,
-        sessions: vec![completed_line()],
+        session_count: sessions.len(),
+        total_cost_usd: sessions.iter().map(|s| s.cost_usd).sum(),
+        sessions,
         suggestions: vec![],
         selected_suggestion: 0,
     }
@@ -43,7 +58,7 @@ fn one_completed_session() -> CompletionSummaryData {
 
 #[test]
 fn run_summary_replaces_completion_overlay() {
-    let screen = render_completion(one_completed_session());
+    let screen = render_completion(successful_run());
 
     assert!(
         screen.contains("Run summary"),
@@ -57,6 +72,6 @@ fn run_summary_replaces_completion_overlay() {
 
 #[test]
 fn run_summary_snapshot_80x24() {
-    let screen = render_completion(one_completed_session());
+    let screen = render_completion(successful_run());
     insta::assert_snapshot!("run_summary_snapshot_80x24", screen);
 }
