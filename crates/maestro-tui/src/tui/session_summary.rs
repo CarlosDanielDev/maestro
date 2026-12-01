@@ -106,6 +106,15 @@ pub fn draw_session_summary(
         ]);
         lines.push(Line::from(row));
 
+        // Completion path: no key expands a row, so the PR link is one
+        // line under the row. The `S` screen keeps it in the expanded block.
+        if !interactive && !is_expanded && !sl.pr_link.is_empty() {
+            lines.push(Line::from(Span::styled(
+                format!("   PR: {}", sl.pr_link),
+                Style::default().fg(theme.accent_info),
+            )));
+        }
+
         if is_expanded {
             if !sl.model.is_empty() {
                 lines.push(Line::from(Span::styled(
