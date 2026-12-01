@@ -680,6 +680,22 @@ Rules: a part with no value draws its own skeleton line while loading. The risk 
 
 ---
 
+### Review PRs: groups, merge gate, armed writes (`screens/pr_review/`, #1277)
+
+| Item | Where | For |
+|---|---|---|
+| `PrGroup`, `group_of(pr)` | `screens/pr_review/groups.rs` | List groups in display order: Ready to merge · Needs you · Waiting on CI · From others. `set_prs` sorts the list by group, so `j`/`k` follow the screen |
+| `merge_gate(pr)`, `MergeBlocker`, `check_failed`, `check_running` | `crates/maestro-core/src/provider/merge_gate.rs` | The one merge gate: draft, conflict, failed check, running check. The list uses the same check helpers |
+| `PrCheck`, `PrCheck::run_id()` | `crates/maestro-core/src/provider/types.rs` | One check from `statusCheckRollup`; the run id comes from `detailsUrl` |
+| `MergeDialog`, `PrModal`, `blocked_reason` | `screens/pr_review/modal.rs` | `M` merge dialog. A blocked gate starts the armed state as `Blocked`, so Enter does nothing |
+| `SessionLink`, `session_for_pr` | `screens/pr_review/session.rs` | Joins `maestro/issue-N` to its session (model, cost, worktree) |
+| `draw_gate::{session_line, checks_line, gate_line, draw_modal}` | `screens/pr_review/draw_gate.rs` | Detail lines for session, checks and merge gate; the armed bar for an open dialog |
+
+Rules:
+- Every GitHub write on this screen is armed. Comment and review POST: first Enter arms (the confirm sits in the error line), second Enter posts. Re-run (`R`) and merge (`M`): the dialog opens, then Enter arms and Enter commits.
+- Merge never starts while the gate blocks. It is squash-merged with `--match-head-commit` on the head SHA the dialog showed, so a later push fails the merge.
+- A failed review POST re-arms the form (`submit_armed.reset()`), so the user can retry.
+
 ## 3. Screens — `crates/maestro-tui/src/tui/screens/`
 
 ### Contract

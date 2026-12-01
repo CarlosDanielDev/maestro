@@ -1,4 +1,7 @@
 use super::PrReviewScreen;
+use super::draw_gate;
+use super::draw_submit;
+use super::groups::{PrGroup, group_of};
 use super::types::PrReviewStep;
 use crate::tui::icons::{self, IconId};
 use crate::tui::markdown::render_markdown;
@@ -19,17 +22,29 @@ pub fn draw_pr_review_screen(screen: &PrReviewScreen, f: &mut Frame, area: Rect,
         PrReviewStep::Loading => draw_loading(screen, f, area, theme),
         PrReviewStep::PrList => draw_pr_list(screen, f, area, theme),
         PrReviewStep::PrDetail => draw_pr_detail(screen, f, area, theme),
-        PrReviewStep::SubmitReview => draw_submit_review(screen, f, area, theme),
+        PrReviewStep::SubmitReview => draw_submit::draw_submit_review(screen, f, area, theme),
         PrReviewStep::Done => draw_done(f, area, theme),
     }
+    draw_gate::draw_modal(screen, f, area, theme);
 }
 
 /// Footer hints for the current step (#1258).
 pub(super) fn footer_hints(screen: &PrReviewScreen) -> Vec<(&'static str, &'static str)> {
     match screen.step {
         PrReviewStep::Loading => vec![("Esc", "Cancel")],
-        PrReviewStep::PrList => vec![("Enter", "View"), ("j/k", "Navigate"), ("Esc", "Back")],
-        PrReviewStep::PrDetail => vec![("r", "Review"), ("j/k", "Scroll"), ("Esc", "Back")],
+        PrReviewStep::PrList => vec![
+            ("Enter", "View"),
+            ("j/k", "Navigate"),
+            ("M", "Merge"),
+            ("Esc", "Back"),
+        ],
+        PrReviewStep::PrDetail => vec![
+            ("r", "Review"),
+            ("R", "Re-run"),
+            ("M", "Merge"),
+            ("j/k", "Scroll"),
+            ("Esc", "Back"),
+        ],
         PrReviewStep::SubmitReview => vec![("Tab", "Type"), ("Enter", "Submit"), ("Esc", "Cancel")],
         PrReviewStep::Done => vec![("Enter/Esc", "Back")],
     }
@@ -96,18 +111,34 @@ fn draw_pr_list(screen: &PrReviewScreen, f: &mut Frame, area: Rect, theme: &Them
         0
     };
 
-    for (i, pr) in screen
-        .prs
-        .iter()
-        .enumerate()
-        .skip(scroll)
-        .take(visible_height)
-    {
-        let y = inner.y + (i - scroll) as u16;
-        if y >= inner.y + inner.height {
+    // `prs` is kept sorted by group (`set_prs`), so one header per run of PRs.
+    let bottom = inner.y + inner.height;
+    let mut y = inner.y;
+    let mut previous: Option<PrGroup> = None;
+    for (i, pr) in screen.prs.iter().enumerate().skip(scroll) {
+        let group = group_of(pr);
+        if previous != Some(group) {
+            if y >= bottom {
+                break;
+            }
+            let header = Line::from(Span::styled(
+                format!("  {}", group.label()),
+                Style::default()
+                    .fg(theme.accent_info)
+                    .add_modifier(Modifier::BOLD),
+            ));
+            f.render_widget(
+                Paragraph::new(header),
+                Rect::new(inner.x, y, inner.width, 1),
+            );
+            y += 1;
+            previous = Some(group);
+        }
+        if y >= bottom {
             break;
         }
         let row_area = Rect::new(inner.x, y, inner.width, 1);
+        y += 1;
         let is_selected = i == screen.selected;
 
         let prefix = "  ".to_string();
@@ -137,12 +168,18 @@ fn draw_pr_list(screen: &PrReviewScreen, f: &mut Frame, area: Rect, theme: &Them
         let number = format!("#{}", pr.number);
         let author = format!(" @{}", sanitize_for_terminal(&pr.author));
         let stats = format!(" +{} -{}", pr.additions, pr.deletions);
+        let session = format!(
+            "  {}  {}",
+            draw_gate::list_session_label(pr, &screen.sessions),
+            draw_gate::ci_word(pr)
+        );
         let draft = draft_tag.to_string();
         let content_width = prefix.width()
             + number.as_str().width()
             + 1
             + title.as_str().width()
             + author.as_str().width()
+            + session.as_str().width()
             + stats.as_str().width()
             + draft.as_str().width();
         let trailing = inner.width.saturating_sub(content_width as u16) as usize;
@@ -153,6 +190,7 @@ fn draw_pr_list(screen: &PrReviewScreen, f: &mut Frame, area: Rect, theme: &Them
             Span::styled(" ", row_style),
             Span::styled(title, row_style),
             Span::styled(author, muted_style),
+            Span::styled(session, muted_style),
             Span::styled(stats, muted_style),
             Span::styled(draft, draft_style),
         ];
@@ -192,7 +230,7 @@ fn draw_pr_detail(screen: &PrReviewScreen, f: &mut Frame, area: Rect, theme: &Th
     f.render_widget(block, area);
 
     // Split into metadata header and body
-    let meta_height = 4u16;
+    let meta_height = 7u16;
     let body_start = inner.y + meta_height;
     let body_height = inner.height.saturating_sub(meta_height);
 
@@ -248,6 +286,9 @@ fn draw_pr_detail(screen: &PrReviewScreen, f: &mut Frame, area: Rect, theme: &Th
                 Style::default().fg(theme.text_secondary),
             ),
         ]),
+        draw_gate::session_line(pr, &screen.sessions, theme),
+        draw_gate::checks_line(pr, theme),
+        draw_gate::gate_line(pr, theme),
         Line::from(vec![Span::styled(
             "  ─".to_string() + &"─".repeat(inner.width.saturating_sub(4) as usize),
             Style::default().fg(theme.border_inactive),
@@ -270,75 +311,6 @@ fn draw_pr_detail(screen: &PrReviewScreen, f: &mut Frame, area: Rect, theme: &Th
             .wrap(Wrap { trim: false });
         f.render_widget(paragraph, body_area);
     }
-}
-
-fn draw_submit_review(screen: &PrReviewScreen, f: &mut Frame, area: Rect, theme: &Theme) {
-    let pr = match screen.current_pr {
-        Some(ref pr) => pr,
-        None => return,
-    };
-
-    let title = format!("Review PR #{}", pr.number);
-    let block = theme
-        .styled_block(&title, false)
-        .border_style(Style::default().fg(theme.accent_info));
-    let inner = block.inner(area);
-    f.render_widget(block, area);
-
-    let events = [
-        crate::provider::types::ReviewEvent::Comment,
-        crate::provider::types::ReviewEvent::Approve,
-        crate::provider::types::ReviewEvent::RequestChanges,
-    ];
-
-    let mut lines = vec![
-        Line::from(""),
-        Line::from(vec![Span::styled(
-            "  Review Type: ",
-            Style::default().fg(theme.text_secondary),
-        )]),
-    ];
-
-    // Show review type selector
-    for event in &events {
-        let is_selected = *event == screen.form.event;
-        let marker = if is_selected {
-            format!("{} ", icons::get(IconId::DotFill))
-        } else {
-            format!("{} ", icons::get(IconId::Circle))
-        };
-        let style = if is_selected {
-            Style::default()
-                .fg(theme.accent_success)
-                .add_modifier(Modifier::BOLD)
-        } else {
-            Style::default().fg(theme.text_primary)
-        };
-        lines.push(Line::from(vec![
-            Span::raw("    "),
-            Span::styled(marker, style),
-            Span::styled(event.label(), style),
-        ]));
-    }
-
-    lines.push(Line::from(""));
-    lines.push(Line::from(vec![Span::styled(
-        "  Comment: ",
-        Style::default().fg(theme.text_secondary),
-    )]));
-
-    // Show body text with cursor
-    let body_display = if screen.form.body.is_empty() {
-        "│".to_string()
-    } else {
-        format!("{}│", screen.form.body)
-    };
-    lines.push(Line::from(vec![
-        Span::raw("    "),
-        Span::styled(body_display, Style::default().fg(theme.text_primary)),
-    ]));
-
-    f.render_widget(Paragraph::new(lines), inner);
 }
 
 fn draw_done(f: &mut Frame, area: Rect, theme: &Theme) {

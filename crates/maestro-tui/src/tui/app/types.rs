@@ -410,6 +410,13 @@ pub enum TuiCommand {
         event: crate::provider::types::ReviewEvent,
         body: String,
     },
+    MergePr {
+        pr_number: u64,
+        head_sha: String,
+    },
+    RerunFailedChecks {
+        run_id: u64,
+    },
     /// Sync the live PRD's `current_state` from GitHub (#321).
     SyncPrd,
     /// Fetch milestones + issues for the Roadmap screen (#329).
@@ -524,6 +531,12 @@ pub enum TuiDataEvent {
     UnifiedIssues(anyhow::Result<Vec<Issue>>, Option<String>, Option<String>),
     PullRequests(anyhow::Result<Vec<crate::provider::types::PullRequest>>),
     PrReviewSubmitted(anyhow::Result<()>),
+    /// Result of a merge or re-run started from the PR screen. `label` names
+    /// the write for the activity log.
+    PrWriteFinished {
+        label: &'static str,
+        result: anyhow::Result<()>,
+    },
     /// Result of `SyncPrd` (#321) — fold into the live PRD's current_state.
     PrdSyncResult(anyhow::Result<crate::prd::sync::PrdSyncResult>),
     /// Result of `SyncRoadmap` (#329) — populate the roadmap screen.

@@ -620,6 +620,37 @@ async fn event_loop(
                         let _ = tx.send(app::TuiDataEvent::PrReviewSubmitted(result));
                     });
                 }
+                app::TuiCommand::MergePr {
+                    pr_number,
+                    head_sha,
+                } => {
+                    let tx = app.data_tx.clone();
+                    let provider_config = provider_config_from_app(app);
+                    tokio::spawn(async move {
+                        let result = with_provider(provider_config, |client| async move {
+                            client.merge_pr_at_head(pr_number, &head_sha).await
+                        })
+                        .await;
+                        let _ = tx.send(app::TuiDataEvent::PrWriteFinished {
+                            label: "merge",
+                            result,
+                        });
+                    });
+                }
+                app::TuiCommand::RerunFailedChecks { run_id } => {
+                    let tx = app.data_tx.clone();
+                    let provider_config = provider_config_from_app(app);
+                    tokio::spawn(async move {
+                        let result = with_provider(provider_config, |client| async move {
+                            client.rerun_failed_checks(run_id).await
+                        })
+                        .await;
+                        let _ = tx.send(app::TuiDataEvent::PrWriteFinished {
+                            label: "re-run",
+                            result,
+                        });
+                    });
+                }
                 app::TuiCommand::RunAdaptScan(config) => {
                     let tx = app.data_tx.clone();
                     let path = config.path;

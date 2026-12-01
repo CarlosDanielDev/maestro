@@ -189,6 +189,10 @@ pub enum ScreenAction {
         event: crate::provider::types::ReviewEvent,
         body: String,
     },
+    /// Squash-merge a PR, only if its head is still `head_sha`.
+    MergePr { pr_number: u64, head_sha: String },
+    /// Re-run the failed jobs of one Actions run.
+    RerunFailedChecks { run_id: u64 },
     /// Open the Issue Wizard with the milestone pre-selected (#326).
     /// `suggested_blocked_by` is the dependency-analysis suggestion the
     /// user may accept or override on the Dependencies step.

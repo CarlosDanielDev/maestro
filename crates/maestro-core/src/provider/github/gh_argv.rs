@@ -127,6 +127,37 @@ pub(crate) fn build_submit_pr_review_argv(
     argv
 }
 
+/// Squash-merge, pinned to the head commit the user saw in the merge dialog,
+/// so a push that lands after the dialog opened makes the merge fail.
+pub(crate) fn build_merge_pr_argv(
+    pr_number: u64,
+    head_sha: &str,
+    repo: Option<&str>,
+) -> Vec<String> {
+    let mut argv = vec![
+        "pr".into(),
+        "merge".into(),
+        pr_number.to_string(),
+        "--squash".into(),
+        "--match-head-commit".into(),
+        head_sha.into(),
+    ];
+    append_repo(&mut argv, repo);
+    argv
+}
+
+/// Re-run only the failed jobs of one Actions run.
+pub(crate) fn build_rerun_failed_argv(run_id: u64, repo: Option<&str>) -> Vec<String> {
+    let mut argv = vec![
+        "run".into(),
+        "rerun".into(),
+        run_id.to_string(),
+        "--failed".into(),
+    ];
+    append_repo(&mut argv, repo);
+    argv
+}
+
 pub(crate) fn build_list_labels_argv() -> Vec<String> {
     vec![
         "label".into(),
@@ -406,6 +437,40 @@ mod tests {
                 "see comments",
             ])
         );
+    }
+
+    #[test]
+    fn merge_pr_argv_squashes_and_pins_head_commit() {
+        let argv = build_merge_pr_argv(42, "deadbeef", None);
+        assert_eq!(
+            argv,
+            vec![
+                "pr",
+                "merge",
+                "42",
+                "--squash",
+                "--match-head-commit",
+                "deadbeef"
+            ]
+        );
+        assert!(!argv.iter().any(|a| a == "--delete-branch"));
+    }
+
+    #[test]
+    fn merge_pr_argv_carries_repo() {
+        assert_has_repo_flag(
+            &build_merge_pr_argv(42, "deadbeef", Some("owner/a")),
+            "owner/a",
+        );
+    }
+
+    #[test]
+    fn rerun_failed_argv_targets_one_run() {
+        assert_eq!(
+            build_rerun_failed_argv(1234, None),
+            vec!["run", "rerun", "1234", "--failed"]
+        );
+        assert_has_repo_flag(&build_rerun_failed_argv(1234, Some("owner/a")), "owner/a");
     }
 
     #[test]
@@ -762,6 +827,8 @@ mod tests {
                 "build_create_label_argv",
                 build_create_label_argv("x", "ffffff", repo),
             ),
+            ("build_merge_pr_argv", build_merge_pr_argv(1, "abc", repo)),
+            ("build_rerun_failed_argv", build_rerun_failed_argv(1, repo)),
         ]
     }
 

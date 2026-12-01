@@ -715,6 +715,11 @@ mod tests {
             additions: 10,
             deletions: 5,
             changed_files: 3,
+            merge_state_status: String::new(),
+            review_decision: String::new(),
+            checks: Vec::new(),
+            head_ref_oid: String::new(),
+            created_at: String::new(),
         };
         let json = serde_json::to_string(&pr).unwrap();
         let rt: PullRequest = serde_json::from_str(&json).unwrap();
