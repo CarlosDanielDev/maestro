@@ -68,6 +68,27 @@ fn run_summary_replaces_completion_overlay() {
         !screen.contains("Session Complete"),
         "the old completion overlay title must be gone:\n{screen}"
     );
+    assert!(
+        screen.contains("pull/1602"),
+        "the PR that [o] opens must be visible on the completion path:\n{screen}"
+    );
+    assert!(
+        !screen.contains(">  COMPLETED"),
+        "no selection marker on the completion path, no key moves it:\n{screen}"
+    );
+}
+
+#[test]
+fn run_summary_title_uses_singular_for_one_session() {
+    let mut summary = successful_run();
+    summary.sessions.truncate(1);
+    summary.session_count = 1;
+    let screen = render_completion(summary);
+
+    assert!(
+        screen.contains("Run summary (1 session)"),
+        "one session must read 'session', not 'sessions':\n{screen}"
+    );
 }
 
 #[test]

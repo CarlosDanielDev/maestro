@@ -1,6 +1,6 @@
 ---
 source: crates/maestro-tui/src/tui/session_summary_tests.rs
-assertion_line: 76
+assertion_line: 97
 expression: screen
 ---
 " MAESTRO  0.33.1 │ ○ no agents │ $0.00 spent │ TQ:OFF                           "
@@ -8,15 +8,15 @@ expression: screen
 "┏━━━━━━━━━━━━━━━━━━━━━━━━━[ Run summary (2 sessions) ]━━━━━━━━━━━━━━━━━━━━━━━━━┓"
 "┃Total Cost: $0.69  2 sessions                                                 ┃"
 "┃                                                                              ┃"
-"┃>  COMPLETED #1496  $0.42  3m  agent:claude                                 ┃"
-"┃  COMPLETED #1497  $0.27  5m  agent:claude                                  ┃"
+"┃ COMPLETED #1496  $0.42  3m  agent:claude                                    ┃"
+"┃Model: opus                                                                   ┃"
+"┃Agent: claude                                                                 ┃"
+"┃PR: https://github.com/CarlosDanielDev/maestro/pull/1602                      ┃"
+"┃                                                                              ┃"
+"┃ COMPLETED #1497  $0.27  5m  agent:claude                                    ┃"
 "┃                                                                              ┃"
 "┃[o] Open PR  [s] Dismiss  [i] Browse  [r] New Prompt  [l] Logs  [d] Dashboard ┃"
 "┃[q] Quit                                                                      ┃"
-"┃                                                                              ┃"
-"┃                                                                              ┃"
-"┃                                                                              ┃"
-"┃                                                                              ┃"
 "┃                                                                              ┃"
 "┃                                                                              ┃"
 "┃                                                                              ┃"

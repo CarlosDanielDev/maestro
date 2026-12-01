@@ -12,7 +12,9 @@ use ratatui::{
 
 /// One Run summary screen for both the end-of-run path and the `S` key.
 /// `footer` is the key line the caller wants shown; the keys depend on
-/// the mode that opened the screen.
+/// the mode that opened the screen. `interactive` is true only when keys
+/// move the selection and expand rows (the `S` screen). When false, no
+/// selection marker or expand icon is drawn.
 pub fn draw_session_summary(
     f: &mut Frame,
     summary: &CompletionSummaryData,
@@ -20,12 +22,16 @@ pub fn draw_session_summary(
     area: Rect,
     theme: &Theme,
     footer: Vec<Span<'static>>,
+    interactive: bool,
 ) {
     let scroll_offset = state.map(|s| s.scroll_offset).unwrap_or(0);
     let selected_index = state.map(|s| s.selected_index).unwrap_or(0);
     let expanded = state.map(|s| &s.expanded);
 
-    let title = format!("Run summary ({} sessions)", summary.session_count);
+    let title = format!(
+        "Run summary ({})",
+        session_count_label(summary.session_count)
+    );
     let block = theme
         .styled_block(&title, true)
         .border_style(Style::default().fg(theme.border_active));
@@ -44,7 +50,7 @@ pub fn draw_session_summary(
         ),
         Span::raw("  "),
         Span::styled(
-            format!("{} sessions", summary.session_count),
+            session_count_label(summary.session_count),
             Style::default().fg(theme.text_secondary),
         ),
     ]));
@@ -57,22 +63,24 @@ pub fn draw_session_summary(
             .unwrap_or(false);
         let is_selected = i == selected_index;
 
-        let expand_marker = if is_expanded {
-            icons::get(IconId::Collapse)
-        } else {
-            icons::get(IconId::Expand)
-        };
-        let select_marker = if is_selected { ">" } else { " " };
-
-        lines.push(Line::from(vec![
-            Span::styled(
+        let mut row = Vec::new();
+        if interactive {
+            let expand_marker = if is_expanded {
+                icons::get(IconId::Collapse)
+            } else {
+                icons::get(IconId::Expand)
+            };
+            let select_marker = if is_selected { ">" } else { " " };
+            row.push(Span::styled(
                 format!("{}{} ", select_marker, expand_marker),
                 Style::default().fg(if is_selected {
                     theme.border_active
                 } else {
                     theme.text_muted
                 }),
-            ),
+            ));
+        }
+        row.extend([
             Span::styled(
                 format!("{} {} ", sl.status.symbol(), sl.status.label()),
                 Style::default()
@@ -95,7 +103,8 @@ pub fn draw_session_summary(
                 format!("agent:{}", agent_label(sl.agent_id.as_deref())),
                 Style::default().fg(theme.agent_color(sl.agent_id.as_deref())),
             ),
-        ]));
+        ]);
+        lines.push(Line::from(row));
 
         if is_expanded {
             if !sl.model.is_empty() {
@@ -145,6 +154,14 @@ pub fn draw_session_summary(
         .wrap(Wrap { trim: true })
         .scroll((scroll_offset, 0));
     f.render_widget(paragraph, inner);
+}
+
+fn session_count_label(count: usize) -> String {
+    if count == 1 {
+        "1 session".to_string()
+    } else {
+        format!("{count} sessions")
+    }
 }
 
 /// Footer keys for the screen opened with `S`: browse and expand only.

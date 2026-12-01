@@ -29,6 +29,7 @@ fn draw_run(f: &mut ratatui::Frame, summary: &CompletionSummaryData, theme: &The
         f.area(),
         theme,
         footer,
+        false,
     );
 }
 

@@ -1,12 +1,12 @@
 ---
 source: crates/maestro-tui/src/tui/snapshot_tests/run_summary.rs
-assertion_line: 99
+assertion_line: 100
 expression: term.backend()
 ---
-"┏━━━━━━━━━━━━━━━━━━━━━━━━━[ Run summary (1 sessions) ]━━━━━━━━━━━━━━━━━━━━━━━━━┓"
-"┃Total Cost: $0.42  1 sessions                                                 ┃"
+"┏━━━━━━━━━━━━━━━━━━━━━━━━━[ Run summary (1 session) ]━━━━━━━━━━━━━━━━━━━━━━━━━━┓"
+"┃Total Cost: $0.42  1 session                                                  ┃"
 "┃                                                                              ┃"
-"┃>  FAILED_GATES #560  $0.42  2m30s  agent:claude                            ┃"
+"┃ FAILED_GATES #560  $0.42  2m30s  agent:claude                               ┃"
 "┃Model: claude-opus-4-5                                                        ┃"
 "┃Agent: claude                                                                 ┃"
 "┃Gate [clippy]: function 'role_for_subagent_dispatch' is never used (truncated)┃"

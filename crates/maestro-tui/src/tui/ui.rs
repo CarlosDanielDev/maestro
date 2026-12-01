@@ -374,6 +374,7 @@ pub fn draw(f: &mut Frame, app: &mut App) {
                     chunks[1],
                     &app.theme,
                     footer,
+                    false,
                 );
             }
         }
@@ -520,6 +521,7 @@ pub fn draw(f: &mut Frame, app: &mut App) {
                     chunks[1],
                     &theme,
                     crate::tui::session_summary::browse_footer(&theme),
+                    true,
                 );
             }
         }
@@ -1363,8 +1365,9 @@ pub(crate) fn completion_footer_spans(
     spans
 }
 
-/// Run summary opened from the completion path: sessions that need a look
-/// start expanded, so their gate failures and worktree are on screen.
+/// Run summary opened from the completion path: no key expands a row here,
+/// so sessions that need a look or have a PR start expanded, and their
+/// PR link, gate failures and worktree are on screen.
 pub(crate) fn completion_run_state(
     summary: &crate::tui::app::CompletionSummaryData,
 ) -> crate::tui::app::SessionSummaryState {
@@ -1376,6 +1379,7 @@ pub(crate) fn completion_run_state(
             s.status == SessionStatus::FailedGates
                 || !s.gate_failures.is_empty()
                 || !s.error_summary.is_empty()
+                || !s.pr_link.is_empty()
         })
         .map(|s| s.session_id)
         .collect();
