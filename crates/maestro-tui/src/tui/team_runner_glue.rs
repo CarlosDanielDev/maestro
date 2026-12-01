@@ -17,7 +17,7 @@
 use crate::config::ProviderConfig;
 use crate::provider::create_provider;
 use crate::provider::github::client::RepoProvider;
-use crate::session::team_runner::{TeamLauncher, team_verdict, wait_for_verdict};
+use crate::session::team_runner::{SessionFacts, TeamLauncher, team_verdict, wait_for_verdict};
 use crate::session::types::{GateResultEntry, Session, SessionStatus};
 use crate::state::types::IssueNumber;
 use crate::tui::app;
@@ -29,7 +29,7 @@ use tokio::sync::watch;
 use uuid::Uuid;
 
 /// What the team runner needs to know about one pool session.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub(super) struct SessionMark {
     pub id: Uuid,
     pub issue: Option<IssueNumber>,
@@ -37,6 +37,10 @@ pub(super) struct SessionMark {
     pub hollow: bool,
     /// `Some(passed)` when the session ran gates, `None` when none ran (#1370).
     pub gates: Option<bool>,
+    pub model: String,
+    pub cost_usd: f64,
+    pub pr_number: Option<u64>,
+    pub pr_branch: Option<String>,
 }
 
 /// Publish the pool's sessions to the team runners. Does nothing when no
@@ -53,6 +57,10 @@ pub(super) fn publish_sessions(tx: &watch::Sender<Vec<SessionMark>>, sessions: &
             status: s.status,
             hollow: s.is_hollow_completion,
             gates: gates_passed(&s.gate_results),
+            model: s.model.clone(),
+            cost_usd: s.cost_usd,
+            pr_number: s.pr_number,
+            pr_branch: s.pr_branch.clone(),
         })
         .collect();
     tx.send_if_modified(|current| {
@@ -183,14 +191,21 @@ impl TeamLauncher for RealTeamLauncher {
         let _ = self.tx.send(app::TuiDataEvent::TeamWaveStarted(wave));
     }
 
-    fn gates_result(&self, issue: IssueNumber) -> Option<bool> {
+    fn session_facts(&self, issue: IssueNumber) -> Option<SessionFacts> {
         let prior = self.prior_for(issue);
         self.sessions
             .borrow()
             .iter()
             .rev()
             .find(|m| m.issue == Some(issue) && !prior.contains(&m.id))
-            .and_then(|m| m.gates)
+            .map(|m| SessionFacts {
+                id: m.id,
+                model: m.model.clone(),
+                branch: m.pr_branch.clone(),
+                cost_usd: m.cost_usd,
+                gates: m.gates,
+                pr_number: m.pr_number,
+            })
     }
 }
 
@@ -205,6 +220,10 @@ mod tests {
             status,
             hollow,
             gates: None,
+            model: "fake-model".into(),
+            cost_usd: 0.0,
+            pr_number: None,
+            pr_branch: None,
         }
     }
 

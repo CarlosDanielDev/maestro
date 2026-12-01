@@ -673,6 +673,8 @@ mod tests {
             image_paths: vec![],
             gate_results: vec![],
             is_hollow_completion: false,
+            pr_number: None,
+            pr_branch: None,
             transition_flash_remaining: 0,
             is_thinking: false,
             thinking_started_at: None,
