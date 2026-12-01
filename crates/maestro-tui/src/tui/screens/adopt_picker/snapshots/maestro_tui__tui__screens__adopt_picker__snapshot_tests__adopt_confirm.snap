@@ -1,0 +1,21 @@
+---
+source: crates/maestro-tui/src/tui/screens/adopt_picker/snapshot_tests.rs
+assertion_line: 79
+expression: "render(&mut screen, 90, 16)"
+---
+┌───────────────────────────────────[ Adopt Session ]────────────────────────────────────┐
+│Type to filter…                                                                         │
+│  maestro still t┏━━━━━━━━━━━━━━━━━[ Adopt session ]━━━━━━━━━━━━━━━━━━┓                 │
+│> api-service add┃This transcript has been quiet for a while.         ┃                 │
+│  maestro docs pa┃                                                    ┃                 │
+│                 ┃Directory: /home/dev/api-service                    ┃                 │
+│                 ┃                                                    ┃                 │
+│                 ┃Adopt this session?                                 ┃                 │
+│                 ┃[y] Adopt   [any other key] Cancel                  ┃                 │
+│                 ┃                                                    ┃                 │
+│                 ┃                                                    ┃                 │
+│                 ┃                                                    ┃                 │
+│                 ┃                                                    ┃                 │
+│cwd: /home/dev/ap┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛                 │
+│                                                                                        │
+└────────────────────────────────────────────────────────────────────────────────────────┘

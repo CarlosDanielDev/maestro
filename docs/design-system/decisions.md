@@ -22,6 +22,17 @@ first. One entry per decision.
 
 ---
 
+## 2026-12-01 — Adopt picker: Enter opens the confirm on every row; the live warning shows only on live rows
+
+- **What:** Enter never adopts. It opens the adopt confirm on every row, and only `y` adopts. The confirm names the folder. The live warning appears only when the transcript is inside the quiet period. One function, `session::adopt::adoptability`, gives the verdict for `create_adopted_session`. The picker does not call it yet, because the picker has no pool.
+- **Why:** #1285: §02.19 wants a confirm before an adopt, and one shared verdict keeps a row from saying adoptable when create refuses.
+- **Section:** `§02.19` Adopt session.
+- **Differs from the target:** (1) the target asks for `⏎ ⏎` (armed, 3s) on live rows; the picker uses one `y`, as it did for live rows before. (2) The confirm names only the folder. The target's CONTINUES, SPEND, WHERE and permission lines need data the picker does not load, and are not built. (3) `adoptability` gives a refusal reason, but the picker does not draw it on each row yet, and rows are not grouped by repo.
+- **Rejected:** keeping a direct adopt for stale rows (the target and #1285 both say Enter must not adopt). Two checks, one for display and one for create: they drift, and a row can say adoptable when create refuses.
+- **Source:** #1285.
+
+---
+
 ## 2026-11-21 — Shared launch dialog: the gate's Block locks Enter; the gate stays for every spawn
 
 - **What:** `widgets/launch_dialog/` replaces the Issues launch overlay (two checkboxes) with the §02.8 dialog: what · instructions · MODE radio · SPEND · WHERE · button row. `LaunchMode::flags()` maps to the existing `produce_pr` / `interaction`; `[behavior.launch]` picks the first mode (`(_, false)` is Autonomous). The SPEND block is the pre-spawn gate's own rule (`BudgetEnforcer::check_pre_spawn` with the `DefaultBudgetProjector` floor, 10% of `per_session_usd`, for one session against the spend so far, as `App::pre_spawn_decision` checks each spawn alone): a projected `Block` disables `Enter` and names the reason; `Warn` adds a `!` line and still launches. The standalone pre-spawn modal stays at spawn time. With 2+ issues only Autonomous is offered (the chat modes read `single issue only`): those launches go to the queue or one unified session, which never open the chat, so the dialog must not promise one. SPEND names the model the launch resolves (`resolve_model_and_mode` with the selected agent).
