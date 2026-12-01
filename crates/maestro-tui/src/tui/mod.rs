@@ -633,11 +633,12 @@ async fn event_loop(
                         .await;
                         let _ = tx.send(app::TuiDataEvent::PrWriteFinished {
                             label: "merge",
+                            pr_number,
                             result,
                         });
                     });
                 }
-                app::TuiCommand::RerunFailedChecks { run_id } => {
+                app::TuiCommand::RerunFailedChecks { pr_number, run_id } => {
                     let tx = app.data_tx.clone();
                     let provider_config = provider_config_from_app(app);
                     tokio::spawn(async move {
@@ -647,6 +648,7 @@ async fn event_loop(
                         .await;
                         let _ = tx.send(app::TuiDataEvent::PrWriteFinished {
                             label: "re-run",
+                            pr_number,
                             result,
                         });
                     });

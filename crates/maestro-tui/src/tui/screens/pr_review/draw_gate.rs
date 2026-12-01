@@ -110,6 +110,27 @@ pub(super) fn ci_word(pr: &PullRequest) -> &'static str {
     }
 }
 
+/// One status line at the bottom of the screen, under the border.
+pub(super) fn draw_status(screen: &PrReviewScreen, f: &mut Frame, area: Rect, theme: &Theme) {
+    let Some(status) = screen.status.as_ref() else {
+        return;
+    };
+    if area.height < 3 {
+        return;
+    }
+    let row = Rect::new(
+        area.x + 1,
+        area.y + area.height - 2,
+        area.width.saturating_sub(2),
+        1,
+    );
+    let line = Line::from(Span::styled(
+        sanitize_for_terminal(status),
+        Style::default().fg(theme.accent_info),
+    ));
+    f.render_widget(ratatui::widgets::Paragraph::new(line), row);
+}
+
 /// Armed bar at the bottom of `area` for an open dialog. Nothing when no dialog is open.
 pub(super) fn draw_modal(screen: &PrReviewScreen, f: &mut Frame, area: Rect, theme: &Theme) {
     let Some(modal) = screen.modal.as_ref() else {
@@ -140,7 +161,7 @@ pub(super) fn draw_modal(screen: &PrReviewScreen, f: &mut Frame, area: Rect, the
                 .to(&dialog.base)
                 .render(f, bar, theme);
         }
-        PrModal::Rerun { run_id, armed } => {
+        PrModal::Rerun { run_id, armed, .. } => {
             let description = format!("gh run rerun {run_id} --failed");
             ArmedBar::new(armed, &description, now).render(f, bar, theme);
         }

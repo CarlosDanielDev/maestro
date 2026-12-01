@@ -41,6 +41,10 @@ pub struct PrReviewScreen {
     pub modal: Option<PrModal>,
     /// Maestro sessions, to join a PR from `maestro/issue-N` to its session.
     pub sessions: Vec<SessionLink>,
+    /// A GitHub write (review, merge or re-run) is running. Other writes wait.
+    pub write_in_flight: bool,
+    /// One line about the last write: running, done, or why it did not start.
+    pub status: Option<String>,
 }
 
 impl PrReviewScreen {
@@ -57,6 +61,8 @@ impl PrReviewScreen {
             submit_armed: ArmedEnter::new(),
             modal: None,
             sessions: Vec::new(),
+            write_in_flight: false,
+            status: None,
         }
     }
 
@@ -97,6 +103,8 @@ impl PrReviewScreen {
     }
 
     pub fn set_done(&mut self) {
+        self.write_in_flight = false;
+        self.submit_armed.reset();
         self.step = PrReviewStep::Done;
     }
 
@@ -113,8 +121,17 @@ impl PrReviewScreen {
         self.error = None;
     }
 
+    /// Refuses while a write runs: the status line says why.
+    fn start_dialog(&mut self, modal: PrModal) {
+        if self.write_in_flight {
+            self.status = Some("A write is still running. Wait for it to finish.".to_string());
+            return;
+        }
+        self.modal = Some(modal);
+    }
+
     fn open_merge_dialog(&mut self, pr: &PullRequest) {
-        self.modal = Some(PrModal::Merge(MergeDialog::open(pr)));
+        self.start_dialog(PrModal::Merge(MergeDialog::open(pr)));
     }
 
     fn handle_modal_input(&mut self, code: KeyCode) -> ScreenAction {
@@ -123,9 +140,10 @@ impl PrReviewScreen {
             return ScreenAction::None;
         }
         if code != KeyCode::Enter {
+            // `disarm` keeps a Blocked dialog blocked: any key must not unblock it.
             match self.modal.as_mut() {
-                Some(PrModal::Merge(dialog)) => dialog.armed.reset(),
-                Some(PrModal::Rerun { armed, .. }) => armed.reset(),
+                Some(PrModal::Merge(dialog)) => dialog.armed.disarm(),
+                Some(PrModal::Rerun { armed, .. }) => armed.disarm(),
                 None => {}
             }
             return ScreenAction::None;
@@ -139,8 +157,15 @@ impl PrReviewScreen {
                 }),
                 _ => None,
             },
-            Some(PrModal::Rerun { run_id, armed }) => match armed.on_enter(now) {
-                EnterOutcome::Commit => Some(ScreenAction::RerunFailedChecks { run_id: *run_id }),
+            Some(PrModal::Rerun {
+                pr_number,
+                run_id,
+                armed,
+            }) => match armed.on_enter(now) {
+                EnterOutcome::Commit => Some(ScreenAction::RerunFailedChecks {
+                    pr_number: *pr_number,
+                    run_id: *run_id,
+                }),
                 _ => None,
             },
             None => None,
@@ -148,10 +173,38 @@ impl PrReviewScreen {
         match action {
             Some(action) => {
                 self.modal = None;
+                self.write_in_flight = true;
+                self.status = Some(match &action {
+                    ScreenAction::MergePr { pr_number, .. } => format!("Merging #{pr_number}..."),
+                    ScreenAction::RerunFailedChecks { pr_number, .. } => {
+                        format!("Re-running failed checks of #{pr_number}...")
+                    }
+                    _ => String::new(),
+                });
                 action
             }
             None => ScreenAction::None,
         }
+    }
+
+    /// A write finished with success. A merge leaves the detail: the PR is gone.
+    pub fn write_succeeded(&mut self, label: &str, pr_number: u64) {
+        self.write_in_flight = false;
+        self.submit_armed.reset();
+        if label == "merge" {
+            self.current_pr = None;
+            self.step = PrReviewStep::PrList;
+            self.status = Some(format!("Merged #{pr_number}. The list will refresh."));
+        } else {
+            self.status = Some(format!("Re-run started for #{pr_number}."));
+        }
+    }
+
+    /// A write finished with an error: nothing ran, so the user can try again.
+    pub fn write_failed(&mut self, label: &str, error: &str) {
+        self.write_in_flight = false;
+        self.submit_armed.reset();
+        self.status = Some(format!("{label} failed: {error}"));
     }
 
     fn handle_pr_list_input(&mut self, code: KeyCode) -> ScreenAction {
@@ -217,7 +270,9 @@ impl PrReviewScreen {
         });
         match run_id {
             Some(run_id) => {
-                self.modal = Some(PrModal::Rerun {
+                let pr_number = self.current_pr.as_ref().map_or(0, |pr| pr.number);
+                self.start_dialog(PrModal::Rerun {
+                    pr_number,
                     run_id,
                     armed: ArmedEnter::new(),
                 })
@@ -227,6 +282,10 @@ impl PrReviewScreen {
     }
 
     fn handle_submit_review_input(&mut self, code: KeyCode) -> ScreenAction {
+        if self.write_in_flight {
+            // The POST is running: no edit or second Enter until it returns.
+            return ScreenAction::None;
+        }
         match code {
             KeyCode::Tab => {
                 self.form.event = self.form.event.next();
@@ -266,6 +325,12 @@ impl PrReviewScreen {
                 }
                 self.error = None;
                 if let Some(ref pr) = self.current_pr {
+                    self.write_in_flight = true;
+                    self.status = Some(format!(
+                        "Posting {} on #{}...",
+                        self.form.event.label(),
+                        pr.number
+                    ));
                     return ScreenAction::SubmitPrReview {
                         pr_number: pr.number,
                         event: self.form.event,

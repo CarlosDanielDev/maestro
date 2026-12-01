@@ -695,6 +695,7 @@ Rules:
 - Every GitHub write on this screen is armed. Comment and review POST: first Enter arms (the confirm sits in the error line), second Enter posts. Re-run (`R`) and merge (`M`): the dialog opens, then Enter arms and Enter commits.
 - Merge never starts while the gate blocks. It is squash-merged with `--match-head-commit` on the head SHA the dialog showed, so a later push fails the merge.
 - A failed review POST re-arms the form (`submit_armed.reset()`), so the user can retry.
+- One write runs at a time: while it is in flight, other writes and edits to the form wait. A status line under the border says what is running or why a write did not start. A merged PR leaves the detail. Only the rules here apply: a dialog that is blocked stays blocked on every key (`ArmedEnter::disarm`).
 
 ## 3. Screens — `crates/maestro-tui/src/tui/screens/`
 

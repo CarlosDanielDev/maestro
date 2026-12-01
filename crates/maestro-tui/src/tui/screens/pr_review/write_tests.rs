@@ -113,7 +113,10 @@ fn pr_writes_armed() {
     assert_eq!(press(&mut rerun, KeyCode::Enter), ScreenAction::None);
     assert_eq!(
         press(&mut rerun, KeyCode::Enter),
-        ScreenAction::RerunFailedChecks { run_id: 77 }
+        ScreenAction::RerunFailedChecks {
+            pr_number: 2,
+            run_id: 77,
+        }
     );
 
     // Merge: M opens the dialog, Enter arms, Enter merges at the head we showed.
@@ -136,32 +139,108 @@ fn pr_writes_armed() {
 
 #[test]
 fn merge_gate_blocks_red_checks() {
-    let red = pr(
-        4,
-        "maestro/issue-4",
-        vec![
-            check("build", "FAILURE", ""),
-            check("lint", "", ""),
-            check("docs", "SUCCESS", ""),
-        ],
-    );
-    let mut screen = detail(red);
-    press(&mut screen, KeyCode::Char('M'));
-    let Some(PrModal::Merge(dialog)) = screen.modal.as_ref() else {
-        panic!("M must open the merge dialog");
-    };
-    assert!(
-        dialog.is_blocked(),
-        "a failed or running check blocks the merge"
-    );
+    let red_checks = [
+        ("failed", check("build", "FAILURE", "")),
+        ("running", check("lint", "", "")),
+    ];
+    for (why, bad) in red_checks {
+        let mut screen = detail(pr(
+            4,
+            "maestro/issue-4",
+            vec![bad, check("docs", "SUCCESS", "")],
+        ));
+        press(&mut screen, KeyCode::Char('M'));
+        let Some(PrModal::Merge(dialog)) = screen.modal.as_ref() else {
+            panic!("M must open the merge dialog");
+        };
+        assert!(dialog.is_blocked(), "a {why} check blocks the merge");
 
-    // Enter does nothing, however many times it is pressed.
+        // Enter does nothing, however many times it is pressed.
+        assert_eq!(press(&mut screen, KeyCode::Enter), ScreenAction::None);
+        assert_eq!(press(&mut screen, KeyCode::Enter), ScreenAction::None);
+        assert!(matches!(screen.modal, Some(PrModal::Merge(_))));
+
+        // Bypass attempt: another key, then Enter twice. Blocked must survive it.
+        press(&mut screen, KeyCode::Char('j'));
+        assert_eq!(
+            press(&mut screen, KeyCode::Enter),
+            ScreenAction::None,
+            "{why}"
+        );
+        assert_eq!(
+            press(&mut screen, KeyCode::Enter),
+            ScreenAction::None,
+            "{why}"
+        );
+        assert!(
+            matches!(screen.modal, Some(PrModal::Merge(_))),
+            "{why}: the blocked dialog stays open after a bypass attempt"
+        );
+    }
+}
+
+#[test]
+fn merge_gate_blocks_when_no_checks_reported() {
+    let mut screen = detail(pr(5, "maestro/issue-5", vec![]));
+    press(&mut screen, KeyCode::Char('M'));
+    press(&mut screen, KeyCode::Char('j'));
     assert_eq!(press(&mut screen, KeyCode::Enter), ScreenAction::None);
     assert_eq!(press(&mut screen, KeyCode::Enter), ScreenAction::None);
-    assert!(
-        matches!(screen.modal, Some(PrModal::Merge(_))),
-        "the blocked dialog stays open"
+}
+
+#[test]
+fn write_in_flight_blocks_second_post() {
+    let mut screen = detail(pr(6, "maestro/issue-6", vec![]));
+    screen.open_submit_form();
+    screen.form.body = "note".into();
+    press(&mut screen, KeyCode::Enter);
+    assert_eq!(
+        press(&mut screen, KeyCode::Enter),
+        ScreenAction::SubmitPrReview {
+            pr_number: 6,
+            event: ReviewEvent::Comment,
+            body: "note".into(),
+        }
     );
+    assert_eq!(
+        press(&mut screen, KeyCode::Enter),
+        ScreenAction::None,
+        "second post in flight"
+    );
+    assert_eq!(
+        press(&mut screen, KeyCode::Char('x')),
+        ScreenAction::None,
+        "edits wait"
+    );
+    screen.write_failed("Review", "network");
+    assert!(!screen.write_in_flight);
+}
+
+#[test]
+fn merge_success_leaves_detail_and_clears_gate_line() {
+    let mut screen = detail(pr(
+        7,
+        "maestro/issue-7",
+        vec![check("build", "SUCCESS", "")],
+    ));
+    press(&mut screen, KeyCode::Char('M'));
+    press(&mut screen, KeyCode::Enter);
+    assert_eq!(
+        press(&mut screen, KeyCode::Enter),
+        ScreenAction::MergePr {
+            pr_number: 7,
+            head_sha: HEAD_SHA.into(),
+        }
+    );
+    assert!(screen.write_in_flight);
+    screen.write_succeeded("merge", 7);
+    assert_eq!(screen.step, PrReviewStep::PrList);
+    assert!(
+        screen.current_pr.is_none(),
+        "the merged PR must not stay in the detail"
+    );
+    assert!(!screen.write_in_flight);
+    assert!(screen.status.as_deref().unwrap_or("").contains("Merged #7"));
 }
 
 #[test]

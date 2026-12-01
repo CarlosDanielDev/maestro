@@ -25,6 +25,7 @@ pub fn draw_pr_review_screen(screen: &PrReviewScreen, f: &mut Frame, area: Rect,
         PrReviewStep::SubmitReview => draw_submit::draw_submit_review(screen, f, area, theme),
         PrReviewStep::Done => draw_done(f, area, theme),
     }
+    draw_gate::draw_status(screen, f, area, theme);
     draw_gate::draw_modal(screen, f, area, theme);
 }
 

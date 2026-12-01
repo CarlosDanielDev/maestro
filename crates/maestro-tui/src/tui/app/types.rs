@@ -415,6 +415,7 @@ pub enum TuiCommand {
         head_sha: String,
     },
     RerunFailedChecks {
+        pr_number: u64,
         run_id: u64,
     },
     /// Sync the live PRD's `current_state` from GitHub (#321).
@@ -535,6 +536,7 @@ pub enum TuiDataEvent {
     /// the write for the activity log.
     PrWriteFinished {
         label: &'static str,
+        pr_number: u64,
         result: anyhow::Result<()>,
     },
     /// Result of `SyncPrd` (#321) — fold into the live PRD's current_state.

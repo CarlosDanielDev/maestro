@@ -45,7 +45,8 @@ pub fn group_of(pr: &PullRequest) -> PrGroup {
     if failed || pr.review_decision == "CHANGES_REQUESTED" || pr.merge_state_status == "DIRTY" {
         return PrGroup::NeedsYou;
     }
-    if running {
+    // No checks yet counts as waiting: GitHub may not have reported them.
+    if running || pr.checks.is_empty() {
         return PrGroup::WaitingOnCi;
     }
     if !is_maestro_branch(pr) {
@@ -119,6 +120,11 @@ mod tests {
                 PrGroup::NeedsYou,
             ),
             ("draft maestro PR needs you", draft, PrGroup::NeedsYou),
+            (
+                "no checks reported yet waits on CI",
+                pr("maestro/issue-8", &[]),
+                PrGroup::WaitingOnCi,
+            ),
             (
                 "running check waits on CI",
                 pr("maestro/issue-5", &[("build", "")]),

@@ -1494,9 +1494,9 @@ pub(crate) fn handle_screen_action(app: &mut app::App, action: ScreenAction) {
                 head_sha,
             });
         }
-        ScreenAction::RerunFailedChecks { run_id } => {
+        ScreenAction::RerunFailedChecks { pr_number, run_id } => {
             app.pending_commands
-                .push(app::TuiCommand::RerunFailedChecks { run_id });
+                .push(app::TuiCommand::RerunFailedChecks { pr_number, run_id });
         }
         ScreenAction::OpenIssueWizardForMilestone {
             milestone,

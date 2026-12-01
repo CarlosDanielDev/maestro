@@ -12,6 +12,8 @@ pub enum MergeBlocker {
     Conflicting,
     CheckFailed(String),
     CheckRunning(String),
+    /// GitHub has not reported any check yet, so nothing proves the PR is green.
+    NoChecks,
 }
 
 /// A check still running has no conclusion yet.
@@ -33,6 +35,9 @@ pub fn merge_gate(pr: &PullRequest) -> Result<(), Vec<MergeBlocker>> {
     }
     if pr.merge_state_status == "DIRTY" {
         blockers.push(MergeBlocker::Conflicting);
+    }
+    if pr.checks.is_empty() {
+        blockers.push(MergeBlocker::NoChecks);
     }
     for check in &pr.checks {
         if check_running(check) {
@@ -114,12 +119,20 @@ mod tests {
 
     #[test]
     fn merge_gate_blocks_draft_and_conflicting_prs() {
-        let mut pr = pr_with(vec![]);
+        let mut pr = pr_with(vec![check("build", "SUCCESS")]);
         pr.draft = true;
         pr.merge_state_status = "DIRTY".into();
         assert_eq!(
             merge_gate(&pr),
             Err(vec![MergeBlocker::Draft, MergeBlocker::Conflicting])
+        );
+    }
+
+    #[test]
+    fn merge_gate_blocks_when_no_checks_are_reported() {
+        assert_eq!(
+            merge_gate(&pr_with(vec![])),
+            Err(vec![MergeBlocker::NoChecks])
         );
     }
 

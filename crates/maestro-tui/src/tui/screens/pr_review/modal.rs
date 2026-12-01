@@ -7,7 +7,11 @@ use crate::tui::ds::armed::ArmedEnter;
 
 pub enum PrModal {
     Merge(MergeDialog),
-    Rerun { run_id: u64, armed: ArmedEnter },
+    Rerun {
+        pr_number: u64,
+        run_id: u64,
+        armed: ArmedEnter,
+    },
 }
 
 pub struct MergeDialog {
@@ -63,6 +67,7 @@ fn blocker_text(blocker: &MergeBlocker) -> String {
         MergeBlocker::Conflicting => "merge conflicts".to_string(),
         MergeBlocker::CheckFailed(name) => format!("check {name} failed"),
         MergeBlocker::CheckRunning(name) => format!("check {name} running"),
+        MergeBlocker::NoChecks => "no checks reported yet".to_string(),
     }
 }
 
