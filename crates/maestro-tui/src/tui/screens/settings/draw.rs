@@ -68,9 +68,9 @@ fn default_text(default: crate::config::schema::DefaultValue) -> Option<String> 
         DefaultValue::Bool(b) => Some(b.to_string()),
         DefaultValue::Int(i) => Some(i.to_string()),
         DefaultValue::Float(v) => Some(v.to_string()),
-        DefaultValue::Str(s) if s.is_empty() => Some("\"\"".to_string()),
+        DefaultValue::Str("") => Some("\"\"".to_string()),
         DefaultValue::Str(s) => Some(s.to_string()),
-        DefaultValue::StrList(items) if items.is_empty() => Some("[]".to_string()),
+        DefaultValue::StrList([]) => Some("[]".to_string()),
         DefaultValue::StrList(items) => Some(items.join(", ")),
         DefaultValue::Empty | DefaultValue::Nested => None,
         // The enum is non-exhaustive: a new variant shows no default until it is named here.
