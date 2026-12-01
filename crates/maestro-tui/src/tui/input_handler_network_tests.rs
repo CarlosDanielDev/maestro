@@ -20,4 +20,8 @@ async fn network_palette_opens_view() {
     press(&mut app, KeyCode::Enter, KeyModifiers::NONE).await;
 
     assert_eq!(app.tui_mode, TuiMode::Network);
+    assert!(
+        app.screen_state.network_screen.is_some(),
+        "the mode alone is not the view: the screen must be built too"
+    );
 }
