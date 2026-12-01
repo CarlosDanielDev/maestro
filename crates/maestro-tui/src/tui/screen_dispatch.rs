@@ -1252,13 +1252,29 @@ pub(crate) fn handle_screen_action(app: &mut app::App, action: ScreenAction) {
                 });
         }
         ScreenAction::ResumeOrLaunchIssue { issue_number } => {
-            // Re-entry (#738 AC): if an active interaction session exists for
-            // this issue, reopen it with full history and skip the launch
-            // dialog. Otherwise fall back to the normal launch dialog.
-            if app.pool.interactive_managed(issue_number).is_some() {
-                open_interaction_session(app, issue_number, false, None);
-            } else if let Some(browser) = app.screen_state.issue_browser_screen.as_mut() {
-                browser.open_launch_overlay_for_selected();
+            // Re-entry (#738 AC): if a live session holds this issue, reopen
+            // it and skip the launch dialog (#1268: any kind of session, so
+            // a second agent never starts on the same issue). Otherwise fall
+            // back to the normal launch dialog.
+            let held = {
+                let sessions = app.pool.all_sessions();
+                screens::issue_browser::resume::live_session_for_issue(&sessions, issue_number).map(
+                    |s| {
+                        (
+                            s.id,
+                            s.session_mode == crate::session::types::SessionMode::Interactive,
+                        )
+                    },
+                )
+            };
+            match held {
+                Some((_, true)) => open_interaction_session(app, issue_number, false, None),
+                Some((session_id, false)) => open_fleet_row(app, session_id),
+                None => {
+                    if let Some(browser) = app.screen_state.issue_browser_screen.as_mut() {
+                        browser.open_launch_overlay_for_selected();
+                    }
+                }
             }
         }
         ScreenAction::AdoptSession {
