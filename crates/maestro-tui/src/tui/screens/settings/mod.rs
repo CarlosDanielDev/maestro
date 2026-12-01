@@ -35,6 +35,15 @@ pub(super) fn widget_by_label<'a>(
         .map(|f| &f.widget)
 }
 
+/// Does a field match a lowercased search needle by key path or schema
+/// label? Key path is the widget label (the dotted key inside its table).
+fn field_matches(field: &SettingsField, needle: &str) -> bool {
+    field.widget.label().to_lowercase().contains(needle)
+        || field
+            .schema
+            .is_some_and(|schema| schema.label.to_lowercase().contains(needle))
+}
+
 impl SettingsScreen {
     pub fn new(config: Config, flags: FeatureFlags) -> Self {
         let fields_per_tab = tabs::build_fields(&config);
@@ -296,9 +305,10 @@ impl SettingsScreen {
             .unwrap_or(0)
     }
 
-    /// Subset of [`SettingsTab::ALPHABETICAL_INDICES`] whose labels match
-    /// the current sidebar search (case-insensitive substring). Empty
-    /// search returns all alphabetical indices.
+    /// Subset of [`SettingsTab::ALPHABETICAL_INDICES`] that the sidebar
+    /// search keeps (case-insensitive substring). A category stays when its
+    /// tab label matches or one of its fields matches by key path or schema
+    /// label (#1278). Empty search returns all alphabetical indices.
     pub(super) fn sidebar_visible_indices(&self) -> Vec<usize> {
         if self.sidebar_search.is_empty() {
             return SettingsTab::ALPHABETICAL_INDICES.to_vec();
@@ -312,6 +322,9 @@ impl SettingsScreen {
                     .label()
                     .to_lowercase()
                     .contains(&needle)
+                    || self.fields_per_tab[idx]
+                        .iter()
+                        .any(|field| field_matches(field, &needle))
             })
             .collect()
     }

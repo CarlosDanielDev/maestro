@@ -140,6 +140,8 @@ get enum dispatch, `edit_hint()` for the keybind bar, and
 
 The widget keeps its key as its label, because `widget_by_label` finds widgets by label when saving.
 
+Settings search (`screens/settings/mod.rs`, #1278): `sidebar_visible_indices()` keeps a category when its tab label or one of its fields matches the query. `field_matches(field, needle)` checks the widget label (key path inside the table) and the schema label.
+
 ### Text input — read this before adding any text field
 
 | Option | Where | Status |

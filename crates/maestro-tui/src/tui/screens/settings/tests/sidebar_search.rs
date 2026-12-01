@@ -71,9 +71,13 @@ fn visible_indices_filters_by_substring_case_insensitive() {
         .iter()
         .map(|&idx| SettingsTab::ALL[idx].label())
         .collect();
-    // "th" is a case-insensitive substring of both "GitHub" and "Theme".
-    // Result preserves alphabetical order from ALPHABETICAL_INDICES.
-    assert_eq!(labels, vec!["GitHub", "Theme"]);
+    // "th" is a case-insensitive substring of the labels "GitHub", "Theme"
+    // and "TurboQuant", and of field key paths or labels in "Budget"
+    // (threshold) and "Sessions" (overflow_threshold). Order is alphabetical.
+    assert_eq!(
+        labels,
+        vec!["Budget", "GitHub", "Sessions", "Theme", "TurboQuant"]
+    );
 
     screen.sidebar_search = "TH".into();
     let visible_upper = screen.sidebar_visible_indices();
@@ -124,19 +128,18 @@ fn typing_into_search_clamps_active_tab_into_visible_set() {
 fn tab_cycles_only_visible_when_filter_active() {
     let mut screen = SettingsScreen::new(make_config(), make_flags());
     screen.handle_input(&key(KeyCode::Char('/')), InputMode::Normal);
-    // "th" matches GitHub + Theme (alphabetical order).
+    // "th" matches Budget, GitHub, Sessions, Theme, TurboQuant (alphabetical).
     for c in "th".chars() {
         screen.handle_input(&key(KeyCode::Char(c)), InputMode::Normal);
     }
     // Exit search so Tab is interpreted as navigation, not text input.
     screen.handle_input(&key(KeyCode::Enter), InputMode::Normal);
-    // clamp moved active to first visible (GitHub).
+    // clamp moved active to first visible (Budget).
+    assert_eq!(screen.active_tab(), SettingsTab::Budget);
+    screen.handle_input(&key(KeyCode::Tab), InputMode::Normal);
     assert_eq!(screen.active_tab(), SettingsTab::GitHub);
     screen.handle_input(&key(KeyCode::Tab), InputMode::Normal);
-    assert_eq!(screen.active_tab(), SettingsTab::Theme);
-    screen.handle_input(&key(KeyCode::Tab), InputMode::Normal);
-    // Wraps back to first visible.
-    assert_eq!(screen.active_tab(), SettingsTab::GitHub);
+    assert_eq!(screen.active_tab(), SettingsTab::Sessions);
 }
 
 #[test]
@@ -147,9 +150,9 @@ fn back_tab_cycles_only_visible_when_filter_active() {
         screen.handle_input(&key(KeyCode::Char(c)), InputMode::Normal);
     }
     screen.handle_input(&key(KeyCode::Enter), InputMode::Normal);
-    // active = GitHub; BackTab wraps to last visible (Theme).
+    // active = Budget (first visible); BackTab wraps to last visible (TurboQuant).
     screen.handle_input(&key(KeyCode::BackTab), InputMode::Normal);
-    assert_eq!(screen.active_tab(), SettingsTab::Theme);
+    assert_eq!(screen.active_tab(), SettingsTab::TurboQuant);
 }
 
 #[test]
@@ -159,11 +162,51 @@ fn esc_clears_filter_and_restores_full_tab_traversal() {
     for c in "th".chars() {
         screen.handle_input(&key(KeyCode::Char(c)), InputMode::Normal);
     }
-    // Active is now GitHub (first visible match).
+    // Active is now Budget (first visible match).
     screen.handle_input(&key(KeyCode::Esc), InputMode::Normal);
     assert!(screen.sidebar_search.is_empty());
     // With filter cleared, Tab walks the full alphabetical list — next
-    // alphabetical after GitHub is Layout.
+    // alphabetical after Budget is Flags.
     screen.handle_input(&key(KeyCode::Tab), InputMode::Normal);
-    assert_eq!(screen.active_tab(), SettingsTab::Layout);
+    assert_eq!(screen.active_tab(), SettingsTab::Flags);
+}
+
+/// Search matches every setting, not only category names (#1278).
+/// A query hits a category when one of its fields has the query in its
+/// key path or its schema label.
+#[test]
+fn settings_search_all_fields() {
+    let idx_of = |tab: SettingsTab| {
+        SettingsTab::ALL
+            .iter()
+            .position(|t| *t == tab)
+            .expect("tab is in ALL")
+    };
+    let mut screen = SettingsScreen::new(make_config(), make_flags());
+
+    // Key path of a nested Sessions field: no category name contains it.
+    screen.sidebar_search = "overflow_threshold".into();
+    assert!(
+        screen
+            .sidebar_visible_indices()
+            .contains(&idx_of(SettingsTab::Sessions)),
+        "key path must find the Sessions category"
+    );
+
+    // Schema label of a Sessions field, in a different case.
+    screen.sidebar_search = "STALL TIMEOUT".into();
+    assert!(
+        screen
+            .sidebar_visible_indices()
+            .contains(&idx_of(SettingsTab::Sessions)),
+        "schema label must find the Sessions category"
+    );
+
+    // Key path of a Budget field.
+    screen.sidebar_search = "per_session_usd".into();
+    assert_eq!(
+        screen.sidebar_visible_indices(),
+        vec![idx_of(SettingsTab::Budget)],
+        "only the category with the field is visible"
+    );
 }

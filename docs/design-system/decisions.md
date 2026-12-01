@@ -913,3 +913,12 @@ first. One entry per decision.
 - **ADR (keep the key as the widget label):** the save path finds widgets by label (`widget_by_label`), so changing the label to the schema label would break saving. The schema label moves to the help line for now. The full row (marker, state, kind, unit, range) waits for the Inspector and marker work.
 - **Differs from the target:** no state marker (● ✗ !), no kind marker (▲ ↻), no unit or range text, and the label is not the primary text. Help is dropped when a validation line is shown, because that line takes the slot.
 - **Source:** #1278.
+
+## 2026-12-01 — Settings search matches every field by key path and schema label; a category with a hit stays in the rail
+
+- **What:** the Settings search keeps a category when its tab label or one of its fields matches the query (case-insensitive). A field matches on its key path (the widget label inside its table) or its schema label. Categories with no hit are hidden, not dimmed.
+- **Why:** #1278 (Done-when item 2). A search for `overflow_threshold` found nothing, because it only looked at category names.
+- **Section:** `§02.15` Settings, "Search" and "Category rail".
+- **ADR (search the fields, keep the old rule for names):** a query that is a category name still finds that category, so the old behaviour stays. Fields are added to the same match, so one query can find a setting in any category.
+- **Differs from the target:** no dimming (categories are hidden), no hit counts in the rail, no `/` focus field, and the key path is relative to its table (no `sessions.` prefix). The "Tab = rail ↔ settings" change waits for the layout work.
+- **Source:** #1278.
