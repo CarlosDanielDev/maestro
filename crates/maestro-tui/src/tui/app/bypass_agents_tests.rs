@@ -91,12 +91,15 @@ pub(super) async fn press(app: &mut App, code: KeyCode) {
     handle_key(app, KeyEvent::new(code, KeyModifiers::NONE)).await;
 }
 
+/// Ctrl+S, then the armed Enter twice: the reviewed save runs (#1278).
 pub(super) async fn ctrl_s(app: &mut App) {
     handle_key(
         app,
         KeyEvent::new(KeyCode::Char('s'), KeyModifiers::CONTROL),
     )
     .await;
+    handle_key(app, KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE)).await;
+    handle_key(app, KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE)).await;
 }
 
 pub(super) async fn type_confirm(app: &mut App) {

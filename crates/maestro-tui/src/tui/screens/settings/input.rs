@@ -1,6 +1,7 @@
 use crate::tui::navigation::InputMode;
 use crate::tui::theme::Theme;
 use crate::tui::widgets::WidgetAction;
+use anyhow::Context;
 use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
 use ratatui::{Frame, layout::Rect};
 
@@ -15,6 +16,114 @@ impl SettingsScreen {
     }
 }
 
+impl SettingsScreen {
+    /// Ctrl+S: open the review of what the save would write. Without a
+    /// config path there is no file to review, so the save runs and fails
+    /// as before.
+    fn open_save_review(&mut self) -> ScreenAction {
+        if let Err(e) = self.validate_cross_entry() {
+            return self.report_save_error(e);
+        }
+        let Some(path) = self.config_path.clone() else {
+            return self.commit_save();
+        };
+        match self.review_diff(&path) {
+            Ok((lines, truncated)) => {
+                self.save_review = Some(super::types::SaveReview {
+                    lines,
+                    truncated,
+                    armed: crate::tui::ds::armed::ArmedEnter::new(),
+                });
+                ScreenAction::None
+            }
+            Err(e) => self.report_save_error(e),
+        }
+    }
+
+    /// The diff from the file on disk to what `save` would write. Uses the
+    /// comment-preserving writer, so the diff shows what the save really
+    /// changes, comments included.
+    fn review_diff(
+        &self,
+        path: &std::path::Path,
+    ) -> Result<
+        (
+            Vec<crate::tui::screens::milestone_health::diff::DiffLine>,
+            bool,
+        ),
+        anyhow::Error,
+    > {
+        use crate::tui::screens::milestone_health::diff::{MAX_LINES, diff_lines};
+        let disk = match std::fs::read_to_string(path) {
+            Ok(text) => text,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+            Err(e) => {
+                return Err(anyhow::Error::new(e))
+                    .with_context(|| format!("reading {}", path.display()));
+            }
+        };
+        // Same rule as `Config::save`: an empty or missing file is written whole.
+        let next = if disk.trim().is_empty() {
+            toml::to_string_pretty(&self.config).context("serializing config to TOML")?
+        } else {
+            self.config.save_into_str(&disk)?
+        };
+        let truncated = disk.lines().count() > MAX_LINES || next.lines().count() > MAX_LINES;
+        Ok((diff_lines(&disk, &next), truncated))
+    }
+
+    /// Keys while the review is open: Enter (or Ctrl+S) arms, and a second
+    /// one within the window saves. Esc closes the review. Any other key disarms.
+    fn handle_save_review_key(&mut self, code: &KeyCode, modifiers: &KeyModifiers) -> ScreenAction {
+        use crate::tui::ds::armed::EnterOutcome;
+        let commit_key = match code {
+            KeyCode::Enter => modifiers.is_empty(),
+            KeyCode::Char('s') => *modifiers == KeyModifiers::CONTROL,
+            _ => false,
+        };
+        if commit_key {
+            let Some(review) = self.save_review.as_mut() else {
+                return ScreenAction::None;
+            };
+            if review.armed.on_enter(std::time::Instant::now()) == EnterOutcome::Commit {
+                self.save_review = None;
+                return self.commit_save();
+            }
+            return ScreenAction::None;
+        }
+        if *code == KeyCode::Esc {
+            self.save_review = None;
+        } else if let Some(review) = self.save_review.as_mut() {
+            review.armed.disarm();
+        }
+        ScreenAction::None
+    }
+
+    /// Writes the config. Success promotes the preview; failure shows the error.
+    fn commit_save(&mut self) -> ScreenAction {
+        match self.save_config() {
+            Ok(()) => {
+                let config = self.config.clone();
+                // Promote preview to actual theme on save
+                self.live_preview = false;
+                ScreenAction::UpdateConfig(Box::new(config))
+            }
+            Err(e) => self.report_save_error(e),
+        }
+    }
+
+    fn report_save_error(&mut self, e: anyhow::Error) -> ScreenAction {
+        tracing::error!("Settings save failed: {:#}", e);
+        let stored: String = format!("{:#}", e).chars().take(512).collect();
+        self.save_error_flash = Some((stored.clone(), std::time::Instant::now()));
+        ScreenAction::LogActivity {
+            tag: "SETTINGS".into(),
+            message: format!("Save failed — {}", stored),
+            level: crate::tui::activity_log::LogLevel::Error,
+        }
+    }
+}
+
 impl Screen for SettingsScreen {
     fn handle_input(&mut self, event: &Event, _mode: InputMode) -> ScreenAction {
         let Event::Key(KeyEvent {
@@ -26,6 +135,11 @@ impl Screen for SettingsScreen {
         else {
             return ScreenAction::None;
         };
+
+        // The review takes every key, so a focused text field cannot eat Enter (#1278).
+        if self.save_review.is_some() {
+            return self.handle_save_review_key(code, modifiers);
+        }
 
         if self.active_widget_needs_insert() {
             let idx = self.field_index;
@@ -110,24 +224,7 @@ impl Screen for SettingsScreen {
                         level: crate::tui::activity_log::LogLevel::Error,
                     };
                 }
-                match self.save_config() {
-                    Ok(()) => {
-                        let config = self.config.clone();
-                        // Promote preview to actual theme on save
-                        self.live_preview = false;
-                        ScreenAction::UpdateConfig(Box::new(config))
-                    }
-                    Err(e) => {
-                        tracing::error!("Settings save failed: {:#}", e);
-                        let stored: String = format!("{:#}", e).chars().take(512).collect();
-                        self.save_error_flash = Some((stored.clone(), std::time::Instant::now()));
-                        ScreenAction::LogActivity {
-                            tag: "SETTINGS".into(),
-                            message: format!("Save failed — {}", stored),
-                            level: crate::tui::activity_log::LogLevel::Error,
-                        }
-                    }
-                }
+                self.open_save_review()
             }
             (KeyCode::Char('r'), KeyModifiers::CONTROL) => {
                 self.reset_to_original();

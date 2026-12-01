@@ -922,3 +922,12 @@ first. One entry per decision.
 - **ADR (search the fields, keep the old rule for names):** a query that is a category name still finds that category, so the old behaviour stays. Fields are added to the same match, so one query can find a setting in any category.
 - **Differs from the target:** no dimming (categories are hidden), no hit counts in the rail, no `/` focus field, and the key path is relative to its table (no `sessions.` prefix). The "Tab = rail ↔ settings" change waits for the layout work.
 - **Source:** #1278.
+
+## 2026-12-01 — Ctrl+S reviews the TOML diff; an armed Enter writes it
+
+- **What:** Ctrl+S in Settings opens a review: a line diff from the file on disk to what the save would write, built by the comment-preserving writer (`Config::save_into_str`). The first Enter (or Ctrl+S) arms the save and the bar names the file. The second within 3s writes. Esc closes the review, and any other key disarms. The cross-entry checks run first, so a blocked save shows the banner, not a diff.
+- **Why:** #1278 (Done-when item 3). Ctrl+S wrote at once, so one reflexive key saved changes the user had not seen.
+- **Section:** `§02.15` Settings, "Review changes (⌃S)" and "Save" in the audit.
+- **ADR (diff the real writer's output against disk):** the diff is `save_into_str(disk_text)` against `disk_text`, not a re-serialised config. Only the writer's output shows which comments and key order survive, so the review shows the change that will land.
+- **Differs from the target:** no effect column (live, restart, new sessions), no "not in this save" section, no grouping by table, and no pending-changes panel. The diff is one flat list. The diff shows at most 500 lines (the milestone-health cap) and a notice says so.
+- **Source:** #1278.

@@ -147,6 +147,7 @@ alert_threshold_pct = 80
         state: KeyEventState::NONE,
     });
     screen.handle_input(&ctrl_s, InputMode::Normal);
+    confirm_save(&mut screen);
 
     let saved = std::fs::read_to_string(f.path()).unwrap();
     assert!(

@@ -81,7 +81,8 @@ fn ctrl_s_saves_and_returns_update_config() {
         kind: KeyEventKind::Press,
         state: KeyEventState::NONE,
     });
-    let action = screen.handle_input(&ctrl_s, InputMode::Normal);
+    screen.handle_input(&ctrl_s, InputMode::Normal);
+    let action = confirm_save(&mut screen);
     assert!(!screen.is_dirty()); // original updated
     assert!(matches!(action, ScreenAction::UpdateConfig(_)));
 }
@@ -119,6 +120,7 @@ alert_threshold_pct = 80
         state: KeyEventState::NONE,
     });
     screen.handle_input(&ctrl_s, InputMode::Normal);
+    confirm_save(&mut screen);
     // Reload and verify
     let reloaded = Config::load(f.path()).unwrap();
     assert!(!reloaded.notifications.desktop);

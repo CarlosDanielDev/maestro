@@ -60,6 +60,7 @@ impl SettingsScreen {
             scroll_offset: 0,
             confirm_discard: false,
             save_flash: None,
+            save_review: None,
             save_error_flash: None,
             live_preview: false,
             feature_flags: flags,
@@ -122,13 +123,9 @@ impl SettingsScreen {
         self.fields_per_tab = tabs::build_fields(&self.config);
     }
 
-    fn save_config(&mut self) -> Result<(), anyhow::Error> {
-        let Some(path) = self.config_path.as_ref() else {
-            tracing::warn!("Settings save attempted with no config_path resolved");
-            anyhow::bail!(
-                "No config file resolved — cannot save. Run `maestro init` to create one."
-            );
-        };
+    /// Cross-entry checks that block a save. They run before the Ctrl+S
+    /// review opens, so a blocked save never shows a diff (#1278).
+    pub(super) fn validate_cross_entry(&self) -> Result<(), anyhow::Error> {
         // Cross-entry validation gate: surfaces `agents.default` referring to
         // a missing entry (and any future cross-entry rules) in the Save banner.
         self.config
@@ -140,6 +137,17 @@ impl SettingsScreen {
             crate::orchestration::team::validate_extends(&self.config.teams)
                 .with_context(|| "settings cross-entry validation".to_string())?;
         }
+        Ok(())
+    }
+
+    fn save_config(&mut self) -> Result<(), anyhow::Error> {
+        let Some(path) = self.config_path.as_ref() else {
+            tracing::warn!("Settings save attempted with no config_path resolved");
+            anyhow::bail!(
+                "No config file resolved — cannot save. Run `maestro init` to create one."
+            );
+        };
+        self.validate_cross_entry()?;
         // Soft cross-entry validation for `role_overrides.<role>.<field>`
         // (#908). Records warnings for the Save banner; Save still
         // proceeds — these are soft hints, not hard errors.

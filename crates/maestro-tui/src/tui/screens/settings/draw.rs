@@ -75,6 +75,50 @@ fn default_text(default: crate::config::schema::DefaultValue) -> Option<String> 
     }
 }
 
+/// The Ctrl+S review body: the diff with `-` and `+` lines, the armed bar,
+/// and the keys (#1278).
+fn draw_save_review(
+    f: &mut Frame,
+    body: Rect,
+    keys: Rect,
+    review: &super::types::SaveReview,
+    path: &str,
+    theme: &Theme,
+) {
+    use crate::tui::screens::milestone_health::diff::DiffLine;
+    use crate::tui::widgets::armed_bar::ArmedBar;
+    let parts = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([Constraint::Min(1), Constraint::Length(2)])
+        .split(body);
+    let mut lines: Vec<Line> = Vec::new();
+    if review.truncated {
+        lines.push(Line::from(Span::styled(
+            "  diff shows the first 500 lines only",
+            Style::default().fg(theme.accent_warning),
+        )));
+    }
+    for line in &review.lines {
+        let (text, color) = match line {
+            DiffLine::Same(s) => (format!("  {s}"), theme.text_muted),
+            DiffLine::Removed(s) => (format!("- {s}"), theme.accent_error),
+            DiffLine::Added(s) => (format!("+ {s}"), theme.accent_success),
+        };
+        lines.push(Line::from(Span::styled(
+            sanitize_for_terminal(&text),
+            Style::default().fg(color),
+        )));
+    }
+    f.render_widget(Paragraph::new(lines), parts[0]);
+    let what = format!("write the changes above to {path}");
+    ArmedBar::new(&review.armed, &what, std::time::Instant::now()).render(f, parts[1], theme);
+    let hint = "⏎ arm · ⏎ again to save · Esc back to editing";
+    f.render_widget(
+        Paragraph::new(Span::styled(hint, Style::default().fg(theme.text_muted))),
+        keys,
+    );
+}
+
 fn render_focused_row_bg(f: &mut Frame, area: Rect, theme: &Theme) {
     if area.height == 0 || area.width == 0 {
         return;
@@ -456,6 +500,16 @@ impl SettingsScreen {
                 Constraint::Length(1), // keybinds
             ])
             .split(inner);
+
+        if let Some(review) = &self.save_review {
+            let path = self
+                .config_path
+                .as_ref()
+                .map(|p| p.display().to_string())
+                .unwrap_or_default();
+            draw_save_review(f, vertical[0], vertical[1], review, &path, theme);
+            return;
+        }
 
         // Sidebar (left) | vertical separator | content (right).
         // Sidebar width = longest label + 4 (prefix + breathing room),

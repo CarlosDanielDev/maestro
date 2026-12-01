@@ -8,7 +8,7 @@
 /// Hard cap on input size. The LCS table is O(N*M) memory; 500×500 is
 /// 1 MB of usize, generous for milestone descriptions and prevents a
 /// crafted-large-description DoS.
-const MAX_LINES: usize = 500;
+pub(crate) const MAX_LINES: usize = 500;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DiffLine {

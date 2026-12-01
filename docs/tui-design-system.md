@@ -140,6 +140,8 @@ get enum dispatch, `edit_hint()` for the keybind bar, and
 
 The widget keeps its key as its label, because `widget_by_label` finds widgets by label when saving.
 
+Settings save review (`screens/settings/input.rs`, `draw.rs`, #1278): Ctrl+S opens `SaveReview` (diff of the file on disk against `Config::save_into_str`, drawn with the milestone-health `diff_lines`). Enter arms the `ArmedEnter` and a second Enter within 3s saves; Esc closes; any other key disarms. The cross-entry checks run before the review opens, so a blocked save shows no diff. The diff shows at most 500 lines and says so.
+
 Settings search (`screens/settings/mod.rs`, #1278): `sidebar_visible_indices()` keeps a category when its tab label or one of its fields matches the query. `field_matches(field, needle)` checks the widget label (key path inside the table) and the schema label.
 
 ### Text input — read this before adding any text field
