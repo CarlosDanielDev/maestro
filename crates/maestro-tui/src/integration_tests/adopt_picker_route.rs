@@ -62,8 +62,8 @@ fn enter_then_yes(picker: &mut AdoptPickerScreen) -> ScreenAction {
     press(picker, KeyCode::Char('y'))
 }
 
-/// Adopt the row under the cursor and hand the action to the dispatcher,
-/// the same two steps the event loop runs for a picker Enter.
+/// Hand the adopt action to the dispatcher, the same step the event loop
+/// runs once the confirm answers `y` (Enter alone only opens the confirm).
 fn adopt_via_dispatcher(app: &mut App, action: ScreenAction) {
     assert!(
         matches!(action, ScreenAction::AdoptSession { .. }),

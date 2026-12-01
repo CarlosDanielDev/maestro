@@ -174,7 +174,7 @@ pub(crate) fn is_live_at(last_active: SystemTime, now: SystemTime) -> bool {
 
 /// The adopt confirm reads one key: only a plain `y`/`Y` adopts
 /// (Shift is allowed for the capital). Ctrl, Alt and Super chords cancel, so
-/// a modifier cannot adopt a live row by accident. Every other key cancels.
+/// a modifier cannot adopt by accident. Every other key cancels.
 pub(crate) fn confirms_adopt(code: &KeyCode, modifiers: KeyModifiers) -> bool {
     let plain = modifiers.is_empty() || modifiers == KeyModifiers::SHIFT;
     plain && matches!(code, KeyCode::Char('y' | 'Y'))
@@ -283,13 +283,18 @@ impl Screen for AdoptPickerScreen {
     }
 
     fn footer_hints(&self) -> Vec<(&'static str, &'static str)> {
-        vec![
-            ("↑/↓", "Navigate"),
-            ("Type", "Filter"),
-            ("Enter", "Confirm"),
-            ("y", "Adopt"),
-            ("Esc", "Back"),
-        ]
+        // `y` types into the filter in the list view, so it is listed only
+        // while the confirm is open.
+        if self.confirm_pending() {
+            vec![("y", "Adopt"), ("Esc", "Cancel")]
+        } else {
+            vec![
+                ("↑/↓", "Navigate"),
+                ("Type", "Filter"),
+                ("Enter", "Confirm"),
+                ("Esc", "Back"),
+            ]
+        }
     }
 
     fn desired_input_mode(&self) -> Option<InputMode> {

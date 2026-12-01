@@ -339,3 +339,27 @@ fn status_line_survives_until_the_next_key() {
     screen.handle_input(&key_event(KeyCode::Down), InputMode::Insert);
     assert_eq!(screen.status(), None);
 }
+
+/// `y` types into the filter in the list view, so the footer shows `y` only
+/// while the confirm is open.
+#[test]
+fn footer_shows_y_adopt_only_while_the_confirm_is_open() {
+    let mut screen = screen_with(stale_fixtures());
+    let list = screen.footer_hints();
+    assert!(
+        !list.contains(&("y", "Adopt")),
+        "list view must not advertise y: {list:?}"
+    );
+    assert!(list.contains(&("Enter", "Confirm")), "list view: {list:?}");
+
+    screen.handle_input(&key_event(KeyCode::Enter), InputMode::Insert);
+    let confirm = screen.footer_hints();
+    assert!(
+        confirm.contains(&("y", "Adopt")),
+        "confirm view must show y: {confirm:?}"
+    );
+    assert!(
+        confirm.contains(&("Esc", "Cancel")),
+        "confirm view: {confirm:?}"
+    );
+}
