@@ -200,6 +200,7 @@ pub(super) fn dispatch_to_active_screen(app: &mut app::App, event: &Event) -> Op
         app::TuiMode::AdaptWizard => app.screen_state.adapt_screen.as_mut()?,
         app::TuiMode::PrReview => app.screen_state.pr_review_screen.as_mut()?,
         app::TuiMode::ReleaseNotes => app.screen_state.release_notes_screen.as_mut()?,
+        app::TuiMode::Network => app.screen_state.network_screen.as_mut()?,
         app::TuiMode::MilestoneHealth => app.screen_state.milestone_health_screen.as_mut()?,
         app::TuiMode::CiErrorReview => app.screen_state.ci_error_review_screen.as_mut()?,
         app::TuiMode::TeamWizard => app.screen_state.team_wizard_screen.as_mut()?,
@@ -871,6 +872,12 @@ pub(crate) fn handle_screen_action(app: &mut app::App, action: ScreenAction) {
                     app.screen_state.release_notes_screen =
                         Some(crate::tui::screens::ReleaseNotesScreen::new());
                 }
+                app::TuiMode::Network => {
+                    app.screen_state.network_screen =
+                        Some(crate::tui::screens::NetworkScreen::new(
+                            &crate::tui::screens::network::NoProbe,
+                        ));
+                }
                 app::TuiMode::PromptInput => {
                     app.screen_state.prompt_input_screen =
                         Some(app::helpers::create_prompt_input_screen(
@@ -1009,6 +1016,9 @@ pub(crate) fn handle_screen_action(app: &mut app::App, action: ScreenAction) {
                 }
                 app::TuiMode::ReleaseNotes => {
                     app.screen_state.release_notes_screen = None;
+                }
+                app::TuiMode::Network => {
+                    app.screen_state.network_screen = None;
                 }
                 app::TuiMode::MilestoneHealth => {
                     app.screen_state.milestone_health_screen = None;

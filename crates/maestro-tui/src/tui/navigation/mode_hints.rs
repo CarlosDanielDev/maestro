@@ -472,6 +472,15 @@ pub fn mode_keymap(
                 priority: 0,
             }],
         ),
+        TuiMode::Network => (
+            "Network",
+            FKeyVis::Minimal,
+            &[InlineHint {
+                key: "Esc",
+                action: "Back",
+                priority: 0,
+            }],
+        ),
         TuiMode::Sanitize => (
             "Code health",
             FKeyVis::Minimal,
