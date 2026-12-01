@@ -130,6 +130,16 @@ get enum dispatch, `edit_hint()` for the keybind bar, and
 
 `WidgetAction`: `None`, `Changed`, `RequestInsertMode`, `RequestNormalMode`.
 
+### Settings schema rows (`screens/settings/draw.rs`, #1278)
+
+| Item | Where | What it does |
+|---|---|---|
+| `SettingsField::schema` | `screens/settings/types.rs` | The `FieldSchema` a row was built from. `None` for hand-made rows (caveman, bypass toggle, and the rest). |
+| `draw_schema_help(f, row, schema, theme)` | `screens/settings/draw.rs` | Draws `  <schema label> · default <value> · <help>` on the line under the control, in `theme.text_muted`. Skipped when the row shows a validation line. |
+| `default_text(DefaultValue)` | `screens/settings/draw.rs` | The default as text: `[]` for an empty list, `""` for an empty string. `None` for `Empty` and `Nested`. |
+
+The widget keeps its key as its label, because `widget_by_label` finds widgets by label when saving.
+
 ### Text input — read this before adding any text field
 
 | Option | Where | Status |

@@ -31,6 +31,50 @@ fn focused_row_style(theme: &Theme) -> Style {
         .add_modifier(Modifier::BOLD | Modifier::REVERSED)
 }
 
+/// The line under a schema row: `label · default X · help` (#1278).
+/// Only drawn when the row has no validation line, which takes that slot.
+fn draw_schema_help(
+    f: &mut Frame,
+    row: Rect,
+    schema: &crate::config::schema::FieldSchema,
+    theme: &Theme,
+) {
+    let help_area = Rect {
+        y: row.y + 1,
+        height: 1,
+        ..row
+    };
+    if help_area.height == 0 || row.height < 2 {
+        return;
+    }
+    let mut text = format!("  {}", schema.label);
+    if let Some(default) = default_text(schema.default) {
+        text.push_str(&format!(" · default {default}"));
+    }
+    if !schema.help.is_empty() {
+        text.push_str(&format!(" · {}", schema.help));
+    }
+    let line = Line::from(Span::styled(text, Style::default().fg(theme.text_muted)));
+    f.render_widget(Paragraph::new(line), help_area);
+}
+
+/// The default as the user reads it. `None` for markers with no value.
+fn default_text(default: crate::config::schema::DefaultValue) -> Option<String> {
+    use crate::config::schema::DefaultValue;
+    match default {
+        DefaultValue::Bool(b) => Some(b.to_string()),
+        DefaultValue::Int(i) => Some(i.to_string()),
+        DefaultValue::Float(v) => Some(v.to_string()),
+        DefaultValue::Str(s) if s.is_empty() => Some("\"\"".to_string()),
+        DefaultValue::Str(s) => Some(s.to_string()),
+        DefaultValue::StrList(items) if items.is_empty() => Some("[]".to_string()),
+        DefaultValue::StrList(items) => Some(items.join(", ")),
+        DefaultValue::Empty | DefaultValue::Nested => None,
+        // The enum is non-exhaustive: a new variant shows no default until it is named here.
+        _ => None,
+    }
+}
+
 fn render_focused_row_bg(f: &mut Frame, area: Rect, theme: &Theme) {
     if area.height == 0 || area.width == 0 {
         return;
@@ -194,6 +238,9 @@ impl SettingsScreen {
                         .is_some_and(|fb| !fb.message.is_empty())
                     {
                         2
+                    } else if field.schema.is_some() {
+                        // Schema rows add a help line under the control.
+                        2
                     } else {
                         1
                     }
@@ -277,6 +324,9 @@ impl SettingsScreen {
                 field
                     .widget
                     .draw(f, field_area, theme, focused, validation.as_ref());
+                if let Some(schema) = field.schema.filter(|_| validation.is_none()) {
+                    draw_schema_help(f, field_area, schema, theme);
+                }
             }
             y_offset += h;
         }

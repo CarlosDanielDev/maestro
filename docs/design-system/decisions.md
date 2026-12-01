@@ -904,3 +904,12 @@ first. One entry per decision.
 - **ADR (group by state, not by position):** a milestone is Ready to close only when it is open, has no open issues, and has at least one closed issue. An open milestone with no issues at all stays in Next up, because nothing is finished and the row should not say "ready". Rejected: putting every open milestone with zero open issues in Ready to close (an empty milestone would look finished).
 - **Differs from the target:** (1) Next up keeps newest-first order (descending semver); the target says nearest version first. Changing it changes an existing test, so it waits for its own issue. (2) Shipped rows are not collapsed to one summary row with a sparkline; they keep one row each. (3) The legend is one line in the header row, not a legend row inside the panel; there is no detail panel, due-date column, blocked count or critical path yet. (4) Health has no ASCII fallback. These are the open items of the remaining 02.6 work, not this change.
 - **Source:** #1272.
+
+## 2026-12-01 — Settings rows draw the schema label, default and help on a line under the control
+
+- **What:** each schema-backed Settings row keeps its widget, which still shows the dotted key. A second line under it reads `  <schema label> · default <value> · <help>` in muted text. Hand-made rows are unchanged.
+- **Why:** #1278 (Done-when item 1). The schema already had label, default and help; the rows did not draw them.
+- **Section:** `§02.15` Settings, "Setting row" and "Help line underneath".
+- **ADR (keep the key as the widget label):** the save path finds widgets by label (`widget_by_label`), so changing the label to the schema label would break saving. The schema label moves to the help line for now. The full row (marker, state, kind, unit, range) waits for the Inspector and marker work.
+- **Differs from the target:** no state marker (● ✗ !), no kind marker (▲ ↻), no unit or range text, and the label is not the primary text. Help is dropped when a validation line is shown, because that line takes the slot.
+- **Source:** #1278.

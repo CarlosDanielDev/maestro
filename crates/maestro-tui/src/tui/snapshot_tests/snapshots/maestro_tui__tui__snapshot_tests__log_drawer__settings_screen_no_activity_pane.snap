@@ -1,17 +1,18 @@
 ---
 source: crates/maestro-tui/src/tui/snapshot_tests/log_drawer.rs
+assertion_line: 141
 expression: t.backend()
 ---
 " MAESTRO  0.33.1 │ ○ no agents │ $0.00 spent │ TQ:OFF                           "
 " Settings                                                      Esc back  ? help "
 "┌─────────────────────────────────[ Settings ]─────────────────────────────────┐"
 "│Search: press /   │heavy_task_limit: < 2 >                                    │"
-"│──────────────────│work_tick_interval_secs: < 10 >                            │"
-"│▸ Advanced        │heavy_task_labels:                                         │"
-"│  Providers       │○ caveman_mode  false (default)                            │"
-"│  Budget          │                                                           │"
-"│  Flags           │                                                           │"
-"│  Gates           │                                                           │"
+"│──────────────────│  Heavy Task Limit · default 2 · Maximum simultaneous heavy│"
+"│▸ Advanced        │work_tick_interval_secs: < 10 >                            │"
+"│  Providers       │  Work Tick Interval (sec) · default 10 · How often the wor│"
+"│  Budget          │heavy_task_labels:                                         │"
+"│  Flags           │  Heavy Task Labels · default [] · Labels that mark a task │"
+"│  Gates           │○ caveman_mode  false (default)                            │"
 "│  GitHub          │                                                           │"
 "│  Layout          │                                                           │"
 "│  Modes           │                                                           │"

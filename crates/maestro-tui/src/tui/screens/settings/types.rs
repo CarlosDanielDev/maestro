@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 
 use crate::config::Config;
+use crate::config::schema::FieldSchema;
 use crate::flags::store::FeatureFlags;
 use crate::settings::CavemanModeState;
 use crate::tui::widgets::WidgetKind;
@@ -96,6 +97,8 @@ impl SettingsTab {
 /// A single field in a settings tab, pairing a label with a widget.
 pub struct SettingsField {
     pub widget: WidgetKind,
+    /// The registry entry this row was built from. `None` for hand-made rows.
+    pub schema: Option<&'static FieldSchema>,
 }
 
 pub struct SettingsScreen {
