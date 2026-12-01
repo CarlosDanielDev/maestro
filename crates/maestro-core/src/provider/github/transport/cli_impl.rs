@@ -308,6 +308,18 @@ impl RepoProvider for GhCliClient {
         Ok(())
     }
 
+    async fn merge_pr_at_head(&self, pr_number: u64, head_sha: &str) -> Result<()> {
+        let argv = gh_argv::build_merge_pr_argv(pr_number, head_sha, self.repo_arg());
+        self.run_gh(&argv_refs(&argv), false).await?;
+        Ok(())
+    }
+
+    async fn rerun_failed_checks(&self, run_id: u64) -> Result<()> {
+        let argv = gh_argv::build_rerun_failed_argv(run_id, self.repo_arg());
+        self.run_gh(&argv_refs(&argv), false).await?;
+        Ok(())
+    }
+
     async fn list_labels(&self) -> Result<Vec<String>> {
         let argv = gh_argv::build_list_labels_argv();
         let json_str = self.run_gh(&argv_refs(&argv), true).await?;

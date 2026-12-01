@@ -958,6 +958,15 @@ first. One entry per decision.
 - **Differs from the target:** the marker is a text prefix on the help line, not a state column. The confirm names the consequence in one line and does not show the full repo or branch list.
 - **Source:** #1278.
 
+## 2026-12-01 — Review PRs groups by need, merges behind one gate, and arms every write; the wide preview and panels wait
+
+- **What:** the PR list groups PRs as Ready to merge · Needs you · Waiting on CI · From others (`groups.rs`), with a session column and a CI word per row. The detail shows session, checks and merge gate lines. `M` opens a merge dialog that uses `merge_gate`; a red or running check blocks it. `R` re-runs the failed jobs of the first failed check run. Comment and review POST also arm (first Enter arms, second posts). Merge uses `gh pr merge --squash --match-head-commit <sha>`, so it fails if the head moved.
+- **Why:** #1277. Merge without a gate and a POST on one Enter were the two dangerous writes. Grouping lets the user see what needs them first.
+- **Section:** `§02.12` Review PRs: "Reimagined" (open pull requests, detail header, merge gate, overlays) and "Flow" (`M`, `R`, comment).
+- **ADR (one merge gate, used by the dialog first):** `merge_gate` is a pure function in maestro-core. The TUI dialog calls it now. Auto-merge (`ci_polling` → `merge_pr`) does not call it yet, because that path merges without a head pin and deletes the branch, and changing it changes CI behaviour. Rejected: a second gate inside the TUI, which would drift from auto-merge.
+- **Differs from the target:** not built, and kept out of this PR: the Wide preview column, the Checks / Files / Reviews panels (checks are a count and a names line), the Compact and Regular two-column layout, the fix-agent overlay (`F`), the source strip (repo, gh account), the "Not yet a PR" row, and the `Done` step (a merge or re-run refreshes the list and does not show the Done step). The review compose uses the form's error line for the confirm, not `ArmedBar`. Auto-merge still calls the old `merge_pr` and has no gate yet. `PrGroup` is "From others" when the branch is not `maestro/issue-N`, because the gh account is not read here.
+- **Source:** #1277.
+
 ## 2026-12-01 — The Fleet board groups by project and scans off the UI thread; the #1092 privacy note stays as it is
 
 - **What:** rows group by project, the current repo first, with a header per group. The transcript walk runs on a blocking thread and streams a row snapshot after each project folder under a `Scanning transcripts…` header. The filter is the canonical `Input`. The privacy note keeps the 2026-11-30 rule: one line, shown only while an external or adopted row is listed.

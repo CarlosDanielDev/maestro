@@ -1543,6 +1543,19 @@ pub(crate) fn handle_screen_action(app: &mut app::App, action: ScreenAction) {
                 body,
             });
         }
+        ScreenAction::MergePr {
+            pr_number,
+            head_sha,
+        } => {
+            app.pending_commands.push(app::TuiCommand::MergePr {
+                pr_number,
+                head_sha,
+            });
+        }
+        ScreenAction::RerunFailedChecks { pr_number, run_id } => {
+            app.pending_commands
+                .push(app::TuiCommand::RerunFailedChecks { pr_number, run_id });
+        }
         ScreenAction::OpenIssueWizardForMilestone {
             milestone,
             suggested_blocked_by,

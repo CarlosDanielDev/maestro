@@ -1,4 +1,4 @@
-use crate::provider::types::{Issue, Milestone, PullRequest};
+use crate::provider::types::{Issue, Milestone, PrCheck, PullRequest};
 use anyhow::{Context, Result};
 
 /// Extract label names from a JSON value containing `{"labels": [{"name": "..."}, ...]}`.
@@ -89,6 +89,44 @@ pub fn parse_milestones_json(json_str: &str) -> Result<Vec<Milestone>> {
     serde_json::from_str(json_str).context("Failed to parse milestones JSON")
 }
 
+fn str_field(v: &serde_json::Value, key: &str) -> String {
+    v.get(key)
+        .and_then(|s| s.as_str())
+        .unwrap_or("")
+        .to_string()
+}
+
+/// Parse `statusCheckRollup`. Check runs carry `name`/`status`/`conclusion`;
+/// commit status contexts carry `context`/`state` instead, so map `state`
+/// onto the same fields.
+pub(super) fn parse_status_check_rollup(v: &serde_json::Value) -> Vec<PrCheck> {
+    let Some(items) = v.get("statusCheckRollup").and_then(|c| c.as_array()) else {
+        return Vec::new();
+    };
+    items
+        .iter()
+        .map(|c| {
+            let state = str_field(c, "state");
+            if state.is_empty() {
+                PrCheck {
+                    name: str_field(c, "name"),
+                    status: str_field(c, "status"),
+                    conclusion: str_field(c, "conclusion"),
+                    details_url: str_field(c, "detailsUrl"),
+                }
+            } else {
+                let pending = matches!(state.as_str(), "PENDING" | "EXPECTED");
+                PrCheck {
+                    name: str_field(c, "context"),
+                    status: if pending { "IN_PROGRESS" } else { "COMPLETED" }.into(),
+                    conclusion: if pending { String::new() } else { state },
+                    details_url: str_field(c, "targetUrl"),
+                }
+            }
+        })
+        .collect()
+}
+
 /// Parse JSON output from `gh pr list --json ...`.
 pub fn parse_prs_json(json_str: &str) -> Result<Vec<PullRequest>> {
     let raw: Vec<serde_json::Value> =
@@ -161,7 +199,63 @@ pub fn parse_prs_json(json_str: &str) -> Result<Vec<PullRequest>> {
             additions: v.get("additions").and_then(|a| a.as_u64()).unwrap_or(0),
             deletions: v.get("deletions").and_then(|d| d.as_u64()).unwrap_or(0),
             changed_files: v.get("changedFiles").and_then(|c| c.as_u64()).unwrap_or(0),
+            merge_state_status: str_field(&v, "mergeStateStatus"),
+            review_decision: str_field(&v, "reviewDecision"),
+            checks: parse_status_check_rollup(&v),
+            head_ref_oid: str_field(&v, "headRefOid"),
+            created_at: str_field(&v, "createdAt"),
         });
     }
     Ok(prs)
+}
+
+#[cfg(test)]
+mod pr_checks_tests {
+    use super::*;
+
+    #[test]
+    fn parse_prs_json_reads_check_runs_and_status_contexts() {
+        let json = r#"[{
+            "number": 7,
+            "headRefName": "maestro/issue-7",
+            "mergeStateStatus": "BLOCKED",
+            "reviewDecision": "APPROVED",
+            "headRefOid": "abc123",
+            "createdAt": "2026-11-30T10:00:00Z",
+            "statusCheckRollup": [
+                {"name": "build", "status": "COMPLETED", "conclusion": "FAILURE",
+                 "detailsUrl": "https://github.com/o/r/actions/runs/88/job/3"},
+                {"name": "lint", "status": "IN_PROGRESS", "conclusion": "",
+                 "detailsUrl": ""},
+                {"context": "ci/legacy", "state": "PENDING", "targetUrl": ""},
+                {"context": "ci/docs", "state": "SUCCESS", "targetUrl": ""}
+            ]
+        }]"#;
+        let prs = parse_prs_json(json).expect("valid PR JSON");
+        let pr = &prs[0];
+        assert_eq!(pr.merge_state_status, "BLOCKED");
+        assert_eq!(pr.review_decision, "APPROVED");
+        assert_eq!(pr.head_ref_oid, "abc123");
+        assert_eq!(pr.created_at, "2026-11-30T10:00:00Z");
+        assert_eq!(pr.checks.len(), 4);
+        assert_eq!(pr.checks[0].conclusion, "FAILURE");
+        assert_eq!(pr.checks[0].run_id(), Some(88));
+        assert_eq!(
+            pr.checks[1].conclusion, "",
+            "running check has no conclusion"
+        );
+        assert_eq!(pr.checks[2].name, "ci/legacy");
+        assert_eq!(
+            pr.checks[2].conclusion, "",
+            "pending status is still running"
+        );
+        assert_eq!(pr.checks[3].conclusion, "SUCCESS");
+    }
+
+    #[test]
+    fn parse_prs_json_without_new_fields_defaults_to_empty() {
+        let prs = parse_prs_json(r#"[{"number": 1}]"#).expect("valid PR JSON");
+        assert!(prs[0].checks.is_empty());
+        assert!(prs[0].merge_state_status.is_empty());
+    }
 }
