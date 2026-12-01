@@ -940,3 +940,12 @@ first. One entry per decision.
 - **ADR (compare text, not mtime):** the check compares the file text with the text loaded, not its modified time. A save that rewrites the same text does not count as a change, and an editor that touches the file without changing it does not block the save.
 - **Differs from the target:** the block says reload, but Settings has no reload action yet, so the user reopens the screen. No "reload or keep mine" choice.
 - **Source:** #1278.
+
+## 2026-12-01 — github.auto_merge is a danger row: ▲ marker and a typed CONFIRM before it turns on
+
+- **What:** the auto-merge row's help line starts with `▲`. Turning it on (Space or Enter on the off row) opens a typed confirm: type `CONFIRM`, then Enter. Esc or a wrong word leaves it off. Turning it off needs no confirm.
+- **Why:** #1278 (Done-when item 5), and the 2026-11-14 poka-yoke decision in that issue. Auto-merge merges without a human once checks pass.
+- **Section:** `§02.15` Settings, "Audit" finding 2 (the bypass row) and the "Setting row" markers (▲ danger).
+- **ADR (reuse `TypedConfirm`, not the bypass flow):** the bypass warning is tied to app-level bypass state and a pending request. Auto-merge only needs "type the word, then the value changes", so the generic `ds::confirm::TypedConfirm` is enough. The word is `CONFIRM`, the same as the bypass warning, so the user learns one word.
+- **Differs from the target:** the marker is a text prefix on the help line, not a state column. The confirm names the consequence in one line and does not show the full repo or branch list.
+- **Source:** #1278.
