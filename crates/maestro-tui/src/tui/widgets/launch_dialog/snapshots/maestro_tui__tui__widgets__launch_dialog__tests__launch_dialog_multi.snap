@@ -1,12 +1,13 @@
 ---
 source: crates/maestro-tui/src/tui/widgets/launch_dialog/tests.rs
+assertion_line: 366
 expression: text
 ---
 "┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━[ 󰝦 Issues ]━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓"
-"┃  #1     Add login                                                                               ┃"
-"┃  #2 ╭────────────────────────────────[ Launch 3 agents ]─────────────────────────────────╮      ┃"
-"┃ #3 │   #1     Add login                                                                 │      ┃"
-"┃      │   #2     Fix crash                                                                 │      ┃"
+"┃ no milestone · 3 shown                                                                           ┃"
+"┃ ○ #1╭────────────────────────────────[ Launch 3 agents ]─────────────────────────────────╮      ┃"
+"┃ ○ #2│   #1     Add login                                                                 │      ┃"
+"┃○ #3│   #2     Fix crash                                                                 │      ┃"
 "┃      │   #3     Add logout                                                                │      ┃"
 "┃      │                                                                                    │      ┃"
 "┃      │ SESSIONS  Ctrl+U switch                                                            │      ┃"
@@ -19,10 +20,10 @@ expression: text
 "┃      │                                                                                    │      ┃"
 "┗━━━━━━│ MODE  Autonomous only with 2+ issues                                               │━━━━━━┛"
 "┌──────│  ● Autonomous → PR   works alone in a worktree, runs gates, opens a PR             │──────┐"
-"│Title:│  ○ Chat → PR         single issue only                                             │      │"
-"│State:│  ○ Chat, stays open  single issue only                                             │      │"
-"│──────│                                                                                    │────  │"
-"│      │ SPEND  $12.00 of $50.00 spent                                                      │      │"
+"│Add lo│  ○ Chat → PR         single issue only                                             │      │"
+"│no lab│  ○ Chat, stays open  single issue only                                             │      │"
+"│no mil│                                                                                    │      │"
+"│──────│ SPEND  $12.00 of $50.00 spent                                                      │────  │"
 "│      │ opus  ·  est ≥ $0.50 each  ·  stops at $5.00 each                                  │      │"
 "│      │ worst case ▓▓▓▓▓▓▓▓▓░░░░░░░ $15.00 → 54% of cap  ·  $38.00 left now                │      │"
 "│      │                                                                                    │      │"

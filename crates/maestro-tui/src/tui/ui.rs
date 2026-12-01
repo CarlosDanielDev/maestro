@@ -300,9 +300,14 @@ pub fn draw(f: &mut Frame, app: &mut App) {
         }
         TuiMode::IssueBrowser => {
             let budget = crate::tui::budget_prespawn::launch_budget(app);
+            let running = {
+                let sessions = app.pool.all_sessions();
+                crate::tui::screens::issue_browser::resume::running_issues(&sessions)
+            };
             if let Some(ref mut screen) = app.screen_state.issue_browser_screen {
                 screen.set_spinner_context(spinner_tick);
                 screen.set_launch_budget(budget);
+                screen.set_running_issues(running);
                 screen.draw(f, chunks[1], &app.theme);
             }
         }

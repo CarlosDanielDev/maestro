@@ -1,13 +1,14 @@
 ---
 source: crates/maestro-tui/src/tui/snapshot_tests/log_drawer.rs
+assertion_line: 134
 expression: t.backend()
 ---
 " MAESTRO  0.33.1 │ ○ no agents │ $0.00 spent │ TQ:OFF                           "
 "  1 Home   2 Dashboard   3 Issues   4 Milestones   5 Roadmap   6 Stats   7 PRD  "
 "┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━[ 󰝦 Issues ]━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓"
-"┃  #1     Add login flow                                                      ┃"
-"┃   #2     Fix database crash                                                  ┃"
-"┃                                                                              ┃"
+"┃ no milestone · 2 shown                                                       ┃"
+"┃ ○ #1     Add login flow                                     -        ! 0/7  ┃"
+"┃  ○ #2     Fix database crash                                 -        ! 0/7  ┃"
 "┃                                                                              ┃"
 "┃                                                                              ┃"
 "┃                                                                              ┃"
@@ -16,10 +17,10 @@ expression: t.backend()
 "┃                                                                              ┃"
 "┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛"
 "┌─────────────────────────────────[ Preview ]──────────────────────────────────┐"
-"│Title: Add login flow                                                         │"
-"│State: open  |  Labels: maestro:ready                                         │"
+"│Add login flow                                                                │"
+"│maestro:ready                                                                 │"
+"│no milestone  ·  blocked by none declared  ·  ready 0/7  ·  free              │"
 "│────────────────────────────────────────────────────────────────────────────  │"
-"│                                                                              │"
 "│                                                                              │"
 "│                                                                              │"
 "│                                                                              │"

@@ -1,4 +1,8 @@
 mod draw;
+mod list;
+mod query;
+pub(crate) mod resume;
+mod row;
 use super::{Screen, ScreenAction, SessionConfig, sanitize_for_terminal};
 use crate::provider::types::Issue;
 use crate::tui::marquee::MarqueeState;
@@ -10,6 +14,7 @@ use crate::tui::widgets::launch_dialog::{
 };
 use crossterm::event::{Event, KeyCode, KeyEvent, KeyEventKind};
 use ratatui::{Frame, layout::Rect};
+use row::RowInfo;
 use std::collections::HashSet;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -27,6 +32,10 @@ pub enum FilterMode {
 
 pub struct IssueBrowserScreen {
     pub(crate) issues: Vec<Issue>,
+    /// Per-row facts, parallel to `issues` (#1268). Refreshed on data events.
+    pub(crate) rows: Vec<RowInfo>,
+    /// Issues a running pool session holds (#1268). Queued sessions do not count.
+    pub(crate) running_issues: HashSet<u64>,
     pub(crate) filtered_indices: Vec<usize>,
     pub(crate) selected: usize,
     scroll_offset: usize,
@@ -59,8 +68,10 @@ pub struct IssueBrowserScreen {
 impl IssueBrowserScreen {
     pub fn new(issues: Vec<Issue>) -> Self {
         let filtered_indices: Vec<usize> = (0..issues.len()).collect();
-        Self {
+        let mut screen = Self {
             issues,
+            rows: Vec::new(),
+            running_issues: HashSet::new(),
             filtered_indices,
             selected: 0,
             scroll_offset: 0,
@@ -78,6 +89,28 @@ impl IssueBrowserScreen {
             preview_scroll: 0,
             launch_defaults: (true, false),
             spinner_tick: 0,
+        };
+        screen.refresh_rows();
+        screen
+    }
+
+    /// Recompute the row facts from the issues and the running sessions. Called
+    /// on data events only: `draw` runs every tick and must not parse bodies.
+    fn refresh_rows(&mut self) {
+        let open: HashSet<u64> = self.issues.iter().map(|i| i.number).collect();
+        self.rows = self
+            .issues
+            .iter()
+            .map(|i| row::row_info(i, self.running_issues.contains(&i.number), &open))
+            .collect();
+    }
+
+    /// The issues a running pool session holds, synced from App each frame
+    /// (#1268). The rows show them as running.
+    pub fn set_running_issues(&mut self, running: HashSet<u64>) {
+        if self.running_issues != running {
+            self.running_issues = running;
+            self.refresh_rows();
         }
     }
 
@@ -116,16 +149,9 @@ impl IssueBrowserScreen {
         if let [only] = dialog.selected_issues.as_slice()
             && let Some(full) = self.issues.iter().find(|i| i.number == only.0)
         {
-            let dor = crate::milestone_health::dor::check_issue(full);
-            let total = crate::milestone_health::dor::required_sections(dor.issue_type).len();
-            let missing = dor
-                .missing
-                .iter()
-                .filter(|m| matches!(m, crate::milestone_health::types::MissingField::Section(_)))
-                .count();
             dialog.set_readiness(LaunchReadiness {
                 milestone: full.milestone.map(|m| format!("#{m}")),
-                dor: Some((total - missing, total)),
+                dor: Some(row::readiness(full)),
             });
         }
         self.launch_dialog = Some(dialog);
@@ -133,6 +159,7 @@ impl IssueBrowserScreen {
 
     pub fn set_issues(&mut self, issues: Vec<Issue>) {
         self.issues = issues;
+        self.refresh_rows();
         self.selected = 0;
         self.scroll_offset = 0;
         self.loading = false;
@@ -560,6 +587,34 @@ mod tests {
         let mut screen = IssueBrowserScreen::new(vec![]);
         let action = screen.handle_input(&key_event(KeyCode::Enter), InputMode::Normal);
         assert_eq!(action, ScreenAction::None);
+    }
+
+    #[test]
+    fn filter_confirmed_with_enter_survives_a_data_refresh() {
+        // ⏎ closes the `/` input but the query stays in force; the next
+        // refresh of the issues must keep it (regression, #1268).
+        let issues = || {
+            vec![
+                make_issue(1, "Add login"),
+                make_issue(2, "Fix crash"),
+                make_issue(3, "Add logout"),
+            ]
+        };
+        let mut screen = IssueBrowserScreen::new(issues());
+        screen.handle_input(&key_event(KeyCode::Char('/')), InputMode::Normal);
+        for c in "add".chars() {
+            screen.handle_input(&key_event(KeyCode::Char(c)), InputMode::Normal);
+        }
+        screen.handle_input(&key_event(KeyCode::Enter), InputMode::Normal);
+        assert_eq!(screen.filter_mode, FilterMode::None);
+        assert_eq!(screen.filtered_indices.len(), 2);
+
+        screen.set_issues(issues());
+        assert_eq!(
+            screen.filtered_indices.len(),
+            2,
+            "the confirmed filter must still hide #2 after a refresh"
+        );
     }
 
     // ---- multi-select ----
