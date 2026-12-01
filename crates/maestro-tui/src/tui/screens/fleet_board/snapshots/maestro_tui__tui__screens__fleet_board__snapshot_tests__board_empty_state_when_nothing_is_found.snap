@@ -3,7 +3,7 @@ source: crates/maestro-tui/src/tui/screens/fleet_board/snapshot_tests.rs
 expression: "render(&mut screen, 110, 10)"
 ---
 ┌────────────────────────────────────[ Fleet Board (last active first) ]─────────────────────────────────────┐
-│Type to filter…                                                                                             │
+│Filter: repo or title                                                                                       │
 │                                                                                                            │
 │No sessions yet                                                                                             │
 │Pool sessions and Claude Code transcripts under ~/.claude/projects appear here.                             │

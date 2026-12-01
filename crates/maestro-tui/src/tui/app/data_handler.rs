@@ -122,6 +122,16 @@ impl App {
     pub fn handle_data_event(&mut self, evt: TuiDataEvent) {
         match evt {
             TuiDataEvent::CodeHealthScanned(result) => self.finish_code_health(result),
+            TuiDataEvent::FleetScanRows { scan_id, rows } => {
+                if let Some(board) = self.screen_state.fleet_board_screen.as_mut() {
+                    board.apply_scan_rows(scan_id, rows);
+                }
+            }
+            TuiDataEvent::FleetScanDone { scan_id } => {
+                if let Some(board) = self.screen_state.fleet_board_screen.as_mut() {
+                    board.finish_scan(scan_id);
+                }
+            }
             TuiDataEvent::Issues(Ok(issues)) => {
                 self.note_gh_auth_ok();
                 // Mirror the fetched list into the Team Wizard's

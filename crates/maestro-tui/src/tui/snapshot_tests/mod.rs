@@ -37,7 +37,7 @@ mod log_drawer_modals;
 mod milestone;
 mod milestone_run_plan;
 mod milestone_wizard;
-mod no_color;
+pub(crate) mod no_color;
 mod overview;
 mod palette;
 mod prd_screen;

@@ -966,3 +966,13 @@ first. One entry per decision.
 - **ADR (one merge gate, used by the dialog first):** `merge_gate` is a pure function in maestro-core. The TUI dialog calls it now. Auto-merge (`ci_polling` → `merge_pr`) does not call it yet, because that path merges without a head pin and deletes the branch, and changing it changes CI behaviour. Rejected: a second gate inside the TUI, which would drift from auto-merge.
 - **Differs from the target:** not built, and kept out of this PR: the Wide preview column, the Checks / Files / Reviews panels (checks are a count and a names line), the Compact and Regular two-column layout, the fix-agent overlay (`F`), the source strip (repo, gh account), the "Not yet a PR" row, and the `Done` step (a merge or re-run refreshes the list and does not show the Done step). The review compose uses the form's error line for the confirm, not `ArmedBar`. Auto-merge still calls the old `merge_pr` and has no gate yet. `PrGroup` is "From others" when the branch is not `maestro/issue-N`, because the gh account is not read here.
 - **Source:** #1277.
+
+## 2026-12-01 — The Fleet board groups by project and scans off the UI thread; the #1092 privacy note stays as it is
+
+- **What:** rows group by project, the current repo first, with a header per group. The transcript walk runs on a blocking thread and streams a row snapshot after each project folder under a `Scanning transcripts…` header. The filter is the canonical `Input`. The privacy note keeps the 2026-11-30 rule: one line, shown only while an external or adopted row is listed.
+- **Why:** #1275: the scan blocked the UI thread on large `~/.claude` trees (audit finding 8 of §02.18); the board had no grouping (finding 6); the filter was hand-rolled (finding 7).
+- **Section:** `§02.18` Fleet board (`docs/design-system/index.html`): "Conversations (focused)" and "Scanning".
+- **Dropped from #1275:** the Done-when item "the privacy notice shows on first open only and `m` toggles masking". The owner keeps the #1092 decision (this entry's rule above, from 2026-11-30). No first-open notice and no title masking ship in this change.
+- **Differs from the target:** (1) the shared `transcript_row` widget, the state glyph and word, the one-word source, the preview pane, the toolbar counts, the `files n of N` progress, the NORMAL mode with `/`, and the group headers as sticky rows are not built; the issue's Expected Behavior and the target name them, #1275's Done-when does not. (2) Group headers are plain text.
+- **Rejected:** a cancellable scan: the thread runs to the end of the walk, and its events are dropped by scan id.
+- **Source:** #1275, #1092, #1067.

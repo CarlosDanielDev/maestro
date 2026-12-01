@@ -1,0 +1,34 @@
+---
+source: crates/maestro-tui/src/tui/screens/fleet_board/snapshot_tests.rs
+expression: "no_color_snapshot_sized(120, 12, |f, theme|\n{ screen.draw(f, f.area(), theme) })"
+---
+Buffer {
+    area: Rect { x: 0, y: 0, width: 120, height: 12 },
+    content: [
+        "┌─────────────────────────────────────────[ Fleet Board (last active first) ]──────────────────────────────────────────┐",
+        "│Filter: repo or title                                                                                                 │",
+        "│Reads your real local ~/.claude history.                                                                              │",
+        "│maestro · current repo                                                                                                │",
+        "│> MANAGED  maestro        wire the parser  running  just now                                                          │",
+        "│  ADOPTED  maestro        fix parser tests  completed  2h ago                                                         │",
+        "│api-service                                                                                                           │",
+        "│  EXTERNAL api-service    add auth endpoint  external  1d ago                                                         │",
+        "│                                                                                                                      │",
+        "│cwd: /home/dev/maestro                                                                                                │",
+        "│                                                                                                                      │",
+        "└──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘",
+    ],
+    styles: [
+        x: 0, y: 0, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
+        x: 42, y: 0, fg: Reset, bg: Reset, underline: Reset, modifier: BOLD,
+        x: 77, y: 0, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
+        x: 1, y: 3, fg: Reset, bg: Reset, underline: Reset, modifier: BOLD,
+        x: 23, y: 3, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
+        x: 1, y: 4, fg: Reset, bg: Reset, underline: Reset, modifier: BOLD,
+        x: 3, y: 4, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
+        x: 27, y: 4, fg: Reset, bg: Reset, underline: Reset, modifier: BOLD,
+        x: 42, y: 4, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
+        x: 1, y: 6, fg: Reset, bg: Reset, underline: Reset, modifier: BOLD,
+        x: 12, y: 6, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
+    ]
+}

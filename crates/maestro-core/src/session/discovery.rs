@@ -38,11 +38,21 @@ pub struct DiscoveredSession {
 /// are skipped: without them a session cannot be identified or resumed
 /// (#1051 locates the transcript by cwd).
 pub fn scan_transcripts(home: &Path) -> Vec<DiscoveredSession> {
+    let mut sessions = Vec::new();
+    scan_transcripts_batched(home, |batch| sessions.extend(batch));
+    sessions.sort_by_key(|s| std::cmp::Reverse(s.last_active));
+    sessions
+}
+
+/// The same walk as [`scan_transcripts`], but handed over one batch per
+/// project folder as soon as that folder is read, so a caller can show rows
+/// while the rest of the tree is still being read. Batches come in walk
+/// order, not sorted; a folder with no readable transcript sends no batch.
+pub fn scan_transcripts_batched(home: &Path, mut on_batch: impl FnMut(Vec<DiscoveredSession>)) {
     let projects = home.join(".claude").join("projects");
     let Ok(project_dirs) = fs::read_dir(&projects) else {
-        return Vec::new();
+        return;
     };
-    let mut sessions = Vec::new();
     for project in project_dirs.flatten() {
         // Symlinks are never followed: a planted link inside the projects
         // root must not send the scan at arbitrary outside targets.
@@ -52,6 +62,7 @@ pub fn scan_transcripts(home: &Path) -> Vec<DiscoveredSession> {
         let Ok(transcripts) = fs::read_dir(project.path()) else {
             continue;
         };
+        let mut batch = Vec::new();
         for transcript in transcripts.flatten() {
             if transcript.file_type().map_or(true, |t| t.is_symlink()) {
                 continue;
@@ -61,12 +72,13 @@ pub fn scan_transcripts(home: &Path) -> Vec<DiscoveredSession> {
                 continue;
             }
             if let Some(session) = read_session(&path) {
-                sessions.push(session);
+                batch.push(session);
             }
         }
+        if !batch.is_empty() {
+            on_batch(batch);
+        }
     }
-    sessions.sort_by_key(|s| std::cmp::Reverse(s.last_active));
-    sessions
 }
 
 /// Read one transcript JSONL into a [`DiscoveredSession`], or `None` when the

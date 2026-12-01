@@ -3,10 +3,10 @@ source: crates/maestro-tui/src/tui/screens/fleet_board/snapshot_tests.rs
 expression: "render(&mut screen, 110, 10)"
 ---
 ┌────────────────────────────────────[ Fleet Board (last active first) ]─────────────────────────────────────┐
-│Filter: api▏                                                                                                │
+│Filter: api                                                                                                 │
 │Reads your real local ~/.claude history.                                                                    │
+│api-service                                                                                                 │
 │> EXTERNAL api-service    add auth endpoint  external  1d ago                                               │
-│                                                                                                            │
 │                                                                                                            │
 │                                                                                                            │
 │cwd: /home/dev/api-service                                                                                  │

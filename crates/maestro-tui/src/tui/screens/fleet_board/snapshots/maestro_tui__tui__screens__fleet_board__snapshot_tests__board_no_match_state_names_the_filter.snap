@@ -3,7 +3,7 @@ source: crates/maestro-tui/src/tui/screens/fleet_board/snapshot_tests.rs
 expression: "render(&mut screen, 110, 10)"
 ---
 ┌────────────────────────────────────[ Fleet Board (last active first) ]─────────────────────────────────────┐
-│Filter: zzz▏                                                                                                │
+│Filter: zzz                                                                                                 │
 │                                                                                                            │
 │No sessions match 'zzz'                                                                                     │
 │Backspace edits the filter; Esc clears it.                                                                  │

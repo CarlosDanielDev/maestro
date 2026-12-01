@@ -177,6 +177,29 @@ pub fn sorted_indices(rows: &[FleetRow], filter: &str, sort: FleetSort) -> Vec<u
     indices
 }
 
+/// Reorder `indices` so each project's rows are one run. The current repo's
+/// run comes first; the other runs keep the order of their first row, so in
+/// activity order each project sits where its most recent row is.
+pub fn group_by_project(rows: &[FleetRow], indices: &[usize], current_repo: &str) -> Vec<usize> {
+    let mut repos: Vec<&str> = Vec::new();
+    for &i in indices {
+        if !repos.contains(&rows[i].repo.as_str()) {
+            repos.push(rows[i].repo.as_str());
+        }
+    }
+    // Stable sort: only the current repo moves; the rest keep their order.
+    repos.sort_by_key(|repo| *repo != current_repo);
+    repos
+        .into_iter()
+        .flat_map(|repo| {
+            indices
+                .iter()
+                .copied()
+                .filter(move |&i| rows[i].repo == repo)
+        })
+        .collect()
+}
+
 /// A row that never started sorts as the oldest activity.
 fn activity_key(row: &FleetRow) -> SystemTime {
     row.last_active.unwrap_or(UNIX_EPOCH)
