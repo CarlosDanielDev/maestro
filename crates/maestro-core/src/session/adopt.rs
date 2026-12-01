@@ -72,8 +72,8 @@ pub enum Adoptability {
     Refused(Refusal),
 }
 
-/// The one set of adopt checks, shared by `create_adopted_session` (which
-/// refuses on `Refused`) and the picker's verdict. Same order as create: id,
+/// The one set of adopt checks, used by `create_adopted_session` (which
+/// refuses on `Refused`). The picker does not call it yet. Same order as create: id,
 /// then cwd, then an open maestro session. Registers nothing.
 pub fn adoptability(
     agent_session_id: &str,

@@ -109,7 +109,7 @@ impl AdoptPickerScreen {
         self.status.as_deref()
     }
 
-    /// True while the live-session confirm modal is open.
+    /// True while the adopt confirm is open (any row, live or not).
     pub fn confirm_pending(&self) -> bool {
         self.confirm_row.is_some()
     }
@@ -172,7 +172,7 @@ pub(crate) fn is_live_at(last_active: SystemTime, now: SystemTime) -> bool {
     now.duration_since(last_active).unwrap_or_default() < ADOPT_QUIET_PERIOD
 }
 
-/// The live-session confirm modal reads one key: only a plain `y`/`Y` adopts
+/// The adopt confirm reads one key: only a plain `y`/`Y` adopts
 /// (Shift is allowed for the capital). Ctrl, Alt and Super chords cancel, so
 /// a modifier cannot adopt a live row by accident. Every other key cancels.
 pub(crate) fn confirms_adopt(code: &KeyCode, modifiers: KeyModifiers) -> bool {
@@ -203,7 +203,7 @@ impl KeymapProvider for AdoptPickerScreen {
                 },
                 KeyBinding {
                     key: "Enter",
-                    description: "Adopt selected",
+                    description: "Open the adopt confirm (y adopts)",
                 },
                 KeyBinding {
                     key: "Esc",
@@ -286,7 +286,8 @@ impl Screen for AdoptPickerScreen {
         vec![
             ("↑/↓", "Navigate"),
             ("Type", "Filter"),
-            ("Enter", "Adopt"),
+            ("Enter", "Confirm"),
+            ("y", "Adopt"),
             ("Esc", "Back"),
         ]
     }

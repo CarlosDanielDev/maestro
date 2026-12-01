@@ -24,7 +24,7 @@ first. One entry per decision.
 
 ## 2026-12-01 — Adopt picker: Enter opens the confirm on every row; the live warning shows only on live rows
 
-- **What:** Enter never adopts. It opens the adopt confirm on every row, and only `y` adopts. The confirm names the folder. The live warning appears only when the transcript is inside the quiet period. One function, `session::adopt::adoptability`, gives the verdict for `create_adopted_session` and the picker.
+- **What:** Enter never adopts. It opens the adopt confirm on every row, and only `y` adopts. The confirm names the folder. The live warning appears only when the transcript is inside the quiet period. One function, `session::adopt::adoptability`, gives the verdict for `create_adopted_session`. The picker does not call it yet, because the picker has no pool.
 - **Why:** #1285: §02.19 wants a confirm before an adopt, and one shared verdict keeps a row from saying adoptable when create refuses.
 - **Section:** `§02.19` Adopt session.
 - **Differs from the target:** (1) the target asks for `⏎ ⏎` (armed, 3s) on live rows; the picker uses one `y`, as it did for live rows before. (2) The confirm names only the folder. The target's CONTINUES, SPEND, WHERE and permission lines need data the picker does not load, and are not built. (3) `adoptability` gives a refusal reason, but the picker does not draw it on each row yet, and rows are not grouped by repo.

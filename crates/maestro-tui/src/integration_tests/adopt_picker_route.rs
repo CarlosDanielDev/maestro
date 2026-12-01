@@ -52,8 +52,6 @@ fn adopted_sessions(app: &App) -> Vec<&crate::session::types::Session> {
         .collect()
 }
 
-/// Adopt the row under the cursor and hand the action to the dispatcher,
-/// the same two steps the event loop runs for a picker Enter.
 /// Enter opens the confirm, then `y` answers it: the adopt action.
 fn enter_then_yes(picker: &mut AdoptPickerScreen) -> ScreenAction {
     assert_eq!(
@@ -64,6 +62,8 @@ fn enter_then_yes(picker: &mut AdoptPickerScreen) -> ScreenAction {
     press(picker, KeyCode::Char('y'))
 }
 
+/// Adopt the row under the cursor and hand the action to the dispatcher,
+/// the same two steps the event loop runs for a picker Enter.
 fn adopt_via_dispatcher(app: &mut App, action: ScreenAction) {
     assert!(
         matches!(action, ScreenAction::AdoptSession { .. }),
