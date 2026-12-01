@@ -61,11 +61,11 @@ impl AdoptPickerScreen {
         self.draw_status_line(f, chunks[3], theme);
 
         if self.confirm_pending() {
-            let directory = self
-                .selected_session()
-                .map(|s| s.cwd.display().to_string())
-                .unwrap_or_default();
-            draw_live_confirm(f, area, theme, &directory);
+            let (directory, live) = match self.selected_session() {
+                Some(s) => (s.cwd.display().to_string(), self.is_live(s)),
+                None => (String::new(), false),
+            };
+            draw_adopt_confirm(f, area, theme, &directory, live);
         }
     }
 
@@ -183,25 +183,45 @@ impl AdoptPickerScreen {
     }
 }
 
-/// The live-session confirm, shared by the picker and the Fleet board. The
+/// The adopt confirm, shared by the picker (every row) and the Fleet board
+/// (live rows only). `live` picks the warning: a transcript touched inside
+/// the quiet period may belong to a session still running elsewhere. The
 /// directory is untrusted transcript data, so it is sanitized here. `[y]` is
 /// the only adopt key.
-pub(crate) fn draw_live_confirm(f: &mut Frame, area: Rect, theme: &Theme, directory: &str) {
+pub(crate) fn draw_adopt_confirm(
+    f: &mut Frame,
+    area: Rect,
+    theme: &Theme,
+    directory: &str,
+    live: bool,
+) {
     let popup = centered_rect(60, 70, area);
     f.render_widget(Clear, popup);
-    let block = theme.styled_block("Session may be live", true);
+    let (title, warning, question) = if live {
+        (
+            "Session may be live",
+            vec![
+                "This transcript was modified recently.",
+                "The session may still be running elsewhere.",
+            ],
+            "Adopt anyway?",
+        )
+    } else {
+        (
+            "Adopt session",
+            vec!["This transcript has been quiet for a while."],
+            "Adopt this session?",
+        )
+    };
+    let block = theme.styled_block(title, true);
     let inner = block.inner(popup);
     f.render_widget(block, popup);
 
-    let lines = vec![
-        Line::from(Span::styled(
-            "This transcript was modified recently.",
-            Style::default().fg(theme.text_primary),
-        )),
-        Line::from(Span::styled(
-            "The session may still be running elsewhere.",
-            Style::default().fg(theme.text_primary),
-        )),
+    let mut lines: Vec<Line> = warning
+        .into_iter()
+        .map(|text| Line::from(Span::styled(text, Style::default().fg(theme.text_primary))))
+        .collect();
+    lines.extend([
         Line::default(),
         Line::from(vec![
             Span::styled("Directory: ", Style::default().fg(theme.text_muted)),
@@ -212,7 +232,7 @@ pub(crate) fn draw_live_confirm(f: &mut Frame, area: Rect, theme: &Theme, direct
         ]),
         Line::default(),
         Line::from(Span::styled(
-            "Adopt anyway?",
+            question,
             Style::default().fg(theme.accent_warning),
         )),
         Line::from(vec![
@@ -221,7 +241,7 @@ pub(crate) fn draw_live_confirm(f: &mut Frame, area: Rect, theme: &Theme, direct
             Span::styled("[any other key]", Style::default().fg(theme.text_muted)),
             Span::raw(" Cancel"),
         ]),
-    ];
+    ]);
     f.render_widget(Paragraph::new(lines).wrap(Wrap { trim: false }), inner);
 }
 

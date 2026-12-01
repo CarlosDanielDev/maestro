@@ -108,10 +108,23 @@ fn esc_clears_filter_first_then_pops() {
     assert_eq!(action, ScreenAction::Pop);
 }
 
+/// Enter never adopts: every row, stale or live, opens the confirm first.
 #[test]
-fn enter_on_stale_row_adopts_immediately() {
+fn adopt_enter_opens_confirm() {
     let mut screen = screen_with(stale_fixtures());
     let action = screen.handle_input(&key_event(KeyCode::Enter), InputMode::Insert);
+    assert_eq!(action, ScreenAction::None, "Enter must not adopt directly");
+    assert!(
+        screen.confirm_pending(),
+        "Enter opens the confirm on a stale row"
+    );
+}
+
+#[test]
+fn confirm_y_adopts_a_stale_row() {
+    let mut screen = screen_with(stale_fixtures());
+    screen.handle_input(&key_event(KeyCode::Enter), InputMode::Insert);
+    let action = screen.handle_input(&key_event(KeyCode::Char('y')), InputMode::Insert);
     match action {
         ScreenAction::AdoptSession {
             agent_session_id,
@@ -131,7 +144,8 @@ fn adopt_turns_empty_title_into_none() {
     let mut sessions = stale_fixtures();
     sessions[0].title = String::new();
     let mut screen = screen_with(sessions);
-    let action = screen.handle_input(&key_event(KeyCode::Enter), InputMode::Insert);
+    screen.handle_input(&key_event(KeyCode::Enter), InputMode::Insert);
+    let action = screen.handle_input(&key_event(KeyCode::Char('y')), InputMode::Insert);
     match action {
         ScreenAction::AdoptSession { title, .. } => assert_eq!(title, None),
         other => panic!("expected AdoptSession, got {other:?}"),
@@ -324,4 +338,28 @@ fn status_line_survives_until_the_next_key() {
     assert_eq!(screen.status(), Some("adoption refused: nope"));
     screen.handle_input(&key_event(KeyCode::Down), InputMode::Insert);
     assert_eq!(screen.status(), None);
+}
+
+/// `y` types into the filter in the list view, so the footer shows `y` only
+/// while the confirm is open.
+#[test]
+fn footer_shows_y_adopt_only_while_the_confirm_is_open() {
+    let mut screen = screen_with(stale_fixtures());
+    let list = screen.footer_hints();
+    assert!(
+        !list.contains(&("y", "Adopt")),
+        "list view must not advertise y: {list:?}"
+    );
+    assert!(list.contains(&("Enter", "Confirm")), "list view: {list:?}");
+
+    screen.handle_input(&key_event(KeyCode::Enter), InputMode::Insert);
+    let confirm = screen.footer_hints();
+    assert!(
+        confirm.contains(&("y", "Adopt")),
+        "confirm view must show y: {confirm:?}"
+    );
+    assert!(
+        confirm.contains(&("Esc", "Cancel")),
+        "confirm view: {confirm:?}"
+    );
 }

@@ -439,6 +439,11 @@ pub fn draw(f: &mut Frame, app: &mut App) {
                 screen.draw(f, chunks[1], &theme);
             }
         }
+        TuiMode::Network => {
+            if let Some(ref mut screen) = app.screen_state.network_screen {
+                screen.draw(f, chunks[1], &theme);
+            }
+        }
         TuiMode::Session { id, view } => {
             crate::tui::screens::session::draw(f, app, id, view, chunks[1], &theme, spinner_tick);
         }
@@ -838,6 +843,11 @@ pub(super) fn active_screen(app: &App) -> Option<&dyn Screen> {
         TuiMode::ReleaseNotes => app
             .screen_state
             .release_notes_screen
+            .as_ref()
+            .map(|s| s as &dyn Screen),
+        TuiMode::Network => app
+            .screen_state
+            .network_screen
             .as_ref()
             .map(|s| s as &dyn Screen),
         TuiMode::CiErrorReview => app

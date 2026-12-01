@@ -103,7 +103,8 @@ fn all_modes() -> Vec<TuiMode> {
             | TuiMode::TeamWizard
             | TuiMode::BudgetPreSpawn { .. }
             | TuiMode::AdoptPicker
-            | TuiMode::FleetBoard => {}
+            | TuiMode::FleetBoard
+            | TuiMode::Network => {}
         }
     }
     modes

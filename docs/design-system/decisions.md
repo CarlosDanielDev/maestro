@@ -22,6 +22,15 @@ first. One entry per decision.
 
 ---
 
+## 2026-12-01 — Adopt picker: Enter opens the confirm on every row; the live warning shows only on live rows
+
+- **What:** Enter never adopts. It opens the adopt confirm on every row, and only `y` adopts. The confirm names the folder. The live warning appears only when the transcript is inside the quiet period. One function, `session::adopt::adoptability`, gives the verdict for `create_adopted_session`. The picker does not call it yet, because the picker has no pool.
+- **Why:** #1285: §02.19 wants a confirm before an adopt, and one shared verdict keeps a row from saying adoptable when create refuses.
+- **Section:** `§02.19` Adopt session.
+- **Differs from the target:** (1) the target asks for `⏎ ⏎` (armed, 3s) on live rows; the picker uses one `y`, as it did for live rows before. (2) The confirm names only the folder. The target's CONTINUES, SPEND, WHERE and permission lines need data the picker does not load, and are not built. (3) `adoptability` gives a refusal reason, but the picker does not draw it on each row yet, and rows are not grouped by repo.
+- **Rejected:** keeping a direct adopt for stale rows (the target and #1285 both say Enter must not adopt). Two checks, one for display and one for create: they drift, and a row can say adoptable when create refuses.
+- **Source:** #1285.
+
 ## 2026-12-01 — One Run summary draws both paths; keys and dismissal unchanged, follow-up needed
 
 - **What:** the completion overlay is gone. `TuiMode::CompletionSummary` draws the Run summary renderer (`session_summary::draw_session_summary`, title "Run summary (N sessions)" or "(1 session)"), full area, the same renderer `TuiMode::SessionSummary` uses. Sessions that failed, have gate failures or an error start expanded, and a retained worktree shows its path. Every session with a PR shows its link on its own line, because no key expands a row there. The completion path draws no selection marker or expand icon. The footer keys follow the path: success or failed-gates keys, built by `ui::completion_footer_spans`.
@@ -987,3 +996,12 @@ first. One entry per decision.
 - **Differs from the target:** (1) the shared `transcript_row` widget, the state glyph and word, the one-word source, the preview pane, the toolbar counts, the `files n of N` progress, the NORMAL mode with `/`, and the group headers as sticky rows are not built; the issue's Expected Behavior and the target name them, #1275's Done-when does not. (2) Group headers are plain text.
 - **Rejected:** a cancellable scan: the thread runs to the end of the walk, and its events are dropped by scan id.
 - **Source:** #1275, #1092, #1067.
+
+## 2026-12-01 — Network diagnostics is a crumb screen (`TuiMode::Network`), and it shows only a probe's measured latency
+
+- **What:** palette `network` pushes `TuiMode::Network` (`screens/network/`). The screen is bordered `Network diagnostics` with a `GitHub API` row. A probe result shows as `<n> ms`; with no result the row says `not measured: no probe runs in this build yet` and shows no number. `NetworkProbe` is the injected source (tests pass a fake); the app passes `NoProbe`. The probe is read once in `NetworkScreen::new`, so a draw never measures. Esc pops back.
+- **Why:** #1491: the `network` toast ("not built yet") was the only entry. The owner's rule is never to show synthetic numbers as real, so the screen shows no number until a probe measures one.
+- **Section:** the flow-map node `start.network` in `docs/design-system/index.html` (its `keymap` section; the palette entry).
+- **Differs from the target:** the flow map marks `start.network` as an `overlay`; the code is a crumb screen, as the 2026-12-01 Guards entry above already recommended. No real probe ships here (no GitHub reachability, auth or latency measurement), so the screen always says "not measured" in the app. The Landing `w` chart and `network_rates(tick)` are unchanged and still draw formula numbers.
+- **Rejected:** an overlay on the palette (a new modal state, and Esc would need its own path); a Dashboard `View` (the Usage views are for session numbers, and a probe would sit under the wrong lens); a real probe in this change (the issue's Done-when names only the palette entry and a fake probe).
+- **Source:** #1491.
