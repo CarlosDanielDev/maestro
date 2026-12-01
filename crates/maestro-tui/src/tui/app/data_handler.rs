@@ -451,7 +451,21 @@ impl App {
             }
             TuiDataEvent::PullRequests(Ok(prs)) => {
                 self.note_gh_auth_ok();
+                let links: Vec<crate::tui::screens::pr_review::session::SessionLink> = self
+                    .pool
+                    .all_sessions()
+                    .into_iter()
+                    .filter_map(|s| {
+                        Some(crate::tui::screens::pr_review::session::SessionLink {
+                            issue_number: s.issue_number?,
+                            model: s.model.clone(),
+                            cost_usd: s.cost_usd,
+                            worktree: s.worktree_path.clone(),
+                        })
+                    })
+                    .collect();
                 if let Some(ref mut screen) = self.screen_state.pr_review_screen {
+                    screen.set_sessions(links);
                     screen.set_prs(prs);
                 }
             }
@@ -477,6 +491,38 @@ impl App {
                     screen.set_done();
                 }
             }
+            TuiDataEvent::PrWriteFinished {
+                label,
+                pr_number,
+                result: Ok(()),
+            } => {
+                self.note_gh_auth_ok();
+                self.activity_log.push_simple(
+                    "PR Review".into(),
+                    format!("PR {label} #{pr_number} done"),
+                    LogLevel::Info,
+                );
+                if let Some(ref mut screen) = self.screen_state.pr_review_screen {
+                    screen.write_succeeded(label, pr_number);
+                }
+                self.pending_commands
+                    .push(super::types::TuiCommand::FetchOpenPrs);
+            }
+            TuiDataEvent::PrWriteFinished {
+                label,
+                pr_number,
+                result: Err(e),
+            } => {
+                self.check_gh_auth_error(&e);
+                self.activity_log.push_simple(
+                    "PR Review".into(),
+                    format!("PR {label} #{pr_number} failed: {e}"),
+                    LogLevel::Error,
+                );
+                if let Some(ref mut screen) = self.screen_state.pr_review_screen {
+                    screen.write_failed(label, &format!("{e}"));
+                }
+            }
             TuiDataEvent::PrReviewSubmitted(Err(e)) => {
                 self.check_gh_auth_error(&e);
                 self.activity_log.push_simple(
@@ -485,6 +531,8 @@ impl App {
                     LogLevel::Error,
                 );
                 if let Some(ref mut screen) = self.screen_state.pr_review_screen {
+                    // The POST ran, so the armed state is Working; re-arm for a retry.
+                    screen.write_failed("Review", &format!("{e}"));
                     screen.set_error(&format!("{}", e));
                 }
             }

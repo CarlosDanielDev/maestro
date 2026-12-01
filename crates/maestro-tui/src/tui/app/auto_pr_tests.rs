@@ -76,6 +76,11 @@ fn make_pr(number: u64, head_branch: &str) -> PullRequest {
         additions: 0,
         deletions: 0,
         changed_files: 0,
+        merge_state_status: String::new(),
+        review_decision: String::new(),
+        checks: Vec::new(),
+        head_ref_oid: String::new(),
+        created_at: String::new(),
     }
 }
 

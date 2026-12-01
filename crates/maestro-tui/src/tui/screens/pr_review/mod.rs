@@ -1,11 +1,18 @@
 pub mod actions;
 pub mod concerns;
 mod draw;
+mod draw_gate;
+mod draw_submit;
+pub mod groups;
+pub mod modal;
+pub mod session;
 pub mod types;
 
 pub use types::*;
 
+use crate::provider::merge_gate::check_failed;
 use crate::provider::types::{PullRequest, ReviewEvent};
+use crate::tui::ds::armed::{ArmedEnter, EnterOutcome};
 use crate::tui::navigation::InputMode;
 use crate::tui::navigation::keymap::{KeyBinding, KeyBindingGroup, KeymapProvider};
 use crate::tui::theme::Theme;
@@ -13,6 +20,9 @@ use crossterm::event::{Event, KeyCode, KeyEvent, KeyEventKind};
 use ratatui::{Frame, layout::Rect};
 
 use super::{Screen, ScreenAction};
+use modal::{MergeDialog, PrModal};
+use session::SessionLink;
+use std::time::Instant;
 
 pub struct PrReviewScreen {
     pub step: PrReviewStep,
@@ -23,10 +33,18 @@ pub struct PrReviewScreen {
     pub form: ReviewForm,
     pub error: Option<String>,
     pub spinner_tick: usize,
-    /// Poka-yoke (#1021): armed by the first Enter on an Approve/Request-changes
-    /// review; the GitHub POST only fires on a second Enter. Editing the body or
-    /// switching the event type disarms it.
-    pub pending_submit: bool,
+    /// Armed-Enter (02.12) for the review or comment POST: the first Enter
+    /// arms, a second Enter within 3s posts. Editing the body or switching
+    /// the event type disarms it.
+    pub submit_armed: ArmedEnter,
+    /// Merge or re-run dialog, drawn over the detail screen.
+    pub modal: Option<PrModal>,
+    /// Maestro sessions, to join a PR from `maestro/issue-N` to its session.
+    pub sessions: Vec<SessionLink>,
+    /// A GitHub write (review, merge or re-run) is running. Other writes wait.
+    pub write_in_flight: bool,
+    /// One line about the last write: running, done, or why it did not start.
+    pub status: Option<String>,
 }
 
 impl PrReviewScreen {
@@ -40,7 +58,11 @@ impl PrReviewScreen {
             form: ReviewForm::default(),
             error: None,
             spinner_tick: 0,
-            pending_submit: false,
+            submit_armed: ArmedEnter::new(),
+            modal: None,
+            sessions: Vec::new(),
+            write_in_flight: false,
+            status: None,
         }
     }
 
@@ -49,11 +71,16 @@ impl PrReviewScreen {
         self.spinner_tick = self.spinner_tick.wrapping_add(1);
     }
 
+    pub fn set_sessions(&mut self, sessions: Vec<SessionLink>) {
+        self.sessions = sessions;
+    }
+
     pub fn set_spinner_context(&mut self, spinner_tick: usize) {
         self.spinner_tick = spinner_tick;
     }
 
-    pub fn set_prs(&mut self, prs: Vec<PullRequest>) {
+    pub fn set_prs(&mut self, mut prs: Vec<PullRequest>) {
+        prs.sort_by_key(groups::group_of);
         self.prs = prs;
         self.selected = 0;
         self.error = None;
@@ -76,6 +103,8 @@ impl PrReviewScreen {
     }
 
     pub fn set_done(&mut self) {
+        self.write_in_flight = false;
+        self.submit_armed.reset();
         self.step = PrReviewStep::Done;
     }
 
@@ -92,8 +121,99 @@ impl PrReviewScreen {
         self.error = None;
     }
 
+    /// Refuses while a write runs: the status line says why.
+    fn start_dialog(&mut self, modal: PrModal) {
+        if self.write_in_flight {
+            self.status = Some("A write is still running. Wait for it to finish.".to_string());
+            return;
+        }
+        self.modal = Some(modal);
+    }
+
+    fn open_merge_dialog(&mut self, pr: &PullRequest) {
+        self.start_dialog(PrModal::Merge(MergeDialog::open(pr)));
+    }
+
+    fn handle_modal_input(&mut self, code: KeyCode) -> ScreenAction {
+        if code == KeyCode::Esc {
+            self.modal = None;
+            return ScreenAction::None;
+        }
+        if code != KeyCode::Enter {
+            // `disarm` keeps a Blocked dialog blocked: any key must not unblock it.
+            match self.modal.as_mut() {
+                Some(PrModal::Merge(dialog)) => dialog.armed.disarm(),
+                Some(PrModal::Rerun { armed, .. }) => armed.disarm(),
+                None => {}
+            }
+            return ScreenAction::None;
+        }
+        let now = Instant::now();
+        let action = match self.modal.as_mut() {
+            Some(PrModal::Merge(dialog)) => match dialog.armed.on_enter(now) {
+                EnterOutcome::Commit => Some(ScreenAction::MergePr {
+                    pr_number: dialog.pr_number,
+                    head_sha: dialog.head_sha.clone(),
+                }),
+                _ => None,
+            },
+            Some(PrModal::Rerun {
+                pr_number,
+                run_id,
+                armed,
+            }) => match armed.on_enter(now) {
+                EnterOutcome::Commit => Some(ScreenAction::RerunFailedChecks {
+                    pr_number: *pr_number,
+                    run_id: *run_id,
+                }),
+                _ => None,
+            },
+            None => None,
+        };
+        match action {
+            Some(action) => {
+                self.modal = None;
+                self.write_in_flight = true;
+                self.status = Some(match &action {
+                    ScreenAction::MergePr { pr_number, .. } => format!("Merging #{pr_number}..."),
+                    ScreenAction::RerunFailedChecks { pr_number, .. } => {
+                        format!("Re-running failed checks of #{pr_number}...")
+                    }
+                    _ => String::new(),
+                });
+                action
+            }
+            None => ScreenAction::None,
+        }
+    }
+
+    /// A write finished with success. A merge leaves the detail: the PR is gone.
+    pub fn write_succeeded(&mut self, label: &str, pr_number: u64) {
+        self.write_in_flight = false;
+        self.submit_armed.reset();
+        if label == "merge" {
+            self.current_pr = None;
+            self.step = PrReviewStep::PrList;
+            self.status = Some(format!("Merged #{pr_number}. The list will refresh."));
+        } else {
+            self.status = Some(format!("Re-run started for #{pr_number}."));
+        }
+    }
+
+    /// A write finished with an error: nothing ran, so the user can try again.
+    pub fn write_failed(&mut self, label: &str, error: &str) {
+        self.write_in_flight = false;
+        self.submit_armed.reset();
+        self.status = Some(format!("{label} failed: {error}"));
+    }
+
     fn handle_pr_list_input(&mut self, code: KeyCode) -> ScreenAction {
         match code {
+            KeyCode::Char('M') => {
+                if let Some(pr) = self.prs.get(self.selected).cloned() {
+                    self.open_merge_dialog(&pr);
+                }
+            }
             KeyCode::Char('j') | KeyCode::Down
                 if !self.prs.is_empty() && self.selected < self.prs.len() - 1 =>
             {
@@ -126,6 +246,12 @@ impl PrReviewScreen {
             KeyCode::Char('r') => {
                 self.open_submit_form();
             }
+            KeyCode::Char('M') => {
+                if let Some(pr) = self.current_pr.clone() {
+                    self.open_merge_dialog(&pr);
+                }
+            }
+            KeyCode::Char('R') => self.open_rerun_dialog(),
             KeyCode::Esc => {
                 self.step = PrReviewStep::PrList;
             }
@@ -134,51 +260,77 @@ impl PrReviewScreen {
         ScreenAction::None
     }
 
+    /// `R`: re-run the failed jobs of the first failed check that has a run id.
+    fn open_rerun_dialog(&mut self) {
+        let run_id = self.current_pr.as_ref().and_then(|pr| {
+            pr.checks
+                .iter()
+                .filter(|c| check_failed(c))
+                .find_map(|c| c.run_id())
+        });
+        match run_id {
+            Some(run_id) => {
+                let pr_number = self.current_pr.as_ref().map_or(0, |pr| pr.number);
+                self.start_dialog(PrModal::Rerun {
+                    pr_number,
+                    run_id,
+                    armed: ArmedEnter::new(),
+                })
+            }
+            None => self.error = Some("No failed check run to re-run on this PR.".to_string()),
+        }
+    }
+
     fn handle_submit_review_input(&mut self, code: KeyCode) -> ScreenAction {
+        if self.write_in_flight {
+            // The POST is running: no edit or second Enter until it returns.
+            return ScreenAction::None;
+        }
         match code {
             KeyCode::Tab => {
                 self.form.event = self.form.event.next();
-                self.pending_submit = false;
+                self.submit_armed.reset();
                 self.error = None;
             }
             KeyCode::BackTab => {
                 self.form.event = self.form.event.prev();
-                self.pending_submit = false;
+                self.submit_armed.reset();
                 self.error = None;
             }
             KeyCode::Backspace => {
                 self.form.body.pop();
-                self.pending_submit = false;
+                self.submit_armed.reset();
                 self.error = None;
             }
             KeyCode::Enter => {
-                // Poka-yoke (#1021): Request-changes needs a body, and both
-                // Approve and Request-changes need a second Enter to confirm
-                // before the review is POSTed to GitHub. Comment submits directly.
+                // Poka-yoke (#1021): Request-changes needs a body. Every review
+                // type and a comment arm on the first Enter and post on the second.
                 if self.form.event == ReviewEvent::RequestChanges
                     && self.form.body.trim().is_empty()
                 {
-                    self.pending_submit = false;
+                    self.submit_armed.reset();
                     self.error = Some("Request changes needs a non-empty body.".to_string());
                     return ScreenAction::None;
                 }
-                let needs_confirm = matches!(
-                    self.form.event,
-                    ReviewEvent::Approve | ReviewEvent::RequestChanges
-                );
-                if needs_confirm && !self.pending_submit {
-                    self.pending_submit = true;
-                    self.error = Some(match self.form.event {
-                        ReviewEvent::Approve => {
-                            "Press Enter again to confirm APPROVE on this PR.".to_string()
-                        }
-                        _ => "Press Enter again to confirm REQUEST CHANGES on this PR.".to_string(),
-                    });
-                    return ScreenAction::None;
+                match self.submit_armed.on_enter(Instant::now()) {
+                    EnterOutcome::Armed => {
+                        self.error = Some(format!(
+                            "Press Enter again to post {} on this PR.",
+                            self.form.event.label().to_uppercase()
+                        ));
+                        return ScreenAction::None;
+                    }
+                    EnterOutcome::Ignored => return ScreenAction::None,
+                    EnterOutcome::Commit => {}
                 }
-                self.pending_submit = false;
                 self.error = None;
                 if let Some(ref pr) = self.current_pr {
+                    self.write_in_flight = true;
+                    self.status = Some(format!(
+                        "Posting {} on #{}...",
+                        self.form.event.label(),
+                        pr.number
+                    ));
                     return ScreenAction::SubmitPrReview {
                         pr_number: pr.number,
                         event: self.form.event,
@@ -187,13 +339,13 @@ impl PrReviewScreen {
                 }
             }
             KeyCode::Esc => {
-                self.pending_submit = false;
+                self.submit_armed.reset();
                 self.error = None;
                 self.step = PrReviewStep::PrDetail;
             }
             KeyCode::Char(c) => {
                 self.form.body.push(c);
-                self.pending_submit = false;
+                self.submit_armed.reset();
                 self.error = None;
             }
             _ => {}
@@ -298,6 +450,9 @@ impl Screen for PrReviewScreen {
             ..
         }) = event
         {
+            if self.modal.is_some() {
+                return self.handle_modal_input(*code);
+            }
             match self.step {
                 PrReviewStep::Loading => {
                     if *code == KeyCode::Esc {
@@ -343,6 +498,7 @@ impl Default for PrReviewScreen {
 mod tests {
     use super::*;
     use crate::provider::types::ReviewEvent;
+    use crate::tui::ds::armed::ArmedState;
     use crate::tui::screens::test_helpers::key_event;
     use crossterm::event::KeyCode;
 
@@ -362,6 +518,11 @@ mod tests {
             additions: 10,
             deletions: 5,
             changed_files: 3,
+            merge_state_status: String::new(),
+            review_decision: String::new(),
+            checks: Vec::new(),
+            head_ref_oid: String::new(),
+            created_at: String::new(),
         }
     }
 
@@ -688,7 +849,7 @@ mod tests {
         screen.form.body = "LGTM".to_string();
         let action = screen.handle_input(&key_event(KeyCode::Enter), InputMode::Insert);
         assert_eq!(action, ScreenAction::None, "first Enter must not POST");
-        assert!(screen.pending_submit);
+        assert!(matches!(screen.submit_armed.state(), ArmedState::Armed(_)));
         assert!(screen.error.is_some(), "shows a confirm prompt");
     }
 
@@ -703,7 +864,7 @@ mod tests {
             ScreenAction::None,
             "empty-body request-changes must not POST"
         );
-        assert!(!screen.pending_submit);
+        assert!(!matches!(screen.submit_armed.state(), ArmedState::Armed(_)));
         assert!(screen.error.is_some());
     }
 
@@ -714,7 +875,7 @@ mod tests {
         screen.form.body = "needs work".to_string();
         let first = screen.handle_input(&key_event(KeyCode::Enter), InputMode::Insert);
         assert_eq!(first, ScreenAction::None);
-        assert!(screen.pending_submit);
+        assert!(matches!(screen.submit_armed.state(), ArmedState::Armed(_)));
         let second = screen.handle_input(&key_event(KeyCode::Enter), InputMode::Insert);
         assert_eq!(
             second,
@@ -727,10 +888,12 @@ mod tests {
     }
 
     #[test]
-    fn submit_review_comment_submits_without_confirm() {
+    fn submit_review_comment_arms_then_submits() {
         let mut screen = screen_at_submit_review();
         screen.form.event = ReviewEvent::Comment;
         screen.form.body = "note".to_string();
+        let first = screen.handle_input(&key_event(KeyCode::Enter), InputMode::Insert);
+        assert_eq!(first, ScreenAction::None, "a comment is armed too (02.12)");
         let action = screen.handle_input(&key_event(KeyCode::Enter), InputMode::Insert);
         assert_eq!(
             action,
@@ -743,15 +906,15 @@ mod tests {
     }
 
     #[test]
-    fn submit_review_editing_body_disarms_pending_submit() {
+    fn submit_review_editing_body_disarms_submit() {
         let mut screen = screen_at_submit_review();
         screen.form.event = ReviewEvent::Approve;
         screen.form.body = "ok".to_string();
         screen.handle_input(&key_event(KeyCode::Enter), InputMode::Insert); // arm
-        assert!(screen.pending_submit);
+        assert!(matches!(screen.submit_armed.state(), ArmedState::Armed(_)));
         screen.handle_input(&key_event(KeyCode::Char('!')), InputMode::Insert);
         assert!(
-            !screen.pending_submit,
+            !matches!(screen.submit_armed.state(), ArmedState::Armed(_)),
             "editing the body cancels the armed submit"
         );
     }
@@ -841,3 +1004,6 @@ mod tests {
         assert_eq!(screen.desired_input_mode(), Some(InputMode::Normal));
     }
 }
+
+#[cfg(test)]
+mod write_tests;

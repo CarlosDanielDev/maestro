@@ -7,6 +7,9 @@ pub use super::terms::{
     provider_milestone_label,
 };
 
+mod pr_check;
+pub use pr_check::PrCheck;
+
 static BLOCKED_BY_RE: OnceLock<regex::Regex> = OnceLock::new();
 
 fn blocked_by_regex() -> &'static regex::Regex {
@@ -223,6 +226,19 @@ pub struct PullRequest {
     pub deletions: u64,
     #[serde(default)]
     pub changed_files: u64,
+    /// `mergeStateStatus` from gh (CLEAN, BLOCKED, BEHIND, DIRTY, ...). Empty when not fetched.
+    #[serde(default)]
+    pub merge_state_status: String,
+    /// `reviewDecision` from gh (APPROVED, CHANGES_REQUESTED, REVIEW_REQUIRED). Empty when none.
+    #[serde(default)]
+    pub review_decision: String,
+    /// `statusCheckRollup` from gh: one entry per check run or commit status.
+    #[serde(default)]
+    pub checks: Vec<PrCheck>,
+    #[serde(default)]
+    pub head_ref_oid: String,
+    #[serde(default)]
+    pub created_at: String,
 }
 
 /// CI check status for a pull request or branch.
@@ -360,40 +376,4 @@ impl ReviewEvent {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn provider_kind_default_is_github() {
-        assert_eq!(ProviderKind::default(), ProviderKind::Github);
-    }
-
-    #[test]
-    fn provider_kind_serializes_github() {
-        let s = serde_json::to_string(&ProviderKind::Github).unwrap();
-        assert_eq!(s, "\"github\"");
-    }
-
-    #[test]
-    fn provider_kind_serializes_azure_devops() {
-        let s = serde_json::to_string(&ProviderKind::AzureDevops).unwrap();
-        assert_eq!(s, "\"azure_devops\"");
-    }
-
-    #[test]
-    fn provider_kind_deserializes_github() {
-        let k: ProviderKind = serde_json::from_str("\"github\"").unwrap();
-        assert_eq!(k, ProviderKind::Github);
-    }
-
-    #[test]
-    fn provider_kind_deserializes_azure_devops() {
-        let k: ProviderKind = serde_json::from_str("\"azure_devops\"").unwrap();
-        assert_eq!(k, ProviderKind::AzureDevops);
-    }
-
-    #[test]
-    fn provider_kind_unknown_returns_err() {
-        assert!(serde_json::from_str::<ProviderKind>("\"gitlab\"").is_err());
-    }
-}
+mod tests;

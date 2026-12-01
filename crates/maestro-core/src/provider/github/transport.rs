@@ -32,7 +32,7 @@ use errors::{
 };
 
 /// JSON fields requested from `gh pr list/view`.
-pub(super) const PR_JSON_FIELDS: &str = "number,title,body,state,url,headRefName,baseRefName,author,labels,isDraft,mergeable,additions,deletions,changedFiles";
+pub(super) const PR_JSON_FIELDS: &str = "number,title,body,state,url,headRefName,baseRefName,author,labels,isDraft,mergeable,additions,deletions,changedFiles,mergeStateStatus,reviewDecision,statusCheckRollup,headRefOid,createdAt";
 
 /// Outcome of a `create_milestone` / `create_issue` call. Tells callers
 /// whether a new artifact was freshly created or an existing one was
@@ -93,6 +93,14 @@ pub trait RepoProvider: Send + Sync {
     #[allow(dead_code)] // Reason: PR detail view — currently PR data comes from list
     async fn get_pr(&self, number: u64) -> Result<PullRequest>;
     async fn submit_pr_review(&self, pr_number: u64, event: ReviewEvent, body: &str) -> Result<()>;
+    /// Squash-merge a PR, failing if its head moved since `head_sha` was read.
+    async fn merge_pr_at_head(&self, _pr_number: u64, _head_sha: &str) -> Result<()> {
+        anyhow::bail!("merging a pull request is not supported by this provider")
+    }
+    /// Re-run only the failed jobs of one Actions run.
+    async fn rerun_failed_checks(&self, _run_id: u64) -> Result<()> {
+        anyhow::bail!("re-running checks is not supported by this provider")
+    }
     async fn list_labels(&self) -> Result<Vec<String>>;
     async fn create_label(&self, name: &str, color: &str) -> Result<()>;
     async fn patch_milestone_description(
@@ -195,6 +203,12 @@ impl<T: RepoProvider + ?Sized> RepoProvider for &T {
     async fn merge_pr(&self, pr_number: u64, method: MergeMethod) -> Result<()> {
         (**self).merge_pr(pr_number, method).await
     }
+    async fn merge_pr_at_head(&self, pr_number: u64, head_sha: &str) -> Result<()> {
+        (**self).merge_pr_at_head(pr_number, head_sha).await
+    }
+    async fn rerun_failed_checks(&self, run_id: u64) -> Result<()> {
+        (**self).rerun_failed_checks(run_id).await
+    }
 }
 
 /// Blanket impl: if T: RepoProvider, then Box<T> is also a RepoProvider.
@@ -283,5 +297,11 @@ impl<T: RepoProvider + ?Sized> RepoProvider for Box<T> {
     }
     async fn merge_pr(&self, pr_number: u64, method: MergeMethod) -> Result<()> {
         (**self).merge_pr(pr_number, method).await
+    }
+    async fn merge_pr_at_head(&self, pr_number: u64, head_sha: &str) -> Result<()> {
+        (**self).merge_pr_at_head(pr_number, head_sha).await
+    }
+    async fn rerun_failed_checks(&self, run_id: u64) -> Result<()> {
+        (**self).rerun_failed_checks(run_id).await
     }
 }
