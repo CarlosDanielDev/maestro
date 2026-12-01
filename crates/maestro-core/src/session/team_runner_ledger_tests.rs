@@ -243,3 +243,26 @@ async fn run_ledger_run_end_has_run_fields() {
     assert_eq!(sessions[0]["model"], "claude-opus", "ledger: {text}");
     assert_eq!(sessions[1]["branch"], "maestro/issue-11", "ledger: {text}");
 }
+
+#[tokio::test]
+async fn run_ledger_pr_only_when_pr_opened() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let path = dir.path().join("run.jsonl");
+    // Only issue 10 opened a PR; issue 11 finished with no PR.
+    let launcher = Arc::new(FakeLauncher::new().with_pr(10, 100));
+    run_team_recorded(
+        Arc::clone(&launcher) as Arc<dyn TeamLauncher>,
+        two_issue_scheduler(),
+        "app-default".to_string(),
+        CancellationToken::new(),
+        RunLedger::new(path.clone()),
+    )
+    .await;
+    let text = std::fs::read_to_string(&path).expect("ledger file");
+    let prs: Vec<&str> = text
+        .lines()
+        .filter(|l| l.contains(r#""event":"pr""#))
+        .collect();
+    assert_eq!(prs.len(), 1, "ledger: {text}");
+    assert!(prs[0].contains(r#""issue":10"#), "ledger: {text}");
+}
