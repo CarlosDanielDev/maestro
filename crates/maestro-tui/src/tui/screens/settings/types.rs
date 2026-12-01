@@ -116,6 +116,9 @@ pub struct SettingsScreen {
     pub config: Config,
     pub(super) original_config: Config,
     pub config_path: Option<std::path::PathBuf>,
+    /// The file text as this screen last loaded or saved it. A different
+    /// file on disk blocks the save (#1278).
+    pub(super) loaded_text: Option<String>,
     pub(super) active_tab: usize,
     pub(super) field_index: usize,
     pub(crate) fields_per_tab: Vec<Vec<SettingsField>>,

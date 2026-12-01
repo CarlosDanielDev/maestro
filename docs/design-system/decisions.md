@@ -931,3 +931,12 @@ first. One entry per decision.
 - **ADR (diff the real writer's output against disk):** the diff is `save_into_str(disk_text)` against `disk_text`, not a re-serialised config. Only the writer's output shows which comments and key order survive, so the review shows the change that will land.
 - **Differs from the target:** no effect column (live, restart, new sessions), no "not in this save" section, no grouping by table, and no pending-changes panel. The diff is one flat list. The diff shows at most 500 lines (the milestone-health cap) and a notice says so.
 - **Source:** #1278.
+
+## 2026-12-01 — A file changed on disk since load blocks the Settings save
+
+- **What:** the screen keeps the file text it loaded (or last saved). Before the review opens, and again before the armed save writes, a different file on disk refuses the save with `"<path> changed on disk since it was loaded; reload Settings before saving"`. The file is left as it is.
+- **Why:** #1278 (Done-when item 4). Saving over an edit made outside Settings drops that edit.
+- **Section:** `§02.15` Settings, "Review changes (⌃S)" and the save-state line in the CrumbBar.
+- **ADR (compare text, not mtime):** the check compares the file text with the text loaded, not its modified time. A save that rewrites the same text does not count as a change, and an editor that touches the file without changing it does not block the save.
+- **Differs from the target:** the block says reload, but Settings has no reload action yet, so the user reopens the screen. No "reload or keep mine" choice.
+- **Source:** #1278.

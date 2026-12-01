@@ -27,6 +27,9 @@ impl SettingsScreen {
         let Some(path) = self.config_path.clone() else {
             return self.commit_save();
         };
+        if self.disk_changed_since_load(&path) {
+            return self.report_save_error(stale_file_error(&path));
+        }
         match self.review_diff(&path) {
             Ok((lines, truncated)) => {
                 self.save_review = Some(super::types::SaveReview {
@@ -99,8 +102,19 @@ impl SettingsScreen {
         ScreenAction::None
     }
 
+    /// True when the file on disk is not the text this screen loaded or
+    /// last saved. Saving over it would drop someone else's edit (#1278).
+    fn disk_changed_since_load(&self, path: &std::path::Path) -> bool {
+        std::fs::read_to_string(path).ok() != self.loaded_text
+    }
+
     /// Writes the config. Success promotes the preview; failure shows the error.
     fn commit_save(&mut self) -> ScreenAction {
+        if let Some(path) = self.config_path.clone()
+            && self.disk_changed_since_load(&path)
+        {
+            return self.report_save_error(stale_file_error(&path));
+        }
         match self.save_config() {
             Ok(()) => {
                 let config = self.config.clone();
@@ -122,6 +136,14 @@ impl SettingsScreen {
             level: crate::tui::activity_log::LogLevel::Error,
         }
     }
+}
+
+/// The save is refused because the file changed on disk after it was loaded.
+fn stale_file_error(path: &std::path::Path) -> anyhow::Error {
+    anyhow::anyhow!(
+        "{} changed on disk since it was loaded; reload Settings before saving",
+        path.display()
+    )
 }
 
 impl Screen for SettingsScreen {

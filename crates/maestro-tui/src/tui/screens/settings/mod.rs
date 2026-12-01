@@ -52,6 +52,7 @@ impl SettingsScreen {
             original_config: config.clone(),
             config,
             config_path: None,
+            loaded_text: None,
             // Open on the first alphabetical tab so the sidebar selection
             // matches the visible order from the moment the screen opens.
             active_tab: SettingsTab::ALPHABETICAL_INDICES[0],
@@ -80,6 +81,7 @@ impl SettingsScreen {
     }
 
     pub fn with_config_path(mut self, path: std::path::PathBuf) -> Self {
+        self.loaded_text = std::fs::read_to_string(&path).ok();
         self.config_path = Some(path);
         self
     }
@@ -164,6 +166,7 @@ impl SettingsScreen {
         self.config
             .save(path)
             .with_context(|| format!("saving settings to {}", path.display()))?;
+        self.loaded_text = std::fs::read_to_string(path).ok();
         self.original_config = self.config.clone();
         self.save_flash = Some(std::time::Instant::now());
         self.save_error_flash = None;

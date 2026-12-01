@@ -42,3 +42,45 @@ fn settings_save_review_armed() {
         "the reviewed value must reach the file"
     );
 }
+
+/// A file changed on disk since the screen loaded it is not overwritten (#1278).
+#[test]
+fn settings_save_blocked_on_disk_change() {
+    // Changed before Ctrl+S: no review, and the block says why.
+    let (mut screen, file) = screen_with_config_path();
+    screen.config.budget.total_usd = 99.0;
+    let theirs = format!(
+        "{}\n# edited by someone else\n",
+        std::fs::read_to_string(file.path()).unwrap()
+    );
+    std::fs::write(file.path(), &theirs).unwrap();
+    let action = press(&mut screen, KeyCode::Char('s'), KeyModifiers::CONTROL);
+    assert!(matches!(action, ScreenAction::LogActivity { .. }));
+    assert!(
+        screen.save_review.is_none(),
+        "a changed file must not open the review"
+    );
+    assert!(screen.save_error_flash.is_some(), "the block must say why");
+    assert_eq!(std::fs::read_to_string(file.path()).unwrap(), theirs);
+
+    // Changed after the review opened: the armed Enter is blocked too.
+    let (mut screen, file) = screen_with_config_path();
+    screen.config.budget.total_usd = 99.0;
+    press(&mut screen, KeyCode::Char('s'), KeyModifiers::CONTROL);
+    assert!(
+        screen.save_review.is_some(),
+        "setup: review opens on an unchanged file"
+    );
+    let theirs = format!(
+        "{}# changed after review\n",
+        std::fs::read_to_string(file.path()).unwrap()
+    );
+    std::fs::write(file.path(), &theirs).unwrap();
+    press(&mut screen, KeyCode::Enter, KeyModifiers::NONE);
+    press(&mut screen, KeyCode::Enter, KeyModifiers::NONE);
+    assert!(
+        screen.save_error_flash.is_some(),
+        "the second Enter must be blocked"
+    );
+    assert_eq!(std::fs::read_to_string(file.path()).unwrap(), theirs);
+}
