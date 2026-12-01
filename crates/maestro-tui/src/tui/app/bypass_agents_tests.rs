@@ -92,13 +92,23 @@ pub(super) async fn press(app: &mut App, code: KeyCode) {
 }
 
 /// Ctrl+S, then the armed Enter twice: the reviewed save runs (#1278).
+/// Each step asserts the review is open, so a refused save cannot leak
+/// Enters into the screen's widgets.
 pub(super) async fn ctrl_s(app: &mut App) {
+    let review_open = |app: &App| {
+        app.screen_state
+            .settings_screen
+            .as_ref()
+            .is_some_and(SettingsScreen::save_review_open)
+    };
     handle_key(
         app,
         KeyEvent::new(KeyCode::Char('s'), KeyModifiers::CONTROL),
     )
     .await;
+    assert!(review_open(app), "Ctrl+S must open the review");
     handle_key(app, KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE)).await;
+    assert!(review_open(app), "the first Enter must arm, not close");
     handle_key(app, KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE)).await;
 }
 

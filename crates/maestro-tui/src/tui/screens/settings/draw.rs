@@ -514,6 +514,10 @@ impl SettingsScreen {
             draw_save_review(f, vertical[0], vertical[1], review, &path, theme);
             return;
         }
+        if let Some(confirm) = &self.auto_merge_confirm {
+            confirm.render(f, vertical[0], theme);
+            return;
+        }
 
         // Sidebar (left) | vertical separator | content (right).
         // Sidebar width = longest label + 4 (prefix + breathing room),

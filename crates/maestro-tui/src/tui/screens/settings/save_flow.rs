@@ -10,6 +10,16 @@ use crate::tui::screens::ScreenAction;
 use crate::tui::widgets::WidgetKind;
 
 impl SettingsScreen {
+    /// The Ctrl+S review is open (the save has not written yet).
+    pub(crate) fn save_review_open(&self) -> bool {
+        self.save_review.is_some()
+    }
+
+    /// The typed confirm for `github.auto_merge` is open.
+    pub(crate) fn auto_merge_confirm_open(&self) -> bool {
+        self.auto_merge_confirm.is_some()
+    }
+
     /// Ctrl+S: open the review of what the save would write. Without a
     /// config path there is no file to review, so the save runs and fails
     /// as before.

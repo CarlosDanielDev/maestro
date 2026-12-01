@@ -250,7 +250,6 @@ impl Screen for SettingsScreen {
                 }
                 // Turning `github.auto_merge` on waits for the typed confirm (#1278).
                 if self.focused_auto_merge_is_off()
-                    && modifiers.is_empty()
                     && matches!(code, KeyCode::Char(' ') | KeyCode::Enter)
                 {
                     self.auto_merge_confirm = Some(TypedConfirm::new(

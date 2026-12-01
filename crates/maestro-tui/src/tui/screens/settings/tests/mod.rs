@@ -27,8 +27,18 @@ const MINIMAL_SETTINGS_TOML: &str = "[project]\nrepo = \"owner/repo\"\n[sessions
 /// for the duration of the test — dropping it deletes the backing file.
 /// After Ctrl+S opens the review, Enter arms and a second Enter saves.
 /// Returns the action of the second Enter, the one that writes (#1278).
+/// Asserts the review is open and armed in between, so a refused save
+/// cannot pass the Enters on to a widget.
 fn confirm_save(screen: &mut SettingsScreen) -> ScreenAction {
+    assert!(
+        screen.save_review_open(),
+        "Ctrl+S must open the review first"
+    );
     screen.handle_input(&key_event(KeyCode::Enter), InputMode::Normal);
+    assert!(
+        screen.save_review_open(),
+        "the first Enter must arm, not close"
+    );
     screen.handle_input(&key_event(KeyCode::Enter), InputMode::Normal)
 }
 
