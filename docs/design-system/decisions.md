@@ -31,6 +31,14 @@ first. One entry per decision.
 - **Rejected:** keeping the separate modal as the only budget step (the dialog would state numbers nothing enforces at the moment of choice); skipping the gate for dialog launches with `budget_skip_once` (a queued session could then start past the cap: Block must stay Block).
 - **Source:** #1262.
 
+## 2026-12-01 — Issues rows: what differs from 02.8 (#1268)
+
+- **What:** (1) Groups are by milestone number only (`milestone #32`), not milestone title: `Issue` carries no title. `g` does not cycle group / label / none. (2) The `⇡ PR open` state is in the precedence table and tested, but the screen never sets it: no source of open PRs per issue exists in the app (`pending_prs` holds failed PR retries). (3) Compact (< 100 cols) keeps the layout the user configured (vertical or horizontal split); it does not stack the preview under the list. Columns drop by width instead. (4) The `/` query parses words, `label:`, `ms:` and `#n`. `is:` and `@user` are not parsed. (5) The preview header is title, labels and one metadata line; the design's chip row is plain text. (6) `⏎` on a row acts on any live pool session holding the issue, not only an interactive one (02.8 "Launch locked"). An interactive session reopens its chat; a one-shot one opens the Fleet board on its row. The launch dialog opens only when no live session holds the issue. (7) Rows and readiness are precomputed on `set_issues` and `set_running_issues`, not in `draw`.
+- **Why:** (1) the issue fetch has no milestone title and a second fetch is out of scope. (2) a PR glyph that never shows is better than one that lies; the source is a follow-up. (3) the split is a user layout setting. (6) a second agent on one branch is the trust-critical bug in #1268. (7) `draw` runs every tick and `dor::check_issue` parses each body.
+- **Section:** `§02.8 Issues browser` (rows, state glyph, preview, readiness).
+- **Rejected:** computing rows inside `draw` (parses every body on every tick); fetching milestone titles now (new API call, out of scope); a PR glyph driven by `pending_prs` (wrong meaning).
+- **Source:** #1268.
+
 ## 2026-11-17 — Agent badge colours are theme tokens, not user overrides
 
 - **What:** seven flat `Theme` fields (`agent_claude` … `agent_unknown`), read through `Theme::agent_color(agent_id)`. The four coloured presets share today's colours; no-color sets them all to `Reset`. They are not in `ThemeOverrides`, as before.

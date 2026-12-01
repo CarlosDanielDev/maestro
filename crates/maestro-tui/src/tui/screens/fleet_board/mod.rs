@@ -126,6 +126,17 @@ impl FleetBoardScreen {
         self.status = Some(message);
     }
 
+    /// Move the cursor to the pool row for `session_id`, if it is listed. A
+    /// session the filter hides stays where the cursor is.
+    pub fn select_pool_session(&mut self, session_id: uuid::Uuid) {
+        let position = self.visible.iter().position(|&i| {
+            matches!(self.rows[i].source, rows::FleetSource::Pool { session_id: id } if id == session_id)
+        });
+        if let Some(position) = position {
+            self.selected = position;
+        }
+    }
+
     /// Replace the quota badge map (#1065). Called right before each draw so
     /// a refresh while the board is open shows up on the next frame.
     pub fn set_quota_badges(&mut self, badges: std::collections::BTreeMap<String, String>) {

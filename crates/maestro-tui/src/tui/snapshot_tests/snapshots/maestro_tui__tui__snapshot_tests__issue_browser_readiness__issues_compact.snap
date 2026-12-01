@@ -1,0 +1,29 @@
+---
+source: crates/maestro-tui/src/tui/snapshot_tests/issue_browser_readiness.rs
+assertion_line: 76
+expression: terminal.backend()
+---
+"┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━[ 󰝦 Issues ]━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓"
+"┃ milestone #3 · 2 shown                                                       ┃"
+"┃ ⊘ #101   Add login flow                                     #3       ! 1/7  ┃"
+"┃  ● #102   Fix database crash                                 #3       ! 1/7  ┃"
+"┃ no milestone · 1 shown                                                       ┃"
+"┃  ○ #103   Add logout endpoint                                -        ! 0/7  ┃"
+"┃                                                                              ┃"
+"┃                                                                              ┃"
+"┃                                                                              ┃"
+"┃                                                                              ┃"
+"┃                                                                              ┃"
+"┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛"
+"┌─────────────────────────────────[ Preview ]──────────────────────────────────┐"
+"│Add login flow                                                                │"
+"│maestro:ready, blocked-by:#102                                                │"
+"│milestone #3  ·  blocked by #102  ·  ready 1/7  ·  blocked                    │"
+"│────────────────────────────────────────────────────────────────────────────  │"
+"│ Overview                                                                     │"
+"│                                                                              │"
+"│ Sign in with a token.                                                        │"
+"│                                                                              │"
+"│                                                                              │"
+"│                                                                              │"
+"└──────────────────────────────────────────────────────────────────────────────┘"
