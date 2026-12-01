@@ -1,0 +1,29 @@
+---
+source: crates/maestro-tui/src/tui/snapshot_tests/run_summary.rs
+assertion_line: 100
+expression: term.backend()
+---
+"┏━━━━━━━━━━━━━━━━━━━━━━━━━[ Run summary (1 session) ]━━━━━━━━━━━━━━━━━━━━━━━━━━┓"
+"┃Total Cost: $0.42  1 session                                                  ┃"
+"┃                                                                              ┃"
+"┃ FAILED_GATES #560  $0.42  2m30s  agent:claude                               ┃"
+"┃Model: claude-opus-4-5                                                        ┃"
+"┃Agent: claude                                                                 ┃"
+"┃Gate [clippy]: function 'role_for_subagent_dispatch' is never used (truncated)┃"
+"┃Gate [label_update]: 'maestro:in-progress' not found                          ┃"
+"┃Worktree retained: .maestro/worktrees/issue-560                               ┃"
+"┃                                                                              ┃"
+"┃                                                                              ┃"
+"┃[s] Shell  [g] Re-run Gates  [r] Resume  [v] View Output  [q] Close           ┃"
+"┃                                                                              ┃"
+"┃                                                                              ┃"
+"┃                                                                              ┃"
+"┃                                                                              ┃"
+"┃                                                                              ┃"
+"┃                                                                              ┃"
+"┃                                                                              ┃"
+"┃                                                                              ┃"
+"┃                                                                              ┃"
+"┃                                                                              ┃"
+"┃                                                                              ┃"
+"┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛"

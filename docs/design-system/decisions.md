@@ -31,6 +31,15 @@ first. One entry per decision.
 - **Rejected:** keeping a direct adopt for stale rows (the target and #1285 both say Enter must not adopt). Two checks, one for display and one for create: they drift, and a row can say adoptable when create refuses.
 - **Source:** #1285.
 
+## 2026-12-01 — One Run summary draws both paths; keys and dismissal unchanged, follow-up needed
+
+- **What:** the completion overlay is gone. `TuiMode::CompletionSummary` draws the Run summary renderer (`session_summary::draw_session_summary`, title "Run summary (N sessions)" or "(1 session)"), full area, the same renderer `TuiMode::SessionSummary` uses. Sessions that failed, have gate failures or an error start expanded, and a retained worktree shows its path. Every session with a PR shows its link on its own line, because no key expands a row there. The completion path draws no selection marker or expand icon. The footer keys follow the path: success or failed-gates keys, built by `ui::completion_footer_spans`.
+- **Why:** #1496 asks for one Run summary for both paths. The overlay and the `S` screen drew the same session list twice.
+- **Section:** `§02.13 Run summary` (`docs/design-system/index.html`).
+- **Differs from target 02.13: keys and dismissal unchanged, follow-up needed.** (1) The two modes still exist, and their keys and dismiss rules are unchanged: the completion path still dismisses on any key except `j k o ↑↓`, and failed gates keep their own key set. The one key set and Esc-only dismissal are not built. (2) The KPI, wall-clock timeline and ranked next-steps layout of §02.13 is not built. (3) The merge-conflict suggestions list moved into the renderer unchanged.
+- **Rejected:** the full §02.13 screen with one key set in this PR. It changes key handling and about twenty input tests, and the issue does not name the keys. It needs an owner decision first.
+- **Source:** #1496.
+
 ---
 
 ## 2026-11-21 — Shared launch dialog: the gate's Block locks Enter; the gate stays for every spawn
