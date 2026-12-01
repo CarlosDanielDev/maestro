@@ -304,3 +304,33 @@ fn fleet_scan_worker_reports_done_after_rows() {
     ));
     assert!(rx.try_recv().is_err());
 }
+
+/// Group headers take list lines. With 4 current-repo rows and 2 others, the
+/// last row sits below the frame unless the scroll follows the header lines
+/// too (`fit_scroll`). The test draws at 110x12, a 6-line list.
+#[test]
+fn fleet_selection_stays_visible_under_group_headers() {
+    use ratatui::{Terminal, backend::TestBackend};
+    let mut rows: Vec<FleetRow> = (0..4)
+        .map(|i| row_in(&format!("core {i}"), "maestro", 10 + i))
+        .collect();
+    rows.push(row_in("api a", "api-service", 50));
+    rows.push(row_in("api b", "api-service", 60));
+    let mut screen = FleetBoardScreen::new(rows, now()).with_current_repo("maestro");
+    for _ in 0..5 {
+        press(&mut screen, KeyCode::Down);
+    }
+    assert_eq!(
+        screen.selected_row().map(|r| r.title.as_str()),
+        Some("api b")
+    );
+
+    let mut terminal = Terminal::new(TestBackend::new(110, 12)).unwrap();
+    let theme = crate::tui::theme::Theme::dark();
+    terminal.draw(|f| screen.draw(f, f.area(), &theme)).unwrap();
+    let frame = format!("{}", terminal.backend());
+    assert!(
+        frame.contains("api b"),
+        "the selected row must be drawn:\n{frame}"
+    );
+}

@@ -698,7 +698,7 @@ Rules: a row never shows a state it cannot prove. `⇡ PR open` has no source in
 
 | Item | Where | What it does |
 |---|---|---|
-| `rows::group_by_project(rows, indices, current_repo)` | `screens/fleet_board/rows.rs` | Keeps each project's rows in one run. The current repo's run comes first; the others keep the order of their newest row. `draw` puts a header line before each run |
+| `rows::group_by_project(rows, indices, current_repo)` | `screens/fleet_board/rows.rs` | Keeps each project's rows in one run. The current repo's run comes first; the others follow in the order of their first row: under the activity sort that is their newest row, under stale-first their stalest. `draw` puts a header line before each run |
 | `scan::run_scan` + `TuiCommand::ScanFleet` | `screens/fleet_board/scan.rs` | The transcript walk (`scan_transcripts_batched`) runs on `spawn_blocking`. It sends `TuiDataEvent::FleetScanRows` (a full row snapshot after each project folder) and `FleetScanDone`, both tagged with the scan id. The board drops any event whose id is not its own, so a re-open never mixes two scans |
 | `Scanning transcripts…` header | `screens/fleet_board/draw.rs` | Drawn above the rows while the scan runs. The empty board says `Scanning…` until the first rows arrive |
 | Filter field | `widgets/input/` (`Input::single_line`) | The canonical input, placeholder `repo or title`. Plain letters type into it, so the board stays in Insert mode |

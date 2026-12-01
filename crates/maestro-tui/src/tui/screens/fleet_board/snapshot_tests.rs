@@ -101,11 +101,19 @@ fn board_shows_quota_badge_per_provider() {
         ("claude".to_string(), "claude 90% ↻2h30m ↓".to_string()),
         ("minimax".to_string(), "minimax no data".to_string()),
     ]));
-    let rendered = render(&mut screen, 110, 10);
+    let rendered = render(&mut screen, 110, 12);
     insta::assert_snapshot!(rendered);
     assert!(
         !rendered.contains("minimax no data"),
         "a provider with no row must not render"
+    );
+    let external = rendered
+        .lines()
+        .find(|line| line.contains("add auth endpoint"))
+        .expect("the external row is in the frame");
+    assert!(
+        !external.contains("claude") && !external.contains("qwen"),
+        "an external row has no quota badge: {external}"
     );
 }
 
@@ -145,11 +153,19 @@ fn fleet_board_scanning() {
 }
 
 /// #1092: external and adopted rows come from the real local ~/.claude
-/// history, and the board says so while such a row is rendered.
+/// history, and the board says so while such a row is rendered. The fixture
+/// is one external row, so the note can only come from that row.
 #[test]
 fn board_with_external_row_shows_privacy_note() {
-    let mut screen = FleetBoardScreen::new(fixture(), now());
+    let mut screen = FleetBoardScreen::new(
+        vec![external("add auth endpoint", "api-service", 90_000)],
+        now(),
+    );
     let rendered = render(&mut screen, 110, 10);
+    assert!(
+        rendered.contains("EXTERNAL api-service    add auth endpoint"),
+        "the external row must be in the frame:\n{rendered}"
+    );
     assert!(
         rendered.contains("Reads your real local ~/.claude history."),
         "privacy note missing:\n{rendered}"
