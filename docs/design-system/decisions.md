@@ -904,3 +904,15 @@ first. One entry per decision.
 - **ADR (group by state, not by position):** a milestone is Ready to close only when it is open, has no open issues, and has at least one closed issue. An open milestone with no issues at all stays in Next up, because nothing is finished and the row should not say "ready". Rejected: putting every open milestone with zero open issues in Ready to close (an empty milestone would look finished).
 - **Differs from the target:** (1) Next up keeps newest-first order (descending semver); the target says nearest version first. Changing it changes an existing test, so it waits for its own issue. (2) Shipped rows are not collapsed to one summary row with a sparkline; they keep one row each. (3) The legend is one line in the header row, not a legend row inside the panel; there is no detail panel, due-date column, blocked count or critical path yet. (4) Health has no ASCII fallback. These are the open items of the remaining 02.6 work, not this change.
 - **Source:** #1272.
+
+---
+
+## 2026-12-01 — The Fleet board groups by project and scans off the UI thread; the #1092 privacy note stays as it is
+
+- **What:** rows group by project, the current repo first, with a header per group. The transcript walk runs on a blocking thread and streams a row snapshot after each project folder under a `Scanning transcripts…` header. The filter is the canonical `Input`. The privacy note keeps the 2026-11-30 rule: one line, shown only while an external or adopted row is listed.
+- **Why:** #1275: the scan blocked the UI thread on large `~/.claude` trees (audit finding 8 of §02.18); the board had no grouping (finding 6); the filter was hand-rolled (finding 7).
+- **Section:** `§02.18` Fleet board (`docs/design-system/index.html`): "Conversations (focused)" and "Scanning".
+- **Dropped from #1275:** the Done-when item "the privacy notice shows on first open only and `m` toggles masking". The owner keeps the #1092 decision (this entry's rule above, from 2026-11-30). No first-open notice and no title masking ship in this change.
+- **Differs from the target:** (1) the shared `transcript_row` widget, the state glyph and word, the one-word source, the preview pane, the toolbar counts, the `files n of N` progress, the NORMAL mode with `/`, and the group headers as sticky rows are not built; the issue's Expected Behavior and the target name them, #1275's Done-when does not. (2) Group headers are plain text.
+- **Rejected:** a cancellable scan: the thread runs to the end of the walk, and its events are dropped by scan id.
+- **Source:** #1275, #1092, #1067.

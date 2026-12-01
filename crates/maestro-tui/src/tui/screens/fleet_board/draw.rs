@@ -1,6 +1,7 @@
 use super::{FleetBoardScreen, FleetKind, FleetRow, FleetSort};
 use crate::tui::screens::adopt_picker::{draw_live_confirm, relative_time};
 use crate::tui::theme::Theme;
+use crate::tui::widgets::input;
 use crate::util::sanitize::sanitize_log;
 use ratatui::{
     Frame,
@@ -42,7 +43,15 @@ impl FleetBoardScreen {
         self.draw_filter_line(f, chunks[0], theme);
         self.draw_privacy_note(f, chunks[1], theme);
 
-        if self.rows_is_empty() {
+        if self.rows_is_empty() && self.scan_id.is_some() {
+            self.draw_empty_state(
+                f,
+                chunks[2],
+                theme,
+                "Scanning…",
+                "Pool sessions and transcripts appear as they are read.",
+            );
+        } else if self.rows_is_empty() {
             self.draw_empty_state(
                 f,
                 chunks[2],
@@ -55,7 +64,7 @@ impl FleetBoardScreen {
                 f,
                 chunks[2],
                 theme,
-                &format!("No sessions match '{}'", sanitize_log(&self.filter_text)),
+                &format!("No sessions match '{}'", sanitize_log(&self.filter.text())),
                 "Backspace edits the filter; Esc clears it.",
             );
         } else {
@@ -71,14 +80,18 @@ impl FleetBoardScreen {
         }
     }
 
+    /// `Filter:` label, then the canonical `Input` as the field.
     fn draw_filter_line(&self, f: &mut Frame, area: Rect, theme: &Theme) {
-        let text = if self.filter_text.is_empty() {
-            "Type to filter…".to_string()
-        } else {
-            format!("Filter: {}▏", sanitize_log(&self.filter_text))
-        };
-        let line = Line::from(Span::styled(text, Style::default().fg(theme.text_muted)));
-        f.render_widget(Paragraph::new(line), area);
+        let parts = Layout::default()
+            .direction(Direction::Horizontal)
+            .constraints([Constraint::Length(8), Constraint::Min(1)])
+            .split(area);
+        let label = Line::from(Span::styled(
+            "Filter: ",
+            Style::default().fg(theme.text_muted),
+        ));
+        f.render_widget(Paragraph::new(label), parts[0]);
+        input::render(&self.filter, f, parts[1], theme, true);
     }
 
     /// #1092: the board renders rows built from the real local ~/.claude
@@ -127,14 +140,68 @@ impl FleetBoardScreen {
     }
 
     fn draw_rows(&mut self, f: &mut Frame, area: Rect, theme: &Theme) {
-        self.set_visible_height(area.height as usize);
+        let scanning = self.scan_id.is_some();
+        let capacity = (area.height as usize).saturating_sub(usize::from(scanning));
+        self.set_visible_height(capacity);
+        self.fit_scroll(capacity);
 
-        let lines: Vec<Line> = self
-            .visible_window(area.height as usize)
-            .into_iter()
-            .map(|(i, row)| self.row_line(i, row, theme))
-            .collect();
+        let mut lines: Vec<Line> = Vec::new();
+        if scanning {
+            lines.push(Line::from(Span::styled(
+                "Scanning transcripts… rows stream in as each folder is read",
+                Style::default().fg(theme.accent_warning),
+            )));
+        }
+        for index in self.scroll_offset..self.visible.len() {
+            let needs_header = self.starts_group(index);
+            if lines.len() + usize::from(needs_header) + 1 > area.height as usize {
+                break;
+            }
+            if needs_header {
+                lines.push(self.group_line(&self.rows[self.visible[index]].repo, theme));
+            }
+            let row = &self.rows[self.visible[index]];
+            lines.push(self.row_line(index, row, theme));
+        }
         f.render_widget(Paragraph::new(lines), area);
+    }
+
+    /// True when display row `index` opens a project group (the first row,
+    /// or the first row whose repo differs from the row above it).
+    fn starts_group(&self, index: usize) -> bool {
+        index == 0 || self.rows[self.visible[index - 1]].repo != self.rows[self.visible[index]].repo
+    }
+
+    /// Lines the rows from the scroll offset through the selected one take,
+    /// group headers included.
+    fn lines_through_selected(&self) -> usize {
+        (self.scroll_offset..=self.selected)
+            .map(|index| 1 + usize::from(self.starts_group(index)))
+            .sum()
+    }
+
+    /// Scroll down until the selected row fits in `capacity` lines. Group
+    /// headers take lines, so a row count alone can hide the selection.
+    fn fit_scroll(&mut self, capacity: usize) {
+        while self.scroll_offset < self.selected && self.lines_through_selected() > capacity {
+            self.scroll_offset += 1;
+        }
+    }
+
+    fn group_line(&self, repo: &str, theme: &Theme) -> Line<'static> {
+        let is_current = repo == self.current_repo;
+        let (text, color) = if is_current {
+            (
+                format!("{} · current repo", sanitize_log(repo)),
+                theme.accent_success,
+            )
+        } else {
+            (sanitize_log(repo), theme.text_muted)
+        };
+        Line::from(Span::styled(
+            text,
+            Style::default().fg(color).add_modifier(Modifier::BOLD),
+        ))
     }
 
     fn row_line(&self, index: usize, row: &FleetRow, theme: &Theme) -> Line<'static> {

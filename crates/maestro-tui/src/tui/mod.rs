@@ -499,6 +499,17 @@ async fn event_loop(
                         let _ = tx.send(app::TuiDataEvent::SuggestionData(result));
                     });
                 }
+                app::TuiCommand::ScanFleet {
+                    scan_id,
+                    pool,
+                    repo,
+                } => {
+                    let tx = app.data_tx.clone();
+                    let home = std::env::var_os("HOME").map(std::path::PathBuf::from);
+                    tokio::task::spawn_blocking(move || {
+                        screens::fleet_board::scan::run_scan(tx, scan_id, pool, repo, home);
+                    });
+                }
                 app::TuiCommand::FetchMilestones => {
                     let tx = app.data_tx.clone();
                     let provider_config = provider_config_from_app(app);

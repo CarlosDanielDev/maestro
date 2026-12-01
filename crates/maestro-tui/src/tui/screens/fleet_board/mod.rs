@@ -3,31 +3,35 @@
 
 mod draw;
 pub(crate) mod rows;
+pub(crate) mod scan;
 
 pub use rows::{FleetKind, FleetRow, FleetSort, FleetSource};
 
 use super::{Screen, ScreenAction};
-use crate::session::discovery::scan_transcripts;
-use crate::session::types::Session;
 use crate::tui::navigation::InputMode;
 use crate::tui::navigation::keymap::{KeyBinding, KeyBindingGroup, KeymapProvider};
 use crate::tui::screens::adopt_picker::{confirms_adopt, is_live_at, repo_name};
 use crate::tui::theme::Theme;
+use crate::tui::widgets::input::{Input, InputConfig};
 use crossterm::event::{Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use ratatui::{Frame, layout::Rect};
-use std::path::PathBuf;
 use std::time::SystemTime;
 
 /// One table over every maestro pool session and every transcript on the
 /// machine. Filter-as-you-type over repo and title; Tab flips the sort.
 pub struct FleetBoardScreen {
     rows: Vec<FleetRow>,
-    /// Indices into `rows` matching `filter_text`, in `sort` order.
+    /// Indices into `rows` matching `filter`, grouped by project and sorted.
     visible: Vec<usize>,
     selected: usize,
     scroll_offset: usize,
-    pub(crate) filter_text: String,
+    /// The filter field: the canonical `Input`, one line.
+    filter: Input,
     sort: FleetSort,
+    /// The repo maestro runs in. Its project group comes first.
+    current_repo: String,
+    /// `Some(id)` while the background scan `id` is still streaming rows.
+    scan_id: Option<u64>,
     /// Reference clock for the relative times. Injected so snapshots are
     /// deterministic; production passes `SystemTime::now()`.
     now: SystemTime,
@@ -53,8 +57,10 @@ impl FleetBoardScreen {
             visible: Vec::new(),
             selected: 0,
             scroll_offset: 0,
-            filter_text: String::new(),
+            filter: Input::single_line(InputConfig::new().placeholder("repo or title")),
             sort: FleetSort::default(),
+            current_repo: String::new(),
+            scan_id: None,
             now,
             last_visible_height: 20,
             status: None,
@@ -65,28 +71,43 @@ impl FleetBoardScreen {
         screen
     }
 
-    /// Scan this machine's transcripts and merge them with the pool. The
-    /// repo column for pool rows is the directory maestro runs in. An unset
-    /// `HOME` or a missing `~/.claude/projects` is an empty scan, never an
-    /// error.
-    ///
-    /// Known limitation: the scan is synchronous and reads every line of
-    /// every transcript. On a transcript tree that is gigabytes in size, the
-    /// raw read alone takes seconds on a cold cache, and the UI thread waits.
-    /// A follow-up will bound the cost for this screen and the adopt picker
-    /// alike, by reading only a tail window for the title and/or running the
-    /// scan on a background thread.
-    pub fn scan(pool: &[&Session], now: SystemTime) -> Self {
-        let transcripts = match std::env::var_os("HOME") {
-            Some(home) => scan_transcripts(&PathBuf::from(home)),
-            None => Vec::new(),
-        };
-        let cwd = std::env::current_dir().unwrap_or_default();
-        let rows = rows::build_rows(pool, &repo_name(&cwd), &transcripts);
-        Self::new(rows, now)
+    /// The repo maestro runs in: the folder name of the current directory.
+    pub fn current_repo() -> String {
+        repo_name(&std::env::current_dir().unwrap_or_default())
     }
 
-    /// Rows matching `filter_text`, in the current sort order.
+    /// An empty board that waits for scan `scan_id` (#1275). Rows arrive
+    /// through `apply_scan_rows`; `finish_scan` ends the scanning header.
+    pub fn scanning(now: SystemTime, current_repo: &str, scan_id: u64) -> Self {
+        let mut screen = Self::new(Vec::new(), now).with_current_repo(current_repo);
+        screen.scan_id = Some(scan_id);
+        screen
+    }
+
+    /// Put the current repo's project group first.
+    pub fn with_current_repo(mut self, repo: &str) -> Self {
+        self.current_repo = repo.to_string();
+        self.reapply();
+        self
+    }
+
+    /// Replace the rows with a fresh snapshot from scan `scan_id`. A snapshot
+    /// from any other scan is dropped.
+    pub fn apply_scan_rows(&mut self, scan_id: u64, rows: Vec<FleetRow>) {
+        if self.scan_id == Some(scan_id) {
+            self.rows = rows;
+            self.reapply();
+        }
+    }
+
+    /// Scan `scan_id` read every transcript. Drops the scanning header.
+    pub fn finish_scan(&mut self, scan_id: u64) {
+        if self.scan_id == Some(scan_id) {
+            self.scan_id = None;
+        }
+    }
+
+    /// Rows matching the filter, grouped by project, in the current sort order.
     pub fn filtered_rows(&self) -> Vec<&FleetRow> {
         self.visible.iter().map(|&i| &self.rows[i]).collect()
     }
@@ -147,20 +168,9 @@ impl FleetBoardScreen {
         self.sync_scroll();
     }
 
-    /// At most `height` visible rows from the scroll offset, paired with
-    /// their display index.
-    pub(super) fn visible_window(&self, height: usize) -> Vec<(usize, &FleetRow)> {
-        self.visible
-            .iter()
-            .map(|&i| &self.rows[i])
-            .enumerate()
-            .skip(self.scroll_offset)
-            .take(height)
-            .collect()
-    }
-
     fn reapply(&mut self) {
-        self.visible = rows::sorted_indices(&self.rows, &self.filter_text, self.sort);
+        let indices = rows::sorted_indices(&self.rows, &self.filter.text(), self.sort);
+        self.visible = rows::group_by_project(&self.rows, &indices, &self.current_repo);
         self.selected = self.selected.min(self.visible.len().saturating_sub(1));
         self.sync_scroll();
     }
@@ -276,10 +286,10 @@ impl Screen for FleetBoardScreen {
 
         match code {
             KeyCode::Esc => {
-                if self.filter_text.is_empty() {
+                if self.filter.is_empty() {
                     ScreenAction::Pop
                 } else {
-                    self.filter_text.clear();
+                    self.filter.set_text("");
                     self.reapply();
                     ScreenAction::None
                 }
@@ -297,17 +307,9 @@ impl Screen for FleetBoardScreen {
                 self.reapply();
                 ScreenAction::None
             }
-            KeyCode::Backspace => {
-                self.filter_text.pop();
-                self.reapply();
-                ScreenAction::None
-            }
             KeyCode::Enter => self.activate(),
-            KeyCode::Char(c) if is_text_input(*modifiers) => {
-                self.filter_text.push(*c);
-                self.reapply();
-                ScreenAction::None
-            }
+            KeyCode::Backspace => self.edit_filter(event),
+            KeyCode::Char(_) if is_text_input(*modifiers) => self.edit_filter(event),
             _ => ScreenAction::None,
         }
     }
@@ -328,6 +330,16 @@ impl Screen for FleetBoardScreen {
 
     fn desired_input_mode(&self) -> Option<InputMode> {
         Some(InputMode::Insert)
+    }
+}
+
+impl FleetBoardScreen {
+    /// Feed a key to the filter field and re-filter when its text changed.
+    fn edit_filter(&mut self, event: &Event) -> ScreenAction {
+        if self.filter.input(event.clone()) {
+            self.reapply();
+        }
+        ScreenAction::None
     }
 }
 

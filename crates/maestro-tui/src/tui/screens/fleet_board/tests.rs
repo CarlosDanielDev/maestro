@@ -175,13 +175,109 @@ fn ctrl_and_alt_letters_do_not_enter_the_filter() {
         let chord = Event::Key(KeyEvent::new(KeyCode::Char('x'), mods));
         screen.handle_input(&chord, InputMode::Insert);
     }
-    assert!(
-        screen.filter_text.is_empty(),
-        "got {:?}",
-        screen.filter_text
-    );
+    assert!(screen.filter.is_empty(), "got {:?}", screen.filter.text());
 
     let shifted = Event::Key(KeyEvent::new(KeyCode::Char('D'), KeyModifiers::SHIFT));
     screen.handle_input(&shifted, InputMode::Insert);
-    assert_eq!(screen.filter_text, "D");
+    assert_eq!(screen.filter.text(), "D");
+}
+
+fn row_in(title: &str, repo: &str, age_secs: u64) -> FleetRow {
+    FleetRow {
+        repo: repo.to_string(),
+        ..pool_row(title, age_secs)
+    }
+}
+
+/// The board drawn at 110x14, as text.
+fn render_text(screen: &mut FleetBoardScreen) -> String {
+    use ratatui::{Terminal, backend::TestBackend};
+    let mut terminal = Terminal::new(TestBackend::new(110, 14)).unwrap();
+    let theme = crate::tui::theme::Theme::dark();
+    terminal.draw(|f| screen.draw(f, f.area(), &theme)).unwrap();
+    format!("{}", terminal.backend())
+}
+
+fn visible_repos(screen: &FleetBoardScreen) -> Vec<String> {
+    screen
+        .filtered_rows()
+        .iter()
+        .map(|r| r.repo.clone())
+        .collect()
+}
+
+/// Rows group by project, the current repo's group first. The other groups
+/// keep the order of their newest row.
+#[test]
+fn fleet_groups_current_repo_first() {
+    let rows = vec![
+        row_in("docs", "api-service", 5),
+        row_in("core fix", "maestro", 900),
+        row_in("api fix", "api-service", 50),
+        row_in("ui tweak", "maestro", 300),
+    ];
+
+    let screen = FleetBoardScreen::new(rows.clone(), now()).with_current_repo("maestro");
+    assert_eq!(
+        visible_repos(&screen),
+        ["maestro", "maestro", "api-service", "api-service"]
+    );
+    assert_eq!(
+        visible_titles(&screen),
+        ["ui tweak", "core fix", "docs", "api fix"]
+    );
+
+    // Without a current repo, the group of the newest row leads.
+    let plain = FleetBoardScreen::new(rows, now());
+    assert_eq!(
+        visible_repos(&plain),
+        ["api-service", "api-service", "maestro", "maestro"]
+    );
+}
+
+/// A scan streams: the board starts with the pool rows, takes each later
+/// snapshot of the same scan, and ends the scanning header at the end. A
+/// snapshot from another scan is dropped.
+#[test]
+fn fleet_scan_streams_rows() {
+    let mut board = FleetBoardScreen::scanning(now(), "maestro", 7);
+    assert!(render_text(&mut board).contains("Scanning"));
+
+    board.apply_scan_rows(7, vec![pool_row("pool first", 5)]);
+    assert_eq!(visible_titles(&board), ["pool first"]);
+
+    board.apply_scan_rows(
+        7,
+        vec![pool_row("pool first", 5), external_row("from disk", 10)],
+    );
+    assert_eq!(visible_titles(&board).len(), 2);
+
+    board.apply_scan_rows(6, Vec::new());
+    assert_eq!(
+        visible_titles(&board).len(),
+        2,
+        "stale scan must be dropped"
+    );
+
+    board.finish_scan(7);
+    assert!(!render_text(&mut board).contains("Scanning"));
+}
+
+/// The worker sends its rows and then `Done`, and nothing else, for a machine
+/// with no `HOME`.
+#[test]
+fn fleet_scan_worker_reports_done_after_rows() {
+    use crate::tui::app::TuiDataEvent;
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+    super::scan::run_scan(tx, 3, Vec::new(), "maestro".to_string(), None);
+
+    match rx.try_recv() {
+        Ok(TuiDataEvent::FleetScanRows { scan_id: 3, rows }) => assert!(rows.is_empty()),
+        _ => panic!("expected the first snapshot of scan 3 before anything else"),
+    }
+    assert!(matches!(
+        rx.try_recv(),
+        Ok(TuiDataEvent::FleetScanDone { scan_id: 3 })
+    ));
+    assert!(rx.try_recv().is_err());
 }

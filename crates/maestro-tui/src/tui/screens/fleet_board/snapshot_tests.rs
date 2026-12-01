@@ -4,6 +4,7 @@ use crate::tui::screens::Screen;
 use crate::tui::screens::test_helpers::key_event;
 use crossterm::event::KeyCode;
 use ratatui::{Terminal, backend::TestBackend};
+use std::path::PathBuf;
 use std::time::Duration;
 
 fn now() -> SystemTime {
@@ -111,7 +112,36 @@ fn board_shows_quota_badge_per_provider() {
 #[test]
 fn board_lists_managed_adopted_and_external_rows() {
     let mut screen = FleetBoardScreen::new(fixture(), now());
-    insta::assert_snapshot!(render(&mut screen, 110, 10));
+    insta::assert_snapshot!(render(&mut screen, 110, 12));
+}
+
+/// #1275: rows group by project, the current repo's group first, with a
+/// header per group. The wide board shows the grouped list in full.
+#[test]
+fn fleet_board_wide() {
+    let mut screen = FleetBoardScreen::new(fixture(), now()).with_current_repo("maestro");
+    insta::assert_snapshot!(render(&mut screen, 120, 12));
+}
+
+/// The same grouped board under NO_COLOR: headers and state still read.
+#[test]
+fn fleet_board_wide_no_color() {
+    use crate::tui::snapshot_tests::no_color::no_color_snapshot_sized;
+    let mut screen = FleetBoardScreen::new(fixture(), now()).with_current_repo("maestro");
+    insta::assert_snapshot!(no_color_snapshot_sized(120, 12, |f, theme| {
+        screen.draw(f, f.area(), theme)
+    }));
+}
+
+/// #1275: while a scan runs, the pool rows are already listed and the
+/// header says the transcripts are still being read.
+#[test]
+fn fleet_board_scanning() {
+    let mut screen = FleetBoardScreen::scanning(now(), "maestro", 1);
+    screen.apply_scan_rows(1, vec![managed("wire the parser", "maestro", 30)]);
+    let rendered = render(&mut screen, 110, 12);
+    assert!(rendered.contains("Scanning transcripts"), "{rendered}");
+    insta::assert_snapshot!(rendered);
 }
 
 /// #1092: external and adopted rows come from the real local ~/.claude

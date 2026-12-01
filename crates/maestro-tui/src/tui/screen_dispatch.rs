@@ -878,12 +878,22 @@ pub(crate) fn handle_screen_action(app: &mut app::App, action: ScreenAction) {
                     ));
                 }
                 app::TuiMode::FleetBoard => {
-                    // Sync scan on open (#1067): one local-disk walk, no timer.
-                    let pool = app.pool.all_sessions();
-                    app.screen_state.fleet_board_screen = Some(screens::FleetBoardScreen::scan(
-                        &pool,
+                    // Scan on open (#1067), off the UI thread (#1275). No timer.
+                    use screens::fleet_board::{FleetBoardScreen, scan::next_scan_id};
+                    let scan_id = next_scan_id();
+                    let repo = FleetBoardScreen::current_repo();
+                    let pool: Vec<crate::session::types::Session> =
+                        app.pool.all_sessions().into_iter().cloned().collect();
+                    app.screen_state.fleet_board_screen = Some(FleetBoardScreen::scanning(
                         std::time::SystemTime::now(),
+                        &repo,
+                        scan_id,
                     ));
+                    app.pending_commands.push(app::TuiCommand::ScanFleet {
+                        scan_id,
+                        pool,
+                        repo,
+                    });
                 }
                 app::TuiMode::MilestoneHealth => {
                     app.screen_state.milestone_health_screen =

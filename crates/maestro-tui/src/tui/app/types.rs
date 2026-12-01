@@ -458,6 +458,14 @@ pub enum TuiCommand {
     /// Run the local Code health scan (`RustScanner` on `.`, #1276); the
     /// result lands as [`TuiDataEvent::CodeHealthScanned`].
     ScanCodeHealth,
+    /// Walk `~/.claude/projects` off the UI thread for the Fleet board
+    /// (#1275). `pool` is a copy of the pool; rows arrive as
+    /// [`TuiDataEvent::FleetScanRows`] and end with `FleetScanDone`.
+    ScanFleet {
+        scan_id: u64,
+        pool: Vec<crate::session::types::Session>,
+        repo: String,
+    },
 }
 
 /// One milestone fetch (#1269).
@@ -577,6 +585,15 @@ pub enum TuiDataEvent {
     },
     /// The Code health scan finished (#1276).
     CodeHealthScanned(anyhow::Result<crate::sanitize::ScanResult>),
+    /// A full row snapshot from Fleet board scan `scan_id` (#1275).
+    FleetScanRows {
+        scan_id: u64,
+        rows: Vec<crate::tui::screens::fleet_board::FleetRow>,
+    },
+    /// Fleet board scan `scan_id` read every transcript (#1275).
+    FleetScanDone {
+        scan_id: u64,
+    },
 }
 
 /// A merge conflict suggestion shown in the completion overlay.

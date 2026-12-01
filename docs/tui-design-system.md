@@ -680,6 +680,17 @@ Rules: a part with no value draws its own skeleton line while loading. The risk 
 
 ---
 
+### Fleet board: project groups and background scan (`screens/fleet_board/`, #1275)
+
+| Item | Where | What it does |
+|---|---|---|
+| `rows::group_by_project(rows, indices, current_repo)` | `screens/fleet_board/rows.rs` | Keeps each project's rows in one run. The current repo's run comes first; the others keep the order of their newest row. `draw` puts a header line before each run |
+| `scan::run_scan` + `TuiCommand::ScanFleet` | `screens/fleet_board/scan.rs` | The transcript walk (`scan_transcripts_batched`) runs on `spawn_blocking`. It sends `TuiDataEvent::FleetScanRows` (a full row snapshot after each project folder) and `FleetScanDone`, both tagged with the scan id. The board drops any event whose id is not its own, so a re-open never mixes two scans |
+| `Scanning transcripts…` header | `screens/fleet_board/draw.rs` | Drawn above the rows while the scan runs. The empty board says `Scanning…` until the first rows arrive |
+| Filter field | `widgets/input/` (`Input::single_line`) | The canonical input, placeholder `repo or title`. Plain letters type into it, so the board stays in Insert mode |
+
+Rules: the Fleet board scans on open and never on a timer (#1067). A snapshot from a scan that is no longer open is dropped, and so is a snapshot that arrives after the board closed. The privacy note (#1092) is unchanged: it shows while an external or adopted row is listed.
+
 ## 3. Screens — `crates/maestro-tui/src/tui/screens/`
 
 ### Contract

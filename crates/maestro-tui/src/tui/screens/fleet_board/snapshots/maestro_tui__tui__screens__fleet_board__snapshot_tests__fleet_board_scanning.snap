@@ -1,0 +1,16 @@
+---
+source: crates/maestro-tui/src/tui/screens/fleet_board/snapshot_tests.rs
+expression: rendered
+---
+┌────────────────────────────────────[ Fleet Board (last active first) ]─────────────────────────────────────┐
+│Filter: repo or title                                                                                       │
+│                                                                                                            │
+│Scanning transcripts… rows stream in as each folder is read                                                 │
+│maestro · current repo                                                                                      │
+│> MANAGED  maestro        wire the parser  running  just now                                                │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│cwd: /home/dev/maestro                                                                                      │
+│                                                                                                            │
+└────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
