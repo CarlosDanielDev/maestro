@@ -1,0 +1,90 @@
+//! Run ledger glue for the team runner (#1370): what the runner reads from
+//! a finished session, and how each stage is written to the ledger.
+
+use super::{HOLLOW_REASON, TeamLauncher};
+use crate::state::types::IssueNumber;
+use crate::work::run_ledger::{LedgerEvent, LedgerSession, Outcome, RunLedger};
+use std::sync::Mutex;
+use std::time::Duration;
+use uuid::Uuid;
+
+/// What the run ledger reads about one finished session (#1370).
+#[derive(Debug, Clone, PartialEq)]
+pub struct SessionFacts {
+    pub id: Uuid,
+    pub model: String,
+    pub branch: Option<String>,
+    pub cost_usd: f64,
+    /// `Some(passed)` when gates ran, `None` when none did.
+    pub gates: Option<bool>,
+    pub pr_number: Option<u64>,
+}
+
+impl SessionFacts {
+    pub(super) fn ledger_session(&self) -> LedgerSession {
+        LedgerSession {
+            id: self.id.to_string(),
+            model: self.model.clone(),
+            branch: self.branch.clone(),
+        }
+    }
+}
+
+pub(super) fn push_finished(finished: &Mutex<Vec<SessionFacts>>, facts: SessionFacts) {
+    if let Ok(mut finished) = finished.lock() {
+        finished.push(facts);
+    }
+}
+
+pub(super) fn record(ledger: &Mutex<RunLedger>, event: LedgerEvent) {
+    if let Ok(mut ledger) = ledger.lock() {
+        ledger.record(&event);
+    }
+}
+
+/// Map a session's verdict to the ledger: `hollow` is never `success`.
+/// Gates and PR are written only when they exist (#1370), never inferred
+/// from the verdict. Order: terminal, gates, pr.
+pub(super) fn record_finish(
+    ledger: &Mutex<RunLedger>,
+    issue: IssueNumber,
+    verdict: &Result<(), String>,
+    facts: Option<&SessionFacts>,
+) {
+    let outcome = match verdict.as_ref().map_err(String::as_str) {
+        Ok(()) => Outcome::Success,
+        Err(HOLLOW_REASON) => Outcome::Hollow,
+        Err(_) => Outcome::Failed,
+    };
+    let session = facts.map(SessionFacts::ledger_session);
+    record(
+        ledger,
+        LedgerEvent::SessionTerminal {
+            issue,
+            outcome,
+            session,
+        },
+    );
+    if let Some(passed) = facts.and_then(|f| f.gates) {
+        record(ledger, LedgerEvent::Gates { issue, passed });
+    }
+    if let Some(pr_number) = facts.and_then(|f| f.pr_number) {
+        record(ledger, LedgerEvent::Pr { issue, pr_number });
+    }
+}
+
+/// How long the runner waits for a finished session's PR step before it
+/// writes the ledger without a `pr` event (#1370).
+pub(super) const PR_SETTLE_TIMEOUT: Duration = Duration::from_secs(300);
+
+/// Wait for `issue`'s PR step to settle, at most `timeout`. `false` when
+/// the signal never came: the caller records no PR and nothing false.
+pub(super) async fn settle_pr(
+    launcher: &dyn TeamLauncher,
+    issue: IssueNumber,
+    timeout: Duration,
+) -> bool {
+    tokio::time::timeout(timeout, launcher.wait_for_pr_settled(issue))
+        .await
+        .is_ok()
+}

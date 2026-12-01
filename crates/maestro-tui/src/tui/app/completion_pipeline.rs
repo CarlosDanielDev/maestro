@@ -594,6 +594,10 @@ mod completion_off_loop_tests;
 mod completion_job_race_tests;
 
 #[cfg(test)]
+#[path = "ledger_pr_settle_tests.rs"]
+mod ledger_pr_settle_tests;
+
+#[cfg(test)]
 #[path = "gh_auth_tests.rs"]
 mod gh_auth_tests;
 

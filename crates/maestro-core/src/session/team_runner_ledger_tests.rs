@@ -2,11 +2,11 @@
 //! `FakeLauncher` and the scheduler helpers.
 
 use super::*;
-use crate::work::run_ledger::{LedgerEvent, Outcome, RunLedger, to_line};
+use crate::work::run_ledger::{LedgerEvent, LedgerSession, Outcome, RunLedger, to_line};
 use std::collections::HashMap;
 
 /// Read every JSON line of a ledger file, keeping the `event` names in order.
-fn event_names(path: &std::path::Path) -> Vec<String> {
+pub(super) fn event_names(path: &std::path::Path) -> Vec<String> {
     std::fs::read_to_string(path)
         .expect("ledger file")
         .lines()
@@ -41,7 +41,9 @@ async fn run_ledger_writes_stage_order() {
     let launcher = Arc::new(
         FakeLauncher::new()
             .with_gate_result(10, true)
-            .with_gate_result(11, true),
+            .with_gate_result(11, true)
+            .with_pr(10, 100)
+            .with_pr(11, 101),
     );
     let outcome = run_team_recorded(
         Arc::clone(&launcher) as Arc<dyn TeamLauncher>,
@@ -59,9 +61,11 @@ async fn run_ledger_writes_stage_order() {
             "launch",
             "session_terminal",
             "gates",
+            "pr",
             "launch",
             "session_terminal",
             "gates",
+            "pr",
             "run_end",
         ]
     );
@@ -98,10 +102,15 @@ fn run_ledger_no_sensitive_fields() {
         "issue",
         "agent_id",
         "outcome",
+        "session",
         "passed",
+        "pr_number",
         "succeeded",
         "failed",
         "skipped",
+        "cost_usd",
+        "duration_ms",
+        "sessions",
     ];
     // Exhaustive match: a new variant will not compile until it is listed here.
     let events = [
@@ -115,15 +124,23 @@ fn run_ledger_no_sensitive_fields() {
         LedgerEvent::SessionTerminal {
             issue: 10,
             outcome: Outcome::Hollow,
+            session: Some(ledger_session()),
         },
         LedgerEvent::Gates {
             issue: 10,
             passed: true,
         },
+        LedgerEvent::Pr {
+            issue: 10,
+            pr_number: 100,
+        },
         LedgerEvent::RunEnd {
             succeeded: 1,
             failed: 0,
             skipped: 0,
+            cost_usd: 0.0,
+            duration_ms: 0,
+            sessions: vec![ledger_session()],
         },
     ];
     for event in &events {
@@ -132,13 +149,55 @@ fn run_ledger_no_sensitive_fields() {
             | LedgerEvent::Launch { .. }
             | LedgerEvent::SessionTerminal { .. }
             | LedgerEvent::Gates { .. }
+            | LedgerEvent::Pr { .. }
             | LedgerEvent::RunEnd { .. } => {}
         }
         let line = to_line(event, 1).expect("serialize");
         let v: serde_json::Value = serde_json::from_str(&line).expect("json");
-        for key in v.as_object().expect("object").keys() {
-            assert!(allowed.contains(&key.as_str()), "unexpected field {key}");
+        assert_keys_allowed(&v, &allowed, &["id", "model", "branch"], true);
+    }
+}
+
+fn ledger_session() -> LedgerSession {
+    LedgerSession {
+        id: "s".into(),
+        model: "m".into(),
+        branch: Some("b".into()),
+    }
+}
+
+/// Walk every key at every depth. The event object takes `top`; the nested
+/// session objects (`session`, `sessions[]`) take exactly `session_keys`;
+/// no other object may appear.
+fn assert_keys_allowed(v: &serde_json::Value, top: &[&str], session_keys: &[&str], is_event: bool) {
+    match v {
+        serde_json::Value::Object(map) => {
+            let allowed = if is_event { top } else { session_keys };
+            for (key, child) in map {
+                assert!(allowed.contains(&key.as_str()), "unexpected field {key}");
+                if is_event && (key == "session" || key == "sessions") {
+                    let items = child
+                        .as_array()
+                        .map_or_else(|| vec![child], |a| a.iter().collect());
+                    for item in items {
+                        if item.is_object() {
+                            assert_keys_allowed(item, top, session_keys, false);
+                        }
+                    }
+                } else {
+                    assert_no_objects(child, key);
+                }
+            }
         }
+        _ => unreachable!("ledger lines are objects"),
+    }
+}
+
+fn assert_no_objects(v: &serde_json::Value, key: &str) {
+    match v {
+        serde_json::Value::Object(_) => panic!("unexpected nested object under {key}"),
+        serde_json::Value::Array(items) => items.iter().for_each(|i| assert_no_objects(i, key)),
+        _ => {}
     }
 }
 
@@ -190,4 +249,61 @@ async fn run_ledger_gates_only_when_gates_ran() {
         !gates.iter().any(|g| g.contains(r#""issue":11"#)),
         "ungated issue must not get a gate pass: {text}"
     );
+}
+
+#[tokio::test]
+async fn run_ledger_run_end_has_run_fields() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let path = dir.path().join("run.jsonl");
+    let launcher = Arc::new(
+        FakeLauncher::new()
+            .with_session(10, "claude-opus", "maestro/issue-10", 0.25)
+            .with_session(11, "claude-sonnet", "maestro/issue-11", 0.75),
+    );
+    run_team_recorded(
+        Arc::clone(&launcher) as Arc<dyn TeamLauncher>,
+        two_issue_scheduler(),
+        "app-default".to_string(),
+        CancellationToken::new(),
+        RunLedger::new(path.clone()),
+    )
+    .await;
+    let text = std::fs::read_to_string(&path).expect("ledger file");
+    let last = text.lines().last().expect("run_end line");
+    let v: serde_json::Value = serde_json::from_str(last).expect("json");
+    assert_eq!(v["event"], "run_end", "ledger: {text}");
+    assert_eq!(v["cost_usd"], 1.0, "ledger: {text}");
+    assert!(v["duration_ms"].is_u64(), "ledger: {text}");
+    let sessions = v["sessions"].as_array().expect("sessions array");
+    assert_eq!(sessions.len(), 2, "ledger: {text}");
+    for session in sessions {
+        assert!(session["id"].is_string(), "ledger: {text}");
+        assert!(session["model"].is_string(), "ledger: {text}");
+        assert!(session["branch"].is_string(), "ledger: {text}");
+    }
+    assert_eq!(sessions[0]["model"], "claude-opus", "ledger: {text}");
+    assert_eq!(sessions[1]["branch"], "maestro/issue-11", "ledger: {text}");
+}
+
+#[tokio::test]
+async fn run_ledger_pr_only_when_pr_opened() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let path = dir.path().join("run.jsonl");
+    // Only issue 10 opened a PR; issue 11 finished with no PR.
+    let launcher = Arc::new(FakeLauncher::new().with_pr(10, 100));
+    run_team_recorded(
+        Arc::clone(&launcher) as Arc<dyn TeamLauncher>,
+        two_issue_scheduler(),
+        "app-default".to_string(),
+        CancellationToken::new(),
+        RunLedger::new(path.clone()),
+    )
+    .await;
+    let text = std::fs::read_to_string(&path).expect("ledger file");
+    let prs: Vec<&str> = text
+        .lines()
+        .filter(|l| l.contains(r#""event":"pr""#))
+        .collect();
+    assert_eq!(prs.len(), 1, "ledger: {text}");
+    assert!(prs[0].contains(r#""issue":10"#), "ledger: {text}");
 }

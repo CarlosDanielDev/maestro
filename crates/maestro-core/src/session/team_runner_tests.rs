@@ -27,6 +27,10 @@ struct FakeLauncher {
     waves: Mutex<Vec<usize>>,
     /// Issues whose session ran gates, and whether they passed.
     gate_results: HashMap<IssueNumber, bool>,
+    /// PR number the session of each issue opened (#1370).
+    prs: HashMap<IssueNumber, u64>,
+    /// Model, branch and cost of each issue's session (#1370).
+    sessions: HashMap<IssueNumber, (String, Option<String>, f64)>,
 }
 
 impl FakeLauncher {
@@ -38,7 +42,20 @@ impl FakeLauncher {
             statuses: None,
             waves: Mutex::new(Vec::new()),
             gate_results: HashMap::new(),
+            prs: HashMap::new(),
+            sessions: HashMap::new(),
         }
+    }
+
+    fn with_pr(mut self, issue: IssueNumber, pr_number: u64) -> Self {
+        self.prs.insert(issue, pr_number);
+        self
+    }
+
+    fn with_session(mut self, issue: IssueNumber, model: &str, branch: &str, cost: f64) -> Self {
+        self.sessions
+            .insert(issue, (model.into(), Some(branch.into()), cost));
+        self
     }
 
     fn with_gate_result(mut self, issue: IssueNumber, passed: bool) -> Self {
@@ -105,8 +122,20 @@ impl TeamLauncher for FakeLauncher {
         self.waves.lock().unwrap().push(wave);
     }
 
-    fn gates_result(&self, issue: IssueNumber) -> Option<bool> {
-        self.gate_results.get(&issue).copied()
+    fn session_facts(&self, issue: IssueNumber) -> Option<SessionFacts> {
+        let (model, branch, cost_usd) =
+            self.sessions
+                .get(&issue)
+                .cloned()
+                .unwrap_or(("fake-model".into(), None, 0.0));
+        Some(SessionFacts {
+            id: Uuid::from_u128(u128::from(issue)),
+            model,
+            branch,
+            cost_usd,
+            gates: self.gate_results.get(&issue).copied(),
+            pr_number: self.prs.get(&issue).copied(),
+        })
     }
 }
 
@@ -321,3 +350,6 @@ mod waves;
 
 #[path = "team_runner_ledger_tests.rs"]
 mod ledger;
+
+#[path = "team_runner_ledger_live_tests.rs"]
+mod ledger_live;

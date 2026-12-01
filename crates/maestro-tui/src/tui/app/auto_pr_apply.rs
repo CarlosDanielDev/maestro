@@ -82,6 +82,7 @@ impl App {
                     format!("PR already exists for branch {} — see {}", branch, url),
                     LogLevel::Info,
                 );
+                self.note_session_pr(ctx.issue_number, pr_number);
                 self.ci_poller.add_check(PendingPrCheck {
                     pr_number,
                     issue_number: ctx.issue_number,
@@ -142,6 +143,7 @@ impl App {
                     LogLevel::Info,
                 );
                 self.report_prs_sharing_files(ctx.issue_number, pr_number, &diff_files);
+                self.note_session_pr(ctx.issue_number, pr_number);
                 self.ci_poller.add_check(PendingPrCheck {
                     pr_number,
                     issue_number: ctx.issue_number,
@@ -213,6 +215,22 @@ impl App {
                     );
                 }
             }
+        }
+    }
+
+    /// Keep the PR on the issue's session so the team run ledger can read
+    /// it (#1370).
+    fn note_session_pr(&mut self, issue_number: u64, pr_number: u64) {
+        if let Some(managed) = self.pool.find_by_issue_mut(issue_number) {
+            managed.session.pr_number = Some(pr_number);
+        }
+    }
+
+    /// The PR step is over for this issue: a PR is recorded or none will
+    /// be made. Called from every exit of the completion pipeline (#1370).
+    pub(super) fn settle_session_pr(&mut self, issue_number: u64) {
+        if let Some(managed) = self.pool.find_by_issue_mut(issue_number) {
+            managed.session.pr_settled = true;
         }
     }
 
