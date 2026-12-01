@@ -1,12 +1,13 @@
 ---
 source: crates/maestro-tui/src/tui/snapshot_tests/issue_browser.rs
+assertion_line: 41
 expression: terminal.backend()
 ---
 "┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━[ 󰝦 Issues ]━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓"
-"┃  #1     Add login flow                                                                                              ┃"
-"┃   #2     Fix database crash                                                                                          ┃"
-"┃   #3     Add logout endpoint                                                                                         ┃"
-"┃                                                                                                                      ┃"
+"┃ no milestone · 3 shown                                                                                               ┃"
+"┃ ○ #1     Add login flow                                               maestro:ready    -        ! 0/7  free         ┃"
+"┃  ○ #2     Fix database crash                                           maestro:ready    -        ! 0/7  free         ┃"
+"┃  ○ #3     Add logout endpoint                                          maestro:ready    -        ! 0/7  free         ┃"
 "┃                                                                                                                      ┃"
 "┃                                                                                                                      ┃"
 "┃                                                                                                                      ┃"
@@ -23,10 +24,10 @@ expression: terminal.backend()
 "┃                                                                                                                      ┃"
 "┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛"
 "┌─────────────────────────────────────────────────────[ Preview ]──────────────────────────────────────────────────────┐"
-"│Title: Add login flow                                                                                                 │"
-"│State: open  |  Labels: maestro:ready                                                                                 │"
+"│Add login flow                                                                                                        │"
+"│maestro:ready                                                                                                         │"
+"│no milestone  ·  blocked by none declared  ·  ready 0/7  ·  free                                                      │"
 "│────────────────────────────────────────────────────────────────────────────────────────────────────────────────────  │"
-"│                                                                                                                      │"
 "│                                                                                                                      │"
 "│                                                                                                                      │"
 "│                                                                                                                      │"

@@ -1,19 +1,13 @@
-use super::{FilterMode, FocusPane, IssueBrowserScreen, sanitize_for_terminal};
-use crate::tui::icons::{self, IconId};
-use crate::tui::markdown::render_markdown;
-use crate::tui::marquee::{MarqueeConfig, needs_scroll, visible_slice};
+use super::query::IssueQuery;
+use super::{FilterMode, IssueBrowserScreen};
 use crate::tui::screens::ScreenAction;
+use crate::tui::screens::issue_browser::list::ListLine;
 use crate::tui::theme::Theme;
-use crate::tui::widgets::focused_selection_style;
 use crossterm::event::KeyCode;
 use ratatui::{
     Frame,
     layout::{Constraint, Direction, Layout, Rect},
-    style::Style,
-    text::{Line, Span},
-    widgets::{Paragraph, Wrap},
 };
-use unicode_width::UnicodeWidthStr;
 
 impl IssueBrowserScreen {
     pub(super) fn draw_impl(&mut self, f: &mut Frame, area: Rect, theme: &Theme) {
@@ -67,11 +61,18 @@ impl IssueBrowserScreen {
         self.reapply_filters();
     }
 
+    /// Keep the selected row on screen. `scroll_offset` counts list lines,
+    /// group headers included (#1268).
     pub(super) fn sync_scroll(&mut self) {
-        if self.selected < self.scroll_offset {
-            self.scroll_offset = self.selected;
-        } else if self.selected >= self.scroll_offset + self.last_visible_height {
-            self.scroll_offset = self.selected - self.last_visible_height + 1;
+        let line = self
+            .list_lines()
+            .iter()
+            .position(|l| matches!(l, ListLine::Issue(i) if *i == self.selected))
+            .unwrap_or(0);
+        if line < self.scroll_offset {
+            self.scroll_offset = line;
+        } else if line >= self.scroll_offset + self.last_visible_height {
+            self.scroll_offset = line - self.last_visible_height + 1;
         }
     }
 
@@ -138,7 +139,11 @@ impl IssueBrowserScreen {
     }
 
     pub(super) fn reapply_filters(&mut self) {
-        let filter_lower = self.filter_text.to_lowercase();
+        // The `/` text is a query (#1268) in every mode but milestone, where
+        // the typed number is read instead. It stays in force after Enter
+        // closes the input, as it did before.
+        let query = (self.filter_mode != FilterMode::Milestone)
+            .then(|| IssueQuery::parse(&self.filter_text));
 
         // When in milestone filter mode, parse typed text as milestone number
         let typed_milestone: Option<u64> =
@@ -166,214 +171,31 @@ impl IssueBrowserScreen {
                         None => false, // non-numeric text matches nothing
                     };
                 }
-                // Text filter (applies to title in label filter mode)
-                if !filter_lower.is_empty() {
-                    let title_lower = issue.title.to_lowercase();
-                    if !title_lower.contains(&filter_lower) {
-                        return false;
-                    }
+                if let Some(query) = &query
+                    && !query.matches(issue)
+                {
+                    return false;
                 }
                 true
             })
             .map(|(idx, _)| idx)
             .collect();
 
+        // Milestone groups (#1268): rows of one milestone are contiguous, in
+        // milestone order, with no-milestone last. The sort is stable, so the
+        // order from GitHub holds inside a group.
+        self.filtered_indices.sort_by_key(|&idx| {
+            (
+                self.issues[idx].milestone.is_none(),
+                self.issues[idx].milestone,
+            )
+        });
+
         // Clamp cursor
         if self.filtered_indices.is_empty() {
             self.selected = 0;
         } else if self.selected >= self.filtered_indices.len() {
             self.selected = self.filtered_indices.len() - 1;
-        }
-    }
-
-    fn draw_issue_list(&mut self, f: &mut Frame, area: Rect, theme: &Theme) {
-        let title = if self.filter_mode != FilterMode::None {
-            format!(
-                " {} Issues — Filter: {} ",
-                icons::get(IconId::IssueOpened),
-                self.filter_text
-            )
-        } else {
-            format!(" {} Issues ", icons::get(IconId::IssueOpened))
-        };
-
-        let is_list_focused = self.focus == FocusPane::List;
-        let block = theme.styled_block(&title, is_list_focused);
-
-        if self.loading {
-            let frame = crate::tui::spinner::graph_node_frame(
-                self.spinner_tick,
-                crate::icon_mode::use_nerd_font(),
-            );
-            let para = Paragraph::new(format!("  {frame} Loading…"))
-                .style(Style::default().fg(theme.accent_warning))
-                .block(block);
-            f.render_widget(para, area);
-            return;
-        }
-
-        if self.filtered_indices.is_empty() {
-            let msg = if self.issues.is_empty() {
-                "  No issues found"
-            } else {
-                "  No issues match the filter"
-            };
-            let para = Paragraph::new(msg)
-                .style(Style::default().fg(theme.text_secondary))
-                .block(block);
-            f.render_widget(para, area);
-            return;
-        }
-
-        let inner = block.inner(area);
-        self.last_visible_height = inner.height as usize;
-        let visible_height = inner.height as usize;
-
-        // Prefix width: cursor(1) + marker(1) + space(1) + '#'(1) + number(5) + space(1) = 10
-        let prefix_width = 10usize;
-        let title_max_width = (inner.width as usize).saturating_sub(prefix_width);
-        let marquee_cfg = MarqueeConfig::default();
-
-        // Collect row data, noting which is selected for marquee
-        let rows: Vec<(usize, usize)> = self
-            .filtered_indices
-            .iter()
-            .enumerate()
-            .skip(self.scroll_offset)
-            .take(visible_height)
-            .map(|(display_idx, &issue_idx)| (display_idx, issue_idx))
-            .collect();
-
-        // Advance marquee for the selected row if its title overflows
-        if let Some(&(_, issue_idx)) = rows
-            .iter()
-            .find(|(display_idx, _)| *display_idx == self.selected)
-        {
-            let title = sanitize_for_terminal(&self.issues[issue_idx].title);
-            let text_len = title.chars().count();
-            let overflow = text_len.saturating_sub(title_max_width);
-            self.marquee.advance(overflow, &marquee_cfg);
-        }
-
-        let lines: Vec<Line> = rows
-            .iter()
-            .map(|&(display_idx, issue_idx)| {
-                let issue = &self.issues[issue_idx];
-                let is_selected = display_idx == self.selected;
-                let is_multi = self.selected_set.contains(&issue.number);
-
-                let marker = if is_multi {
-                    icons::get(IconId::CheckCircleFill)
-                } else {
-                    " "
-                };
-                let cursor = if is_selected {
-                    icons::get(IconId::ChevronRight)
-                } else {
-                    " "
-                };
-
-                let style = if is_selected {
-                    focused_selection_style(theme)
-                } else if is_multi {
-                    Style::default().fg(theme.accent_success)
-                } else {
-                    Style::default().fg(theme.text_primary)
-                };
-
-                let title = sanitize_for_terminal(&issue.title);
-                let mut title_text =
-                    if is_selected && needs_scroll(title.chars().count(), title_max_width) {
-                        visible_slice(&title, self.marquee.offset, title_max_width)
-                    } else if title.chars().count() > title_max_width && title_max_width > 3 {
-                        let truncated: String = title.chars().take(title_max_width - 3).collect();
-                        format!("{truncated}...")
-                    } else {
-                        title
-                    };
-                if is_selected {
-                    let title_width = UnicodeWidthStr::width(title_text.as_str());
-                    if title_width < title_max_width {
-                        title_text.push_str(&" ".repeat(title_max_width - title_width));
-                    }
-                }
-
-                Line::from(vec![
-                    Span::styled(format!("{}{} ", cursor, marker), style),
-                    Span::styled(format!("#{:<5} ", issue.number), style),
-                    Span::styled(title_text, style),
-                ])
-            })
-            .collect();
-
-        let para = Paragraph::new(lines).block(block);
-        f.render_widget(para, area);
-    }
-
-    fn draw_preview(&self, f: &mut Frame, area: Rect, theme: &Theme) {
-        let is_focused = self.focus == FocusPane::Preview;
-        let block = theme.styled_block("Preview", is_focused);
-
-        if let Some(&idx) = self.filtered_indices.get(self.selected) {
-            let issue = &self.issues[idx];
-            let inner = block.inner(area);
-            f.render_widget(block, area);
-
-            let header_height = 3u16;
-            if inner.height <= header_height {
-                return;
-            }
-
-            let labels = issue.labels.join(", ");
-            let header_lines = vec![
-                Line::from(vec![
-                    Span::styled("Title: ", Style::default().fg(theme.text_secondary)),
-                    Span::styled(
-                        sanitize_for_terminal(&issue.title),
-                        Style::default().fg(theme.text_primary),
-                    ),
-                ]),
-                Line::from(vec![
-                    Span::styled("State: ", Style::default().fg(theme.text_secondary)),
-                    Span::styled(&issue.state, Style::default().fg(theme.accent_success)),
-                    Span::raw("  |  "),
-                    Span::styled("Labels: ", Style::default().fg(theme.text_secondary)),
-                    Span::styled(labels, Style::default().fg(theme.accent_warning)),
-                ]),
-                Line::from(vec![Span::styled(
-                    "─".repeat(inner.width.saturating_sub(2) as usize),
-                    Style::default().fg(theme.border_inactive),
-                )]),
-            ];
-
-            let header_area = Rect::new(
-                inner.x,
-                inner.y,
-                inner.width,
-                header_height.min(inner.height),
-            );
-            f.render_widget(Paragraph::new(header_lines), header_area);
-
-            let body_height = inner.height.saturating_sub(header_height);
-            if body_height > 0 {
-                let body_area = Rect::new(
-                    inner.x + 1,
-                    inner.y + header_height,
-                    inner.width.saturating_sub(2),
-                    body_height,
-                );
-                let body = sanitize_for_terminal(&issue.body);
-                let rendered = render_markdown(&body, theme, body_area.width);
-                let paragraph = Paragraph::new(rendered)
-                    .scroll((self.preview_scroll, 0))
-                    .wrap(Wrap { trim: false });
-                f.render_widget(paragraph, body_area);
-            }
-        } else {
-            let para = Paragraph::new("  Select an issue to preview")
-                .style(Style::default().fg(theme.text_secondary))
-                .block(block);
-            f.render_widget(para, area);
         }
     }
 }

@@ -1,0 +1,34 @@
+---
+source: crates/maestro-tui/src/tui/snapshot_tests/settings_schema_rows.rs
+expression: sessions_wide_text()
+---
+┌─────────────────────────────────────────────────────[ Settings ]─────────────────────────────────────────────────────┐
+│Search: press /   │max_concurrent: < 3 >                                                                              │
+│──────────────────│  Max Concurrent Sessions · default 3 · Maximum simultaneous Claude sessions                       │
+│  Advanced        │stall_timeout_secs: < 1800 >                                                                       │
+│  Providers       │  Stall Timeout (sec) · default 300 · Mark a session stalled after no output for this many seconds │
+│  Budget          │default_mode: orchestrator                                                                         │
+│  Flags           │  Default Mode · default orchestrator · Session mode used when none is set explicitly              │
+│  Gates           │○ bypass_review_corrections (DANGER: auto-accepts all review fixes)                                │
+│  GitHub          │allowed_tools:                                                                                     │
+│  Layout          │  Allowed Tools · default [] · Tool whitelist passed to Claude — empty means all tools             │
+│  Modes           │max_retries: < 3 >                                                                                 │
+│  Notifications   │  Max Retries · default 2 · Retries for failed or stalled sessions                                 │
+│  Project         │retry_cooldown_secs: < 60 >                                                                        │
+│  Review          │  Retry Cooldown (sec) · default 60 · Cooldown between retries                                     │
+│▸ Sessions        │max_prompt_history: < 100 >                                                                        │
+│  Teams           │  Max Prompt History · default 100 · Maximum prompt-history entries retained per session           │
+│  Theme           │session_history_cap: < 10 >                                                                        │
+│  TurboQuant      │  Session History Cap · default 10 · How many completed sessions to persist across restarts (0 disa│
+│                  │guardrail_prompt:                                                                                  │
+│                  │  Guardrail Prompt · default "" · Custom guardrail injected into the system prompt — empty falls ba│
+│                  │hollow_retry.policy:  intent-aware                                                               │
+│                  │  Hollow Retry Policy · default intent-aware · When to retry hollow (empty-output) completions     │
+│                  │hollow_retry.work_max_retries: < 2 >                                                               │
+│                  │  Work Session Retries · default 2 · Retries for hollow completions in work sessions               │
+│                  │hollow_retry.consultation_max_retries: < 0 >                                                       │
+│                  │  Consultation Retries · default 0 · Retries for hollow completions in consultation sessions       │
+│                  │context_overflow.overflow_threshold_pct: < 70 >                                                    │
+│                  │  Overflow Threshold (%) · default 70 · Context-usage percentage at which auto-fork triggers       │
+│                                                                                                                      │
+└──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘

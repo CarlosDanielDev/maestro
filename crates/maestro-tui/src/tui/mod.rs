@@ -1677,6 +1677,113 @@ mod handle_screen_action_tests {
     }
 
     #[test]
+    fn resume_checks_every_pool_session() {
+        // Real key path: ⏎ on the browser row, then the action it returns.
+        // The held session is not the first in the pool, and it is queued,
+        // so the old first-match and interactive-only lookups both miss it.
+        use crate::provider::types::Issue;
+        use crate::session::types::Session;
+        use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
+
+        let mut app = make_app();
+        let issue = |number: u64| Issue {
+            number,
+            title: format!("Issue {number}"),
+            body: String::new(),
+            labels: vec!["maestro:ready".to_string()],
+            state: "open".to_string(),
+            html_url: format!("https://example.test/{number}"),
+            milestone: None,
+            assignees: vec![],
+        };
+        app.screen_state.issue_browser_screen =
+            Some(crate::tui::screens::IssueBrowserScreen::new(vec![
+                issue(10),
+                issue(99),
+            ]));
+        app.tui_mode = app::TuiMode::IssueBrowser;
+
+        // An unrelated session first, then the queued one-shot that holds 99.
+        app.pool.enqueue(Session::new(
+            "other".into(),
+            "opus".into(),
+            "orchestrator".into(),
+            Some(10),
+            None,
+        ));
+        let held = Session::new(
+            "held".into(),
+            "opus".into(),
+            "orchestrator".into(),
+            Some(99),
+            None,
+        );
+        let held_id = held.id;
+        app.pool.enqueue(held);
+
+        // Select issue 99 (second row), then press Enter.
+        let down = Event::Key(KeyEvent::new(KeyCode::Char('j'), KeyModifiers::NONE));
+        let enter = Event::Key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+        let action = {
+            let browser = app
+                .screen_state
+                .issue_browser_screen
+                .as_mut()
+                .expect("browser screen");
+            let _ = crate::tui::screens::Screen::handle_input(
+                browser,
+                &down,
+                crate::tui::navigation::InputMode::Normal,
+            );
+            crate::tui::screens::Screen::handle_input(
+                browser,
+                &enter,
+                crate::tui::navigation::InputMode::Normal,
+            )
+        };
+        assert!(
+            matches!(
+                action,
+                crate::tui::screens::ScreenAction::ResumeOrLaunchIssue { issue_number: 99 }
+            ),
+            "Enter on #99 must ask the dispatch to resume or launch"
+        );
+
+        handle_screen_action(&mut app, action);
+
+        assert_eq!(
+            app.tui_mode,
+            app::TuiMode::FleetBoard,
+            "a held one-shot session opens the Fleet board, not nothing"
+        );
+        let board = app
+            .screen_state
+            .fleet_board_screen
+            .as_ref()
+            .expect("fleet board screen");
+        let selected = board.selected_row().expect("a row is selected");
+        assert!(
+            matches!(
+                selected.source,
+                crate::tui::screens::fleet_board::FleetSource::Pool { session_id } if session_id == held_id
+            ),
+            "the cursor sits on the session that holds #99"
+        );
+        assert!(
+            board.status().unwrap_or("").contains("#99 is queued"),
+            "the status line says what holds the issue, got {:?}",
+            board.status()
+        );
+        assert!(
+            app.screen_state
+                .issue_browser_screen
+                .as_ref()
+                .is_some_and(|b| b.launch_dialog.is_none()),
+            "no launch dialog opens over a held issue"
+        );
+    }
+
+    #[test]
     fn send_interaction_turn_queues_command_with_model() {
         let mut app = make_app();
         app.pending_commands.clear();

@@ -38,6 +38,7 @@ impl EntryState {
             let value = existing.and_then(|v| v.get(fs.key));
             fields.push(SettingsField {
                 widget: build_widget(label, fs, value),
+                schema: None,
             });
         }
         Self { id, fields }

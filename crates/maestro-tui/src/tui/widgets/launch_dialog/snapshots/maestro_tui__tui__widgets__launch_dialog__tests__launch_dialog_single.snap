@@ -1,10 +1,11 @@
 ---
 source: crates/maestro-tui/src/tui/widgets/launch_dialog/tests.rs
+assertion_line: 335
 expression: text
 ---
 "┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━[ 󰝦 Issues ]━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓"
-"┃  #42    Fix crash on resume                                                                     ┃"
-"┃                                                                                                  ┃"
+"┃ no milestone · 1 shown                                                                           ┃"
+"┃ ○ #42    Fix crash on resume                                       -        ! 0/7  free         ┃"
 "┃                                                                                                  ┃"
 "┃      ╭──────────────────────────────[ Launch agent on #42 ]───────────────────────────────╮      ┃"
 "┃      │ #42 Fix crash on resume                                                            │      ┃"
@@ -19,10 +20,10 @@ expression: text
 "┃      │  ● Autonomous → PR   works alone in a worktree, runs gates, opens a PR             │      ┃"
 "┗━━━━━━│  ○ Chat → PR         opens the chat; you steer it; it opens a PR                   │━━━━━━┛"
 "┌──────│  ○ Chat, stays open  opens the chat; stays open after a PR until quit              │──────┐"
-"│Title:│                                                                                    │      │"
-"│State:│ SPEND  $12.00 of $50.00 spent                                                      │      │"
-"│──────│ opus  ·  est ≥ $0.50  ·  stops at $5.00 (per-session cap)                          │────  │"
-"│      │ worst case ▓▓▓▓▓░░░░░░░░░░░ $5.00 → 34% of cap  ·  $38.00 left now                 │      │"
+"│Fix cr│                                                                                    │      │"
+"│no lab│ SPEND  $12.00 of $50.00 spent                                                      │      │"
+"│no mil│ opus  ·  est ≥ $0.50  ·  stops at $5.00 (per-session cap)                          │      │"
+"│──────│ worst case ▓▓▓▓▓░░░░░░░░░░░ $5.00 → 34% of cap  ·  $38.00 left now                 │────  │"
 "│      │                                                                                    │      │"
 "│      │ WHERE                                                                              │      │"
 "│      │ .maestro/worktrees/issue-42  branch maestro/issue-42                               │      │"

@@ -130,6 +130,20 @@ get enum dispatch, `edit_hint()` for the keybind bar, and
 
 `WidgetAction`: `None`, `Changed`, `RequestInsertMode`, `RequestNormalMode`.
 
+### Settings schema rows (`screens/settings/draw.rs`, #1278)
+
+| Item | Where | What it does |
+|---|---|---|
+| `SettingsField::schema` | `screens/settings/types.rs` | The `FieldSchema` a row was built from. `None` for hand-made rows (caveman, bypass toggle, and the rest). |
+| `draw_schema_help(f, row, schema, theme)` | `screens/settings/draw.rs` | Draws `  <schema label> · default <value> · <help>` on the line under the control, in `theme.text_muted`. Skipped when the row shows a validation line. |
+| `default_text(DefaultValue)` | `screens/settings/draw.rs` | The default as text: `[]` for an empty list, `""` for an empty string. `None` for `Empty` and `Nested`. |
+
+The widget keeps its key as its label, because `widget_by_label` finds widgets by label when saving.
+
+Settings save review (`screens/settings/save_flow.rs`, `draw.rs`, #1278): Ctrl+S opens `SaveReview` (diff of the file on disk against `Config::save_into_str`, drawn with the milestone-health `diff_lines`). Enter arms the `ArmedEnter` and a second Enter within 3s saves; Esc closes; any other key disarms. The cross-entry checks run before the review opens, so a blocked save shows no diff. The diff shows at most 500 lines and says so. A file changed on disk since the screen loaded or last saved it blocks both the review and the armed save (`disk_changed_since_load`, `loaded_text`). `github.auto_merge` is a danger row: its help line starts with `▲`, and Space or Enter on the off row opens a `TypedConfirm` (`CONFIRM`). The value turns on only after the confirm.
+
+Settings search (`screens/settings/mod.rs`, #1278): `sidebar_visible_indices()` keeps a category when its tab label or one of its fields matches the query. `field_matches(field, needle)` checks the widget label (key path inside the table) and the schema label.
+
 ### Text input — read this before adding any text field
 
 | Option | Where | Status |
@@ -677,6 +691,20 @@ Each part of the Stats screen has its own state: `Section<T>` is `Loading`, `Rea
 | `risk_of(&MilestoneProgress, now)` (`screens/project_stats/risk.rs`) | `MilestoneRisk` | `AtRisk` (`! at risk`), `OnTrack` (`✓ on track`) or `NoDue` (`○ no due`). Compares open-per-day still needed with closed-per-day so far |
 
 Rules: a part with no value draws its own skeleton line while loading. The risk verdict keeps its glyph and word, so it reads under NO_COLOR.
+
+### Issues browser rows: state, readiness, groups, query (`screens/issue_browser/`, #1268)
+
+| Piece | What it does |
+|---|---|
+| `IssueQuery::parse(text)` / `matches(issue)` (`issue_browser/query.rs`) | The `/` filter: words match the title, `label:x` matches a label exactly, `ms:N` a milestone number, `#N` an issue number. A token that does not parse is a plain word |
+| `row::row_state(running, blocked, in_progress, pr_open)` / `RowState` (`issue_browser/row.rs`) | One state per row, most urgent wins: `● running` (a running session holds it; a queued one does not) · `⊘ blocked` (a declared blocker is in the open list) · `◇ in progress` (`maestro:in-progress` label) · `⇡ PR open` · `○ free`. The glyph and the word both draw, so NO_COLOR reads |
+| `row::readiness(issue)` | `(sections present, sections required)` from `dor::check_issue`, drawn as `✓ 7/7` or `! 3/7` |
+| `resume::live_session_for_issue(sessions, n)` / `running_issues(sessions)` (`issue_browser/resume.rs`) | What `⏎` on a row does. Any live session on the issue (queued ones too) wins over the launch dialog: an interactive one reopens its chat; a one-shot one opens the Fleet board on its row, with a status line that says `running` or `queued`. `running_issues` is the set behind `●` and uses the same holder rule (`holds_issue`), so a row and `⏎` cannot disagree |
+| `ListLine` / `list_lines()` (`issue_browser/list.rs`) | Milestone group headers (`milestone #N · n shown`, `no milestone · n shown`) above their rows. Groups are contiguous and sorted by milestone, no milestone last |
+
+Row columns, dropped as the pane narrows: state glyph, `#n`, title (always), labels at ≥ 100 cells, milestone at ≥ 70, readiness always, state word at ≥ 80. Rows and the preview's metadata line are built on data events (`set_issues`, `set_running_issues`), not in `draw`. The preview shows title, labels, a `milestone · blocked by · ready n/7 · state` line, then the body through `ds::md_block` (bare headings).
+
+Rules: a row never shows a state it cannot prove. `⇡ PR open` has no source in the app yet, so the screen never sets it.
 
 ---
 
