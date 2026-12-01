@@ -22,6 +22,17 @@ first. One entry per decision.
 
 ---
 
+## 2026-12-01 — One Run summary draws the completion path; the two modes and their keys stay for now
+
+- **What:** the completion overlay is gone. `TuiMode::CompletionSummary` draws the Run summary renderer (`session_summary::draw_session_summary`, title "Run summary (N sessions)"), full area, the same renderer `TuiMode::SessionSummary` uses. Sessions that failed, have gate failures or an error start expanded, and a retained worktree shows its path. The footer keys follow the path: success or failed-gates keys, built by `ui::completion_footer_spans`.
+- **Why:** #1496 asks for one Run summary for both paths. The overlay and the `S` screen drew the same session list twice.
+- **Section:** `§02.13 Run summary` (`docs/design-system/index.html`).
+- **Differs from the target:** (1) the two modes still exist, and their keys and dismiss rules are unchanged: the completion path still dismisses on any key except `j k o ↑↓`, and failed gates keep their own key set. The one key set and Esc-only dismissal are not built. (2) KPIs, the wall-clock timeline and ranked next steps are not built. (3) The merge-conflict suggestions list moved into the renderer unchanged.
+- **Rejected:** the full §02.13 screen with one key set in this PR. It changes key handling and about twenty input tests, and the issue does not name the keys. It needs an owner decision first.
+- **Source:** #1496.
+
+---
+
 ## 2026-11-21 — Shared launch dialog: the gate's Block locks Enter; the gate stays for every spawn
 
 - **What:** `widgets/launch_dialog/` replaces the Issues launch overlay (two checkboxes) with the §02.8 dialog: what · instructions · MODE radio · SPEND · WHERE · button row. `LaunchMode::flags()` maps to the existing `produce_pr` / `interaction`; `[behavior.launch]` picks the first mode (`(_, false)` is Autonomous). The SPEND block is the pre-spawn gate's own rule (`BudgetEnforcer::check_pre_spawn` with the `DefaultBudgetProjector` floor, 10% of `per_session_usd`, for one session against the spend so far, as `App::pre_spawn_decision` checks each spawn alone): a projected `Block` disables `Enter` and names the reason; `Warn` adds a `!` line and still launches. The standalone pre-spawn modal stays at spawn time. With 2+ issues only Autonomous is offered (the chat modes read `single issue only`): those launches go to the queue or one unified session, which never open the chat, so the dialog must not promise one. SPEND names the model the launch resolves (`resolve_model_and_mode` with the selected agent).

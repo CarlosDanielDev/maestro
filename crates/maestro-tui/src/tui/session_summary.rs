@@ -10,18 +10,22 @@ use ratatui::{
     widgets::{Paragraph, Wrap},
 };
 
+/// One Run summary screen for both the end-of-run path and the `S` key.
+/// `footer` is the key line the caller wants shown; the keys depend on
+/// the mode that opened the screen.
 pub fn draw_session_summary(
     f: &mut Frame,
     summary: &CompletionSummaryData,
     state: Option<&SessionSummaryState>,
     area: Rect,
     theme: &Theme,
+    footer: Vec<Span<'static>>,
 ) {
     let scroll_offset = state.map(|s| s.scroll_offset).unwrap_or(0);
     let selected_index = state.map(|s| s.selected_index).unwrap_or(0);
     let expanded = state.map(|s| &s.expanded);
 
-    let title = format!("Session Summary ({} sessions)", summary.session_count);
+    let title = format!("Run summary ({} sessions)", summary.session_count);
     let block = theme
         .styled_block(&title, true)
         .border_style(Style::default().fg(theme.border_active));
@@ -122,22 +126,103 @@ pub fn draw_session_summary(
                     Style::default().fg(theme.accent_error),
                 )));
             }
+            if let Some(wt) = sl.worktree_path.as_ref() {
+                lines.push(Line::from(Span::styled(
+                    format!("   Worktree retained: {}", wt.display()),
+                    Style::default().fg(theme.accent_warning),
+                )));
+            }
             lines.push(Line::raw(""));
         }
     }
 
+    lines.extend(suggestion_lines(summary, theme));
+
     lines.push(Line::raw(""));
-    lines.push(Line::from(vec![
-        Span::styled("[Esc]", Style::default().fg(theme.keybind_key)),
-        Span::raw(" back  "),
-        Span::styled("[Enter]", Style::default().fg(theme.keybind_key)),
-        Span::raw(" expand  "),
-        Span::styled("[j/k]", Style::default().fg(theme.keybind_key)),
-        Span::raw(" navigate"),
-    ]));
+    lines.push(Line::from(footer));
 
     let paragraph = Paragraph::new(lines)
         .wrap(Wrap { trim: true })
         .scroll((scroll_offset, 0));
     f.render_widget(paragraph, inner);
 }
+
+/// Footer keys for the screen opened with `S`: browse and expand only.
+pub fn browse_footer(theme: &Theme) -> Vec<Span<'static>> {
+    vec![
+        Span::styled("[Esc]", Style::default().fg(theme.keybind_key)),
+        Span::raw(" back  "),
+        Span::styled("[Enter]", Style::default().fg(theme.keybind_key)),
+        Span::raw(" expand  "),
+        Span::styled("[j/k]", Style::default().fg(theme.keybind_key)),
+        Span::raw(" navigate"),
+    ]
+}
+
+/// Merge-conflict suggestions with the `[f]` selection marker.
+fn suggestion_lines(summary: &CompletionSummaryData, theme: &Theme) -> Vec<Line<'static>> {
+    if summary.suggestions.is_empty() {
+        return Vec::new();
+    }
+    let mut lines = vec![
+        Line::raw(""),
+        Line::from(vec![
+            Span::raw("  "),
+            Span::styled(
+                "Merge Conflicts:",
+                Style::default()
+                    .fg(theme.accent_warning)
+                    .add_modifier(Modifier::BOLD),
+            ),
+        ]),
+    ];
+    for (i, suggestion) in summary.suggestions.iter().enumerate() {
+        let is_selected = i == summary.selected_suggestion;
+        let prefix = if is_selected {
+            format!(" {} ", icons::get(IconId::Selector))
+        } else {
+            "   ".to_string()
+        };
+        let style = if is_selected {
+            Style::default()
+                .fg(theme.accent_warning)
+                .add_modifier(Modifier::BOLD)
+        } else {
+            Style::default().fg(theme.accent_warning)
+        };
+        let safe_message = crate::tui::screens::sanitize_for_terminal(&suggestion.message);
+        lines.push(Line::from(vec![
+            Span::raw("  "),
+            Span::styled(
+                format!("{}PR #{} — {}", prefix, suggestion.pr_number, safe_message),
+                style,
+            ),
+        ]));
+        if !suggestion.conflicting_files.is_empty() {
+            let files_str = suggestion
+                .conflicting_files
+                .iter()
+                .take(3)
+                .map(|f| crate::tui::screens::sanitize_for_terminal(f))
+                .collect::<Vec<_>>()
+                .join(", ");
+            let suffix = if suggestion.conflicting_files.len() > 3 {
+                format!(" (+{})", suggestion.conflicting_files.len() - 3)
+            } else {
+                String::new()
+            };
+            lines.push(Line::from(vec![
+                Span::raw("      Files: "),
+                Span::styled(
+                    format!("{}{}", files_str, suffix),
+                    Style::default().fg(theme.text_muted),
+                ),
+            ]));
+        }
+    }
+    lines
+}
+
+#[cfg(test)]
+#[path = "session_summary_tests.rs"]
+mod tests;

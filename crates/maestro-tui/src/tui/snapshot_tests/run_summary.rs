@@ -1,11 +1,11 @@
-//! Issue #560 — snapshot tests for the completion overlay at 80×24.
+//! Snapshot tests for the Run summary at 80×24, on the completion path.
 //!
 //! Two variants:
-//!   1. Success modal: title "Session Complete", success border,
-//!      success-keys hint bar.
-//!   2. Failed-gates modal: title "Session Failed Gates", warning border,
-//!      recovery-keys hint bar (s/g/r/v/q), worktree-path line.
-
+//!   1. Success: "Run summary" title, success-keys footer.
+//!   2. Failed gates: failed session expanded, recovery-keys footer
+//!      (s/g/r/v/q), worktree-path line.
+//!
+//! Issue #1496: the completion overlay is gone; these drive the merged screen.
 use super::*;
 use crate::session::types::SessionStatus;
 use crate::tui::app::types::{CompletionSessionLine, CompletionSummaryData, GateFailureInfo};
@@ -16,6 +16,20 @@ use ratatui::backend::TestBackend;
 
 fn term_80x24() -> Terminal<TestBackend> {
     Terminal::new(TestBackend::new(80, 24)).unwrap()
+}
+
+/// Draws the completion path the way `ui::draw` does.
+fn draw_run(f: &mut ratatui::Frame, summary: &CompletionSummaryData, theme: &Theme) {
+    let state = crate::tui::ui::completion_run_state(summary);
+    let footer = crate::tui::ui::completion_footer_spans(summary, theme);
+    crate::tui::session_summary::draw_session_summary(
+        f,
+        summary,
+        Some(&state),
+        f.area(),
+        theme,
+        footer,
+    );
 }
 
 fn line_for(session: &Session) -> CompletionSessionLine {
@@ -44,7 +58,7 @@ fn line_for(session: &Session) -> CompletionSessionLine {
 }
 
 #[test]
-fn snapshot_completion_overlay_success_modal_80x24() {
+fn snapshot_run_summary_success_80x24() {
     let mut term = term_80x24();
     let theme = Theme::dark();
     let session = make_session(SessionStatus::Completed, Some(42));
@@ -57,7 +71,7 @@ fn snapshot_completion_overlay_success_modal_80x24() {
     };
 
     term.draw(|f| {
-        crate::tui::ui::draw_completion_overlay(f, &summary, f.area(), &theme);
+        draw_run(f, &summary, &theme);
     })
     .unwrap();
 
@@ -65,7 +79,7 @@ fn snapshot_completion_overlay_success_modal_80x24() {
 }
 
 #[test]
-fn snapshot_completion_overlay_failed_gates_modal_80x24() {
+fn snapshot_run_summary_failed_gates_80x24() {
     let mut term = term_80x24();
     let theme = Theme::dark();
     let session = make_failed_gates_session();
@@ -78,7 +92,7 @@ fn snapshot_completion_overlay_failed_gates_modal_80x24() {
     };
 
     term.draw(|f| {
-        crate::tui::ui::draw_completion_overlay(f, &summary, f.area(), &theme);
+        draw_run(f, &summary, &theme);
     })
     .unwrap();
 

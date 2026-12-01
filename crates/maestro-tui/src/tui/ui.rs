@@ -363,19 +363,18 @@ pub fn draw(f: &mut Frame, app: &mut App) {
             crate::tui::screens::run_loop::draw(f, app, chunks[1], &theme);
         }
         TuiMode::CompletionSummary => {
-            // Draw overview underneath as backdrop
-            let sessions = app.pool.all_sessions();
-            app.panel_view.draw_with_claims(
-                f,
-                &sessions,
-                Some(&app.pool.file_claims),
-                chunks[1],
-                &theme,
-                spinner_tick,
-            );
-            // Draw overlay on top
+            // #1496: the completion path shows the Run summary screen.
             if let Some(ref summary) = app.completion_summary {
-                draw_completion_overlay(f, summary, chunks[1], &app.theme);
+                let state = completion_run_state(summary);
+                let footer = completion_footer_spans(summary, &app.theme);
+                crate::tui::session_summary::draw_session_summary(
+                    f,
+                    summary,
+                    Some(&state),
+                    chunks[1],
+                    &app.theme,
+                    footer,
+                );
             }
         }
         TuiMode::Sanitize => {
@@ -520,6 +519,7 @@ pub fn draw(f: &mut Frame, app: &mut App) {
                     app.session_summary_state.as_ref(),
                     chunks[1],
                     &theme,
+                    crate::tui::session_summary::browse_footer(&theme),
                 );
             }
         }
@@ -1320,168 +1320,13 @@ fn quit_upgrade_line(app: &App, restart: bool) -> Option<String> {
     }
 }
 
-pub(crate) fn draw_completion_overlay(
-    f: &mut Frame,
+/// Key line for the completion path. The keys differ when gates failed.
+pub(crate) fn completion_footer_spans(
     summary: &crate::tui::app::CompletionSummaryData,
-    area: Rect,
     theme: &crate::tui::theme::Theme,
-) {
-    use crate::session::types::SessionStatus;
-    use ratatui::widgets::Clear;
-
-    let overlay_area = help::centered_rect(70, 70, area);
-    f.render_widget(Clear, overlay_area);
-
-    let mut lines = Vec::new();
-    lines.push(Line::from(""));
-
-    for sl in &summary.sessions {
-        let status_color = match sl.status {
-            SessionStatus::Completed => theme.accent_success,
-            SessionStatus::Errored => theme.accent_error,
-            _ => theme.accent_warning,
-        };
-
-        let mut spans = vec![
-            Span::raw("  "),
-            Span::styled(sl.status.symbol(), Style::default().fg(status_color)),
-            Span::raw(" "),
-            Span::styled(&sl.label, Style::default().fg(theme.accent_info)),
-            Span::raw(" "),
-            Span::styled(sl.status.label(), Style::default().fg(status_color)),
-            Span::raw(" "),
-            Span::styled(
-                format!("${:.2}", sl.cost_usd),
-                Style::default().fg(theme.accent_success),
-            ),
-            Span::raw(format!(" {}", sl.elapsed)),
-        ];
-
-        if !sl.pr_link.is_empty() {
-            spans.push(Span::raw("  "));
-            spans.push(Span::styled(
-                &sl.pr_link,
-                Style::default()
-                    .fg(theme.accent_info)
-                    .add_modifier(Modifier::UNDERLINED),
-            ));
-        }
-
-        lines.push(Line::from(spans));
-
-        if !sl.error_summary.is_empty() {
-            lines.push(Line::from(vec![
-                Span::raw("      "),
-                Span::styled(&sl.error_summary, Style::default().fg(theme.accent_error)),
-            ]));
-        }
-
-        for gf in &sl.gate_failures {
-            lines.push(Line::from(vec![
-                Span::raw("      "),
-                Span::styled(
-                    format!("{} {} ", icons::get(IconId::XCircle), gf.gate),
-                    Style::default().fg(theme.accent_warning),
-                ),
-                Span::styled(&gf.message, Style::default().fg(theme.accent_error)),
-            ]));
-        }
-    }
-
-    lines.push(Line::from(""));
-    lines.push(Line::from(vec![
-        Span::raw("  Total: "),
-        Span::styled(
-            format!("${:.2}", summary.total_cost_usd),
-            Style::default()
-                .fg(theme.accent_success)
-                .add_modifier(Modifier::BOLD),
-        ),
-        Span::raw(format!(
-            "  ({} session{})",
-            summary.session_count,
-            if summary.session_count != 1 { "s" } else { "" }
-        )),
-    ]));
-
-    // Conflict suggestions section
-    if !summary.suggestions.is_empty() {
-        lines.push(Line::from(""));
-        lines.push(Line::from(vec![
-            Span::raw("  "),
-            Span::styled(
-                "Merge Conflicts:",
-                Style::default()
-                    .fg(theme.accent_warning)
-                    .add_modifier(Modifier::BOLD),
-            ),
-        ]));
-        for (i, suggestion) in summary.suggestions.iter().enumerate() {
-            let is_selected = i == summary.selected_suggestion;
-            let prefix = if is_selected {
-                format!(" {} ", icons::get(IconId::Selector))
-            } else {
-                "   ".to_string()
-            };
-            let style = if is_selected {
-                Style::default()
-                    .fg(theme.accent_warning)
-                    .add_modifier(Modifier::BOLD)
-            } else {
-                Style::default().fg(theme.accent_warning)
-            };
-            let safe_message = crate::tui::screens::sanitize_for_terminal(&suggestion.message);
-            lines.push(Line::from(vec![
-                Span::raw("  "),
-                Span::styled(
-                    format!("{}PR #{} — {}", prefix, suggestion.pr_number, safe_message),
-                    style,
-                ),
-            ]));
-            if !suggestion.conflicting_files.is_empty() {
-                let files_str = suggestion
-                    .conflicting_files
-                    .iter()
-                    .take(3)
-                    .map(|f| crate::tui::screens::sanitize_for_terminal(f))
-                    .collect::<Vec<_>>()
-                    .join(", ");
-                let suffix = if suggestion.conflicting_files.len() > 3 {
-                    format!(" (+{})", suggestion.conflicting_files.len() - 3)
-                } else {
-                    String::new()
-                };
-                lines.push(Line::from(vec![
-                    Span::raw("      Files: "),
-                    Span::styled(
-                        format!("{}{}", files_str, suffix),
-                        Style::default().fg(theme.text_muted),
-                    ),
-                ]));
-            }
-        }
-    }
-
-    lines.push(Line::from(""));
-
-    let failed_gates_mode = summary.has_failed_gates();
-
-    if failed_gates_mode
-        && let Some(fl) = summary.first_failed_gates_session()
-        && let Some(wt) = fl.worktree_path.as_ref()
-    {
-        lines.push(Line::from(vec![
-            Span::raw("  Worktree retained: "),
-            Span::styled(
-                wt.display().to_string(),
-                Style::default().fg(theme.accent_warning),
-            ),
-        ]));
-        lines.push(Line::from(""));
-    }
-
-    let mut keybind_spans = vec![Span::raw("  ")];
-    if failed_gates_mode {
+) -> Vec<Span<'static>> {
+    let mut spans = vec![Span::raw("  ")];
+    if summary.has_failed_gates() {
         for (k, label) in [
             ("s", "Shell"),
             ("g", "Re-run Gates"),
@@ -1489,46 +1334,55 @@ pub(crate) fn draw_completion_overlay(
             ("v", "View Output"),
             ("q", "Close"),
         ] {
-            keybind_spans.push(Span::styled(
+            spans.push(Span::styled(
                 format!("[{}]", k),
                 Style::default().fg(theme.keybind_key),
             ));
-            keybind_spans.push(Span::styled(
+            spans.push(Span::styled(
                 format!(" {}", label),
                 Style::default().fg(theme.text_primary),
             ));
-            keybind_spans.push(Span::raw("  "));
+            spans.push(Span::raw("  "));
         }
     } else {
         let km = keymap::mode_keymap(TuiMode::CompletionSummary, None, &[], false);
         if summary.has_needs_review() || summary.has_conflict_suggestions() {
-            keybind_spans.push(Span::styled("[f]", Style::default().fg(theme.keybind_key)));
-            keybind_spans.push(Span::styled(
+            spans.push(Span::styled("[f]", Style::default().fg(theme.keybind_key)));
+            spans.push(Span::styled(
                 " Fix",
                 Style::default().fg(theme.text_primary),
             ));
-            keybind_spans.push(Span::raw("  "));
+            spans.push(Span::raw("  "));
         }
-        keybind_spans.extend(keymap::hint_bar_spans(
+        spans.extend(keymap::hint_bar_spans(
             km.hints,
             theme.keybind_key,
             theme.text_primary,
         ));
     }
+    spans
+}
 
-    lines.push(Line::from(keybind_spans));
-
-    let (title, border) = if failed_gates_mode {
-        ("Session Failed Gates", theme.accent_warning)
-    } else {
-        ("Session Complete", theme.accent_success)
-    };
-    let block = theme
-        .styled_block(title, false)
-        .border_style(Style::default().fg(border));
-
-    let paragraph = Paragraph::new(lines).block(block);
-    f.render_widget(paragraph, overlay_area);
+/// Run summary opened from the completion path: sessions that need a look
+/// start expanded, so their gate failures and worktree are on screen.
+pub(crate) fn completion_run_state(
+    summary: &crate::tui::app::CompletionSummaryData,
+) -> crate::tui::app::SessionSummaryState {
+    use crate::session::types::SessionStatus;
+    let expanded = summary
+        .sessions
+        .iter()
+        .filter(|s| {
+            s.status == SessionStatus::FailedGates
+                || !s.gate_failures.is_empty()
+                || !s.error_summary.is_empty()
+        })
+        .map(|s| s.session_id)
+        .collect();
+    crate::tui::app::SessionSummaryState {
+        expanded,
+        ..Default::default()
+    }
 }
 
 fn draw_upgrade_banner(
