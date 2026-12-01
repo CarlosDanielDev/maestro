@@ -974,10 +974,9 @@ async fn handle_palette(app: &mut App, key: &KeyEvent) -> KeyAction {
         Some(Run::Binding(_, chord)) => {
             Box::pin(handle_key(app, KeyEvent::new(chord.code, chord.mods))).await
         }
+        // #1491: the Network diagnostics screen; Esc comes back.
         Some(Run::Command(PaletteCommand::Network)) => {
-            use crate::tui::ds::toast::{Severity, Toast};
-            let toast = Toast::new(Severity::Info, NETWORK_PENDING);
-            app.push_toast(toast, std::time::Instant::now());
+            handle_screen_action(app, screens::ScreenAction::Push(app::TuiMode::Network));
             KeyAction::Consumed
         }
         Some(Run::Command(PaletteCommand::Turboquant)) => {
@@ -1011,9 +1010,6 @@ async fn handle_palette(app: &mut App, key: &KeyEvent) -> KeyAction {
         }
     }
 }
-
-/// What `network` shows until a diagnostics view exists (#1255).
-const NETWORK_PENDING: &str = "Network diagnostics: not built yet";
 
 /// Handle global shortcuts that apply before screen dispatch (help, F-keys, Ctrl-X).
 fn handle_global_shortcuts(app: &mut App, key: &KeyEvent) -> bool {
@@ -1643,6 +1639,10 @@ mod overview_grid_tests;
 #[cfg(test)]
 #[path = "input_handler_marked_tests.rs"]
 mod marked_tests;
+
+#[cfg(test)]
+#[path = "input_handler_network_tests.rs"]
+mod network_tests;
 
 #[cfg(test)]
 mod tests {

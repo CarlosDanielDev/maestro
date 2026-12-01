@@ -976,3 +976,12 @@ first. One entry per decision.
 - **Differs from the target:** (1) the shared `transcript_row` widget, the state glyph and word, the one-word source, the preview pane, the toolbar counts, the `files n of N` progress, the NORMAL mode with `/`, and the group headers as sticky rows are not built; the issue's Expected Behavior and the target name them, #1275's Done-when does not. (2) Group headers are plain text.
 - **Rejected:** a cancellable scan: the thread runs to the end of the walk, and its events are dropped by scan id.
 - **Source:** #1275, #1092, #1067.
+
+## 2026-12-01 — Network diagnostics is a crumb screen (`TuiMode::Network`), and it shows only a probe's measured latency
+
+- **What:** palette `network` pushes `TuiMode::Network` (`screens/network/`). The screen is bordered `Network diagnostics` with a `GitHub API` row. A probe result shows as `<n> ms`; with no result the row says `not measured: no probe runs in this build yet` and shows no number. `NetworkProbe` is the injected source (tests pass a fake); the app passes `NoProbe`. The probe is read once in `NetworkScreen::new`, so a draw never measures. Esc pops back.
+- **Why:** #1491: the `network` toast ("not built yet") was the only entry. The owner's rule is never to show synthetic numbers as real, so the screen shows no number until a probe measures one.
+- **Section:** the flow-map node `start.network` in `docs/design-system/index.html` (its `keymap` section; the palette entry).
+- **Differs from the target:** the flow map marks `start.network` as an `overlay`; the code is a crumb screen, as the 2026-12-01 Guards entry above already recommended. No real probe ships here (no GitHub reachability, auth or latency measurement), so the screen always says "not measured" in the app. The Landing `w` chart and `network_rates(tick)` are unchanged and still draw formula numbers.
+- **Rejected:** an overlay on the palette (a new modal state, and Esc would need its own path); a Dashboard `View` (the Usage views are for session numbers, and a probe would sit under the wrong lens); a real probe in this change (the issue's Done-when names only the palette entry and a fake probe).
+- **Source:** #1491.
