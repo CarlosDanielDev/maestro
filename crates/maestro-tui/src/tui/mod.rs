@@ -960,14 +960,19 @@ async fn event_loop(
                 app::TuiCommand::PatchMilestoneDescription {
                     milestone_number,
                     description,
+                    expected,
                 } => {
                     let tx = app.data_tx.clone();
                     let provider_config = provider_config_from_app(app);
                     tokio::spawn(async move {
                         let result = with_provider(provider_config, |client| async move {
-                            client
-                                .patch_milestone_description(milestone_number, &description)
-                                .await
+                            crate::milestone_health::write::write_if_unchanged(
+                                client.as_ref(),
+                                milestone_number,
+                                &expected,
+                                &description,
+                            )
+                            .await
                         })
                         .await;
                         let _ = tx.send(app::TuiDataEvent::MilestoneHealthPatched(result));

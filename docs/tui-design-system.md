@@ -738,6 +738,19 @@ Rules:
 
 Rules: the Fleet board scans on open and never on a timer (#1067). A snapshot from a scan that is no longer open is dropped, and so is a snapshot that arrives after the board closed. The privacy note (#1092) is unchanged: it shows while an external or adopted row is listed.
 
+### Milestone review: findings by severity, Changes, stale guard (`screens/milestone_health/`, #1283)
+
+Implements part of `§02.7 Milestone review` of `docs/design-system/index.html` (Findings, Changes, write bar, stale guard). Decision: `docs/design-system/decisions.md` (2026-12-01, Milestone review Changes step).
+
+| Item | For |
+|---|---|
+| `milestone_health::generate_patch_with(milestone, issues, anomalies, accepted: &[bool])` (maestro-core `patch.rs`) | The patch with only the accepted changes. `accepted[i]` pairs with `anomalies[i]` (missing = accepted); a skipped anomaly keeps its original placement. `generate_patch` is the all-accepted call. `patch::is_selectable(a)` says which anomalies get a Space toggle |
+| `milestone_health::write::write_if_unchanged(client, number, expected, description) -> WriteOutcome` (maestro-core) | The one write, behind the stale guard: reads the live description first and returns `Stale` (no PATCH) when it is not the text the check diffed |
+| `format::{Severity, anomaly_finding, dor_finding}` | Findings grouped `✗ BLOCKERS · ! WARNINGS · ○ NOTICES` with a fix tag (`✓ patch fixes`, `◐ patch lists`, `✎ edit issue`, `· manual`); drawn by `review_draw::draw_findings` |
+| `HealthStep::Changes { changes, cursor, armed: ArmedEnter, .. }` + `changes::{changes_for, write_description}` | Replaces Patch + Confirm: `[■] always` layout row, `[✓]`/`[ ]` per change (Space), the diff, and an `ArmedBar` naming the count. Blocked when the patch changes nothing |
+
+Rules: the only write is `TuiCommand::PatchMilestoneDescription { expected, .. }`, run through `write_if_unchanged`. Esc in Changes disarms, then goes back to Findings from cache. Labels say "Milestone review". Tests: `milestone_health::patch` (`patch_with_accepted_subset`), `milestone_health::write` (`milestone_review_stale_guard`), `state/tests/review.rs` (`milestone_review_armed_write`), `snapshot_tests/milestone_review.rs` (`milestone_review_{findings,changes}`).
+
 ## 3. Screens — `crates/maestro-tui/src/tui/screens/`
 
 ### Contract

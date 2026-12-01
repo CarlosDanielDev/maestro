@@ -1,6 +1,9 @@
 //! Tests for the milestone health-check wizard state machine (#500).
 
 use super::*;
+use crate::milestone_health::write::WriteOutcome;
+
+mod review;
 
 fn ms(n: u64, title: &str) -> Milestone {
     Milestone {
@@ -170,19 +173,6 @@ fn loading_data_fetched_err_goes_to_fetch_error() {
 }
 
 #[test]
-fn report_enter_goes_to_patch() {
-    let mut s = HealthScreenState {
-        step: HealthStep::Report {
-            milestone: ms(1, "v1.0"),
-            issues: vec![issue(1, &full_feature_body(&[]))],
-        },
-        report: Some(HealthReport::default()),
-    };
-    let _ = s.transition(HealthInput::Key(KeyCode::Enter));
-    assert!(matches!(s.step, HealthStep::Patch { .. }));
-}
-
-#[test]
 fn healthy_esc_dispatches_milestones_refetch() {
     let mut s = HealthScreenState {
         step: HealthStep::Healthy {
@@ -195,68 +185,6 @@ fn healthy_esc_dispatches_milestones_refetch() {
 }
 
 #[test]
-fn patch_enter_goes_to_confirm() {
-    let mut s = HealthScreenState {
-        step: HealthStep::Patch {
-            milestone: ms(1, "v1.0"),
-            proposed: "proposed".to_string(),
-            diff: vec![],
-        },
-        report: None,
-    };
-    let _ = s.transition(HealthInput::Key(KeyCode::Enter));
-    assert!(matches!(s.step, HealthStep::Confirm { .. }));
-}
-
-#[test]
-fn patch_esc_dispatches_milestones_refetch() {
-    let mut s = HealthScreenState {
-        step: HealthStep::Patch {
-            milestone: ms(1, "v1.0"),
-            proposed: "proposed".to_string(),
-            diff: vec![],
-        },
-        report: None,
-    };
-    let eff = s.transition(HealthInput::Key(KeyCode::Esc));
-    assert_eq!(eff, HealthSideEffect::DispatchFetchMilestones);
-}
-
-#[test]
-fn confirm_enter_dispatches_patch_and_goes_to_writing() {
-    let mut s = HealthScreenState {
-        step: HealthStep::Confirm {
-            milestone: ms(10, "v1.0"),
-            proposed: "new description".to_string(),
-        },
-        report: None,
-    };
-    let eff = s.transition(HealthInput::Key(KeyCode::Enter));
-    assert_eq!(
-        eff,
-        HealthSideEffect::DispatchPatch {
-            milestone_number: 10,
-            description: "new description".to_string(),
-        }
-    );
-    assert!(matches!(s.step, HealthStep::Writing { .. }));
-}
-
-#[test]
-fn confirm_esc_dispatches_milestones_refetch_no_patch() {
-    let mut s = HealthScreenState {
-        step: HealthStep::Confirm {
-            milestone: ms(1, "v1.0"),
-            proposed: "x".to_string(),
-        },
-        report: None,
-    };
-    let eff = s.transition(HealthInput::Key(KeyCode::Esc));
-    assert_eq!(eff, HealthSideEffect::DispatchFetchMilestones);
-    assert!(!matches!(eff, HealthSideEffect::DispatchPatch { .. }));
-}
-
-#[test]
 fn writing_data_patched_ok_goes_to_result_success() {
     let mut s = HealthScreenState {
         step: HealthStep::Writing {
@@ -265,7 +193,7 @@ fn writing_data_patched_ok_goes_to_result_success() {
         },
         report: None,
     };
-    let _ = s.transition(HealthInput::DataPatched(Ok(())));
+    let _ = s.transition(HealthInput::DataPatched(Ok(WriteOutcome::Written)));
     assert!(matches!(
         s.step,
         HealthStep::Result {
@@ -334,6 +262,7 @@ fn result_error_retry_key_dispatches_patch_again() {
         HealthSideEffect::DispatchPatch {
             milestone_number: 3,
             description: "last proposed desc".to_string(),
+            expected: String::new(),
         }
     );
     assert!(matches!(s.step, HealthStep::Writing { .. }));

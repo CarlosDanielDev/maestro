@@ -976,3 +976,13 @@ first. One entry per decision.
 - **Differs from the target:** (1) the shared `transcript_row` widget, the state glyph and word, the one-word source, the preview pane, the toolbar counts, the `files n of N` progress, the NORMAL mode with `/`, and the group headers as sticky rows are not built; the issue's Expected Behavior and the target name them, #1275's Done-when does not. (2) Group headers are plain text.
 - **Rejected:** a cancellable scan: the thread runs to the end of the walk, and its events are dropped by scan id.
 - **Source:** #1275, #1092, #1067.
+
+## 2026-12-01 — Milestone review: Changes step with per-change selection, one armed write and a stale guard; the health table waits
+
+- **What:** Findings group `✗ BLOCKERS · ! WARNINGS · ○ NOTICES` with a fix tag per row and passes on one line. Patch and Confirm merge into one Changes step: a locked `[■] always` layout row, one `[✓]`/`[ ]` row per anomaly the patch can fix (Space), the diff, and the shared `ArmedBar` (`ArmedEnter`) naming `PATCH milestone #N description · k changes`. The write reads the live description first and writes nothing on a mismatch (`PatchOutcome::Stale`). The mode label is "Milestone review".
+- **Why:** #1283. Three reflexive Enters rewrote the whole description, with no way to skip one correction and no check for a teammate's edit.
+- **Section:** `§02.7` Milestone review: audit findings 2, 3, 4, 5, 10; "Reimagined" Findings, Changes, Write bar.
+- **ADR (per change, not all-or-nothing):** one row per fixable anomaly, so one unwanted correction does not block the good ones; the graph layout (heading, level lines, `Sequence:`) stays locked because the patch always re-emits it. Rejected: per diff hunk, because one anomaly can touch several hunks and a hunk can mix two anomalies.
+- **Differs from the target:** not built, kept out of this PR: the health table picker, the CrumbBar stepper Pick · Check · Findings · Changes · Write, the seven check rows, the finding detail, `f`/`o`/`e`, `a` all/none, change numbers on diff lines, the line delta in the bar, `r` re-arm on a failed write (it still writes on `r`), `n` next milestone, the saved previous description, explicit keys instead of "any key". The `Stale` result says to check again; there is no `r` re-check on it yet.
+- **Source:** #1283.
+

@@ -524,7 +524,7 @@ pub fn mode_keymap(
         TuiMode::Prd => ("PRD", FKeyVis::Minimal, &[]),
         TuiMode::Roadmap => ("Roadmap", FKeyVis::Minimal, &[]),
         TuiMode::BypassWarning => ("Bypass Warning", FKeyVis::Minimal, &[]),
-        TuiMode::MilestoneHealth => ("Milestone Health", FKeyVis::Minimal, &[]),
+        TuiMode::MilestoneHealth => ("Milestone review", FKeyVis::Minimal, &[]),
         TuiMode::Session {
             view: SessionView::Gates,
             ..
