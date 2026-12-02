@@ -1,5 +1,5 @@
 use super::types::MENU_ITEMS;
-use super::{LandingScreen, NetworkMeasureState, NetworkRates, network_rates};
+use super::{LandingScreen, NetworkMeasureState};
 use crate::changelog::{self, ChangeCategory, ChangeItem};
 use crate::tui::icons;
 use crate::tui::theme::Theme;
@@ -433,14 +433,7 @@ impl LandingScreen {
         f.render_widget(Paragraph::new(summary), rows[0]);
 
         if tier == ConsoleTier::Full {
-            draw_internet_monitor(
-                f,
-                rows[1],
-                theme,
-                mode,
-                self.network_measure_state(),
-                self.network_peak_rates(),
-            );
+            draw_internet_monitor(f, rows[1], theme, mode, self.network_measure_state());
         }
 
         let charts = Layout::default()
@@ -466,7 +459,6 @@ fn draw_internet_monitor(
     theme: &Theme,
     mode: RenderMode,
     state: NetworkMeasureState,
-    peak_rates: Option<NetworkRates>,
 ) {
     if area.width < 40 || area.height < 4 {
         return;
@@ -478,7 +470,7 @@ fn draw_internet_monitor(
         .split(area);
 
     draw_network_canvas(f, chunks[0], theme, mode, state);
-    draw_network_stats(f, chunks[1], theme, mode, state, peak_rates);
+    draw_network_stats(f, chunks[1], theme, mode, state);
 }
 
 fn draw_network_canvas(
@@ -566,9 +558,8 @@ fn draw_network_stats(
     theme: &Theme,
     mode: RenderMode,
     state: NetworkMeasureState,
-    peak_rates: Option<NetworkRates>,
 ) {
-    let Some(tick) = network_sample_tick(state) else {
+    let Some(_) = network_sample_tick(state) else {
         let lines = if mode.styled {
             vec![
                 Line::from(vec![
@@ -609,12 +600,11 @@ fn draw_network_stats(
         return;
     };
 
-    let current_rates = network_rates(tick);
-    let peak_rates = peak_rates.unwrap_or(current_rates);
-    let down_label = format!("{:.2} KiB/s", current_rates.down_kib_s);
-    let up_label = format!("{} Byte/s", current_rates.up_bytes_s);
-    let top_down_label = format!("{:.2} KiB/s", peak_rates.down_kib_s);
-    let top_up_label = format!("{} Byte/s", peak_rates.up_bytes_s);
+    // No link probe exists yet, so no numbers: the same words as the Network screen (#1609).
+    let down_label = "not measured";
+    let up_label = "not measured";
+    let top_down_label = "not measured";
+    let top_up_label = "not measured";
     let state_label = match state {
         NetworkMeasureState::Measuring { .. } => "measuring",
         NetworkMeasureState::Last { .. } => "last sample",
