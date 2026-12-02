@@ -22,12 +22,6 @@ pub(super) enum NetworkMeasureState {
     Last { tick: usize },
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub(super) struct NetworkRates {
-    pub down_kib_s: f64,
-    pub up_bytes_s: usize,
-}
-
 /// Persistent landing screen — replaces the timed splash. Shows mascot +
 /// logo + version, with a 5-item menu underneath that routes the user
 /// into Dashboard, the wizards, the stats screen, or Quit.
@@ -39,7 +33,6 @@ pub struct LandingScreen {
     pub(super) animation_tick: usize,
     pub(super) network_measure_started: Option<usize>,
     pub(super) last_network_measure_tick: Option<usize>,
-    pub(super) network_peak_rates: Option<NetworkRates>,
     /// Set on every draw: `[w]` only measures while the Internet panel shows.
     pub(super) network_panel_visible: bool,
 }
@@ -54,7 +47,6 @@ impl LandingScreen {
             animation_tick: 0,
             network_measure_started: None,
             last_network_measure_tick: None,
-            network_peak_rates: None,
             network_panel_visible: false,
         }
     }
@@ -70,7 +62,6 @@ impl LandingScreen {
         if let Some(started) = self.network_measure_started {
             let elapsed = self.animation_tick.saturating_sub(started);
             if elapsed < NETWORK_MEASURE_TICKS {
-                self.record_network_range(elapsed);
                 self.last_network_measure_tick = Some(elapsed);
             } else {
                 self.network_measure_started = None;
@@ -81,7 +72,6 @@ impl LandingScreen {
     pub fn trigger_network_measurement(&mut self) {
         self.network_measure_started = Some(self.animation_tick);
         self.last_network_measure_tick = Some(0);
-        self.network_peak_rates = Some(network_rates(0));
     }
 
     pub(super) fn network_measure_state(&self) -> NetworkMeasureState {
@@ -97,47 +87,10 @@ impl LandingScreen {
         NetworkMeasureState::Standby
     }
 
-    pub(super) fn network_peak_rates(&self) -> Option<NetworkRates> {
-        self.network_peak_rates
-    }
-
-    fn record_network_rates(&mut self, rates: NetworkRates) {
-        self.network_peak_rates = Some(match self.network_peak_rates {
-            Some(peaks) => NetworkRates {
-                down_kib_s: peaks.down_kib_s.max(rates.down_kib_s),
-                up_bytes_s: peaks.up_bytes_s.max(rates.up_bytes_s),
-            },
-            None => rates,
-        });
-    }
-
-    fn record_network_range(&mut self, elapsed: usize) {
-        let Some(last_tick) = self.last_network_measure_tick else {
-            self.record_network_rates(network_rates(elapsed));
-            return;
-        };
-
-        if elapsed <= last_tick {
-            self.record_network_rates(network_rates(elapsed));
-            return;
-        }
-
-        for tick in last_tick + 1..=elapsed {
-            self.record_network_rates(network_rates(tick));
-        }
-    }
-
     fn dispatch_index(&self, idx: usize) -> ScreenAction {
         match MENU_ITEMS[idx].target {
             LandingTarget::Push(mode) => ScreenAction::Push(mode),
         }
-    }
-}
-
-pub(super) fn network_rates(tick: usize) -> NetworkRates {
-    NetworkRates {
-        down_kib_s: 5.25 + (tick % 9) as f64 * 0.19,
-        up_bytes_s: 560 + (tick % 7) * 17,
     }
 }
 
@@ -266,7 +219,6 @@ mod tests {
         let mut s = LandingScreen::new();
         assert_eq!(press_w(&mut s), ScreenAction::None);
         assert_eq!(s.network_measure_state(), NetworkMeasureState::Standby);
-        assert_eq!(s.network_peak_rates(), None);
     }
 
     #[test]
@@ -411,7 +363,6 @@ mod tests {
             s.network_measure_state(),
             NetworkMeasureState::Measuring { tick: 3 }
         );
-        assert_eq!(s.network_peak_rates(), Some(network_rates(3)));
     }
 
     #[test]
@@ -445,32 +396,37 @@ mod tests {
                 tick: NETWORK_MEASURE_TICKS - 1
             }
         );
-        assert_eq!(
-            s.network_peak_rates(),
-            Some(NetworkRates {
-                down_kib_s: network_rates(8).down_kib_s,
-                up_bytes_s: network_rates(6).up_bytes_s,
-            })
-        );
+    }
+
+    fn rendered_text(s: &mut LandingScreen, width: u16, height: u16) -> String {
+        let theme = Theme::dark();
+        let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+        terminal.draw(|f| s.draw(f, f.area(), &theme)).unwrap();
+        terminal
+            .backend()
+            .buffer()
+            .content()
+            .iter()
+            .map(|cell| cell.symbol())
+            .collect()
     }
 
     #[test]
-    fn network_measurement_restart_resets_peak_rates() {
+    fn landing_network_chart_shows_not_measured() {
         let mut s = LandingScreen::new();
-        s.set_animation_context(0);
-        s.trigger_network_measurement();
-        s.set_animation_context(8);
-        assert_eq!(
-            s.network_peak_rates(),
-            Some(NetworkRates {
-                down_kib_s: network_rates(8).down_kib_s,
-                up_bytes_s: network_rates(6).up_bytes_s,
-            })
-        );
+        draw_at(&mut s, 150, 40);
+        press_w(&mut s);
+        let text = rendered_text(&mut s, 150, 40);
+        assert!(text.contains("not measured"));
+        assert!(!text.contains("KiB/s"));
+        assert!(!text.contains("Byte/s"));
+    }
 
-        s.set_animation_context(20);
-        s.trigger_network_measurement();
-        assert_eq!(s.network_peak_rates(), Some(network_rates(0)));
+    #[test]
+    fn landing_network_standby_text_unchanged() {
+        let mut s = LandingScreen::new();
+        let text = rendered_text(&mut s, 150, 40);
+        assert!(text.contains("press [w] measure"));
     }
 
     // I-1: milestone health entry point (#500).
