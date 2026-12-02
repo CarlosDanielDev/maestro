@@ -24,9 +24,9 @@ use crate::tui::activity_log::LogLevel;
 pub type Snapshot = HashMap<String, ProviderWindows>;
 
 pub struct QuotaRefresh {
-    pub(super) enabled: bool,
+    pub(crate) enabled: bool,
     rx: Option<mpsc::UnboundedReceiver<Snapshot>>,
-    pub(super) windows: Snapshot,
+    pub(crate) windows: Snapshot,
     alerts: QuotaAlerts,
     clock: Box<dyn Clock>,
 }
@@ -154,6 +154,24 @@ impl App {
             .iter()
             .map(|id| badge::badge(&sanitize_provider_id(id), self.quota.windows.get(id), now))
             .collect()
+    }
+
+    /// Per configured provider, the windows the last refresh left (`None`
+    /// when it reported none). The whole value is `None` when `[quota]` is off.
+    pub fn quota_providers(&self) -> Option<Vec<(String, Option<ProviderWindows>)>> {
+        if !self.quota.enabled {
+            return None;
+        }
+        Some(
+            self.pool
+                .quota_provider_ids()
+                .into_iter()
+                .map(|id| {
+                    let windows = self.quota.windows.get(&id).cloned();
+                    (id, windows)
+                })
+                .collect(),
+        )
     }
 
     /// Badge per provider id, keyed by the raw id a session's `agent_id`

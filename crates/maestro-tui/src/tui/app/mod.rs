@@ -4,6 +4,7 @@ mod auto_pr;
 mod auto_pr_apply;
 mod auto_pr_phase;
 mod budget;
+mod burn_rate;
 mod bypass;
 mod ci_error_review;
 mod ci_polling;
@@ -320,6 +321,7 @@ pub struct App {
     pub minimax_quota: Option<std::sync::Arc<crate::agent_provider::minimax::quota::MinimaxQuota>>,
     /// Live provider quota windows, routing and alerts (#1065). Off by default.
     pub quota: quota_refresh::QuotaRefresh,
+    pub burn_rate: burn_rate::BurnRing,
     /// Last terminal title written (`(n) maestro`), so it is only
     /// re-sent when the Needs-you count changes (#1259).
     last_terminal_title: Option<String>,
@@ -485,6 +487,7 @@ impl App {
             minimax_forced_count_5h: 0,
             minimax_quota: None,
             quota: quota_refresh::QuotaRefresh::default(),
+            burn_rate: burn_rate::BurnRing::default(),
             last_terminal_title: None,
         };
         if let Some(error) = state_load_error {
@@ -909,6 +912,8 @@ impl App {
             .unwrap_or(10);
         self.state.cap_session_history(cap);
         self.total_cost = self.state.total_cost_usd;
+        self.burn_rate
+            .record(std::time::Instant::now(), self.total_cost);
         self.state.last_updated = Some(Utc::now());
         self.mirror_pending_to_state();
         if let Err(e) = self.store.save(&self.state) {
@@ -1608,6 +1613,23 @@ enabled = true
                 .collect();
             assert!(mirrored.contains(&42));
             assert!(mirrored.contains(&99));
+        }
+
+        #[test]
+        fn burn_rate_ring_samples_on_sync() {
+            let mut app = crate::tui::make_test_app("burn-rate-ring");
+            let before = app.burn_rate.samples().len();
+
+            app.sync_state();
+            app.sync_state();
+
+            let samples = app.burn_rate.samples();
+            assert_eq!(samples.len(), before + 2, "one sample per sync_state");
+            let last = samples.back().expect("a sample after sync");
+            assert_eq!(
+                last.total_usd, app.total_cost,
+                "the newest sample holds the total that sync set"
+            );
         }
     }
 

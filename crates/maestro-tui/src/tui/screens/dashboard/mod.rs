@@ -9,6 +9,7 @@ pub mod detail;
 pub mod dispatch;
 pub mod draw;
 mod open;
+mod quota_panel;
 pub mod rows;
 mod strip;
 pub mod tokens;
