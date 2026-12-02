@@ -22,6 +22,15 @@ first. One entry per decision.
 
 ---
 
+## 2026-12-02 — Fleet board: Enter on an external row opens the adopt confirm on every row; `y` adopts
+
+- **What:** Enter on an external (transcript) row never adopts, stale or live. It opens the adopt confirm, the same one the Adopt picker uses. Only `y`/`Y` adopts; any other key cancels. The live warning shows only inside the quiet period. The footer shows `y Adopt` / `Esc Cancel` while the confirm is open. The flow map's as-built entry (`fleet_board` to `adopt_session`) now reads `⏎ then y`.
+- **Why:** #1611. The board adopted a stale row on one Enter, while the picker asks first. A session adopt is hard to undo, and the board mixes pool and external rows.
+- **Section:** `§02.18` Fleet board (`index.html`, "Fleet board never adopts on its own") and the flow map in `index.html`.
+- **ADR (option a):** always confirm on the board. Rejected: keeping a one-key adopt for stale rows as a speed path.
+- **Differs from the target:** nothing. The target already says the board never adopts on its own.
+- **Source:** #1611, PR #1625.
+
 ## 2026-12-02 — Review PRs trusts a PR only when it is same-repo and a session's pr_number; every other PR is From others
 
 - **What:** a PR is maestro's only when it is same-repo (`isCrossRepository` false, now fetched by `gh`) and a pool session has its `pr_number`. The head branch name is never used. A PR that is not maestro's goes to "From others" whatever its checks say, including a failed check, a running check, no checks, requested changes or a dirty merge state. Same-repo human PRs also land in "From others" now, because they have no session.
