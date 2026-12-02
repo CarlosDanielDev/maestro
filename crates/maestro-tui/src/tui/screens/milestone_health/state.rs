@@ -87,7 +87,7 @@ pub struct HealthScreenState {
     pub step: HealthStep,
     /// Last computed report — surfaced on Report / Healthy / Empty screens.
     pub report: Option<HealthReport>,
-    /// The fixes the user skipped when a write failed, with the milestone
+    /// The fixes the user skipped, saved at commit; cleared when the write succeeds or goes Stale, or on leaving Result. With the milestone
     /// they belong to: the next Changes step for it starts with them skipped.
     pub kept_skips: Option<(u64, Vec<GraphAnomaly>)>,
 }
@@ -278,6 +278,7 @@ impl HealthScreenState {
             // --- Writing — Esc is intentionally ignored ---
             (HealthInput::Key(_), HealthStep::Writing { .. }) => HealthSideEffect::None,
             (HealthInput::DataPatched(Ok(written)), HealthStep::Writing { milestone, .. }) => {
+                self.kept_skips = None; // only a failed write keeps its skips
                 self.step = HealthStep::Result {
                     milestone: milestone.clone(),
                     outcome: match written {
@@ -333,6 +334,7 @@ impl HealthScreenState {
                 }
             }
             (HealthInput::Key(_), HealthStep::Result { .. } | HealthStep::FetchError { .. }) => {
+                self.kept_skips = None;
                 self.step = loading_milestones_step();
                 HealthSideEffect::DispatchFetchMilestones
             }

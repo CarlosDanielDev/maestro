@@ -250,3 +250,37 @@ fn retry_keeps_the_rows_the_user_skipped() {
     assert_eq!(skipped, 1, "{changes:?}");
     assert!(!armed(&s));
 }
+
+#[test]
+fn reopening_after_a_successful_write_starts_with_every_row_accepted() {
+    let mut s = at_report();
+    key(&mut s, KeyCode::Enter);
+    key(&mut s, KeyCode::Down);
+    key(&mut s, KeyCode::Char(' ')); // skip the first fix row
+    key(&mut s, KeyCode::Enter);
+    key(&mut s, KeyCode::Enter);
+    let _ = s.transition(HealthInput::DataPatched(Ok(WriteOutcome::Written)));
+    let HealthStep::Result { milestone, .. } = &s.step else {
+        panic!("expected Result, got {:?}", s.step);
+    };
+    let m = milestone.clone();
+    key(&mut s, KeyCode::Char('x')); // leave Result
+    let HealthStep::Loading { .. } = &s.step else {
+        panic!("expected Loading, got {:?}", s.step);
+    };
+    s.step = HealthStep::Loading {
+        label: String::new(),
+        milestone: Some(m.clone()),
+    };
+    let issues = vec![
+        issue(1, &full_feature_body(&[])),
+        issue(2, &full_feature_body(&[1])),
+        issue(3, &full_feature_body(&[])),
+    ];
+    let _ = s.transition(HealthInput::DataFetched(Ok((m, issues))));
+    key(&mut s, KeyCode::Enter);
+    let HealthStep::Changes { changes, .. } = &s.step else {
+        panic!("expected Changes, got {:?}", s.step);
+    };
+    assert!(changes.iter().all(|c| c.accepted), "{changes:?}");
+}
