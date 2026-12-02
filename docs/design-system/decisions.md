@@ -31,6 +31,14 @@ first. One entry per decision.
 - **Differs from the target:** nothing. The target already says the board never adopts on its own.
 - **Source:** #1611, PR #1625.
 
+## 2026-12-02 — `/` filter and ⌃S commit are bound per screen, not Global
+
+- **What:** §06 Global means one meaning everywhere. `/` filter and ⌃S commit are no longer Global. They are bound per screen (Roadmap, Issue Browser, Settings, the run-queue confirm), and Help lists them only on the screens that handle them. The Issue Wizard (Blocked-by step) and the Interaction diff review list their own `/` row. The ⌃K palette lists neither key on any screen: its rows come from footer-visible bindings, and making these footer-visible would replace those screens' own footers. Accepted for now; a palette-only flag is the follow-up if the palette needs them.
+- **Why:** #1615. Global `/` and ⌃S showed in Help on Home and other screens where they did nothing.
+- **Section:** `§06` Global keys, and the Help overlay.
+- **Rejected:** (b) a per-screen predicate that hides the Global rows in Help. It duplicates the screen blocks and can drift from them. Also rejected: footer-visible registry rows, because the registry footer replaces a screen's own footer hints.
+- **Source:** #1615.
+
 ## 2026-12-02 — Review PRs trusts a PR only when it is same-repo and a session's pr_number; every other PR is From others
 
 - **What:** a PR is maestro's only when it is same-repo (`isCrossRepository` false, now fetched by `gh`) and a pool session has its `pr_number`. The head branch name is never used. A PR that is not maestro's goes to "From others" whatever its checks say, including a failed check, a running check, no checks, requested changes or a dirty merge state. Same-repo human PRs also land in "From others" now, because they have no session.

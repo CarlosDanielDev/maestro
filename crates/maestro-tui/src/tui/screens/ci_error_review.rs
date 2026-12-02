@@ -90,7 +90,7 @@ impl KeymapProvider for CiErrorReviewScreen {
                     description: "Launch fix session",
                 },
                 KeyBinding {
-                    key: "Esc/q",
+                    key: "Esc",
                     description: "Abort",
                 },
                 KeyBinding {
@@ -117,7 +117,7 @@ impl Screen for CiErrorReviewScreen {
                     }
                     return self.build_launch_action();
                 }
-                KeyCode::Esc | KeyCode::Char('q') => return ScreenAction::Pop,
+                KeyCode::Esc => return ScreenAction::Pop,
                 KeyCode::Char('j') | KeyCode::Down => {
                     self.scroll_offset = self.scroll_offset.saturating_add(1);
                 }
@@ -303,13 +303,6 @@ mod tests {
     fn esc_returns_pop() {
         let mut screen = CiErrorReviewScreen::new(ready_state());
         let action = screen.handle_input(&key_event(KeyCode::Esc), InputMode::Normal);
-        assert_eq!(action, ScreenAction::Pop);
-    }
-
-    #[test]
-    fn q_returns_pop() {
-        let mut screen = CiErrorReviewScreen::new(ready_state());
-        let action = screen.handle_input(&key_event(KeyCode::Char('q')), InputMode::Normal);
         assert_eq!(action, ScreenAction::Pop);
     }
 

@@ -986,10 +986,16 @@ impl KeymapProvider for IssueWizardScreen {
     fn keybindings(&self) -> Vec<KeyBindingGroup> {
         vec![KeyBindingGroup {
             title: "Issue Wizard",
-            bindings: vec![KeyBinding {
-                key: "Shift+Enter",
-                description: "Newline in multi-line fields",
-            }],
+            bindings: vec![
+                KeyBinding {
+                    key: "Shift+Enter",
+                    description: "Newline in multi-line fields",
+                },
+                KeyBinding {
+                    key: "/",
+                    description: "Filter blocked-by (Dependencies step)",
+                },
+            ],
         }]
     }
 }

@@ -865,7 +865,7 @@ pub(super) fn active_screen(app: &App) -> Option<&dyn Screen> {
     }
 }
 
-fn active_screen_bindings(app: &App) -> Vec<KeyBindingGroup> {
+pub(super) fn active_screen_bindings(app: &App) -> Vec<KeyBindingGroup> {
     active_screen(app)
         .map(|s| s.keybindings())
         .unwrap_or_default()

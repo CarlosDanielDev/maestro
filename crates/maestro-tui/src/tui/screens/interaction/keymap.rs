@@ -150,6 +150,10 @@ impl KeymapProvider for InteractionScreen {
                     description: "Diff review",
                 },
                 KeyBinding {
+                    key: "/",
+                    description: "Search diff (in Diff review)",
+                },
+                KeyBinding {
                     key: "Ctrl+G",
                     description: "Clear input",
                 },
