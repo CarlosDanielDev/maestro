@@ -38,7 +38,7 @@ pub(crate) mod mission;
 mod plugins;
 mod pr_retry;
 mod pushup_marker;
-mod quota_refresh;
+pub(crate) mod quota_refresh;
 mod review;
 mod session_lifecycle;
 mod session_pause;
@@ -1617,18 +1617,28 @@ enabled = true
 
         #[test]
         fn burn_rate_ring_samples_on_sync() {
+            use crate::session::types::SessionStatus;
             let mut app = crate::tui::make_test_app("burn-rate-ring");
             let before = app.burn_rate.samples().len();
+            let mut session =
+                crate::tui::snapshot_tests::make_session(SessionStatus::Running, Some(7));
+            session.cost_usd = 1.5;
+            app.pool.enqueue(session);
+            crate::tui::snapshot_tests::promote(&mut app);
 
             app.sync_state();
             app.sync_state();
 
+            assert_eq!(
+                app.total_cost, 1.5,
+                "precondition: sync derives the total from the session"
+            );
             let samples = app.burn_rate.samples();
             assert_eq!(samples.len(), before + 2, "one sample per sync_state");
             let last = samples.back().expect("a sample after sync");
             assert_eq!(
-                last.total_usd, app.total_cost,
-                "the newest sample holds the total that sync set"
+                last.total_usd, 1.5,
+                "the newest sample holds the non-zero total that sync set"
             );
         }
     }

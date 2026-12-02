@@ -1,5 +1,5 @@
 //! Burn-rate ring (#1497): one `(time, total spend)` sample per `sync_state`.
-//! The Cost view reads it for a rate; it has no per-turn ledger behind it.
+//! Sampled for a future burn-rate view; nothing reads it yet.
 
 use std::collections::VecDeque;
 use std::time::Instant;

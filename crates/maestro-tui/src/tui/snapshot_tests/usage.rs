@@ -341,10 +341,24 @@ async fn usage_view_esc_goes_back_to_the_screen_it_came_from() {
 
 #[tokio::test]
 async fn usage_cost_quota_windows_snapshot() {
+    use crate::agent_provider::minimax::quota::Clock;
     use crate::agent_provider::quota::types::{ProviderWindows, QuotaWindow};
+    use crate::tui::app::quota_refresh::QuotaRefresh;
+    use chrono::{DateTime, Utc};
+
+    /// One pinned instant for the badge and the panel, so they agree.
+    #[derive(Debug)]
+    struct PinnedClock(DateTime<Utc>);
+    impl Clock for PinnedClock {
+        fn now(&self) -> DateTime<Utc> {
+            self.0
+        }
+    }
+
     let mut app = usage_app();
     let now = fixed_start() + Duration::minutes(90);
     let provider = app.pool.quota_provider_ids()[0].clone();
+    app.quota = QuotaRefresh::new(Box::new(PinnedClock(now)));
     app.quota.enabled = true;
     app.quota.windows = std::collections::HashMap::from([(
         provider,
