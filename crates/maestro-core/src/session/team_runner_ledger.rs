@@ -74,17 +74,27 @@ pub(super) fn record_finish(
 }
 
 /// How long the runner waits for a finished session's PR step before it
-/// writes the ledger without a `pr` event (#1370).
-pub(super) const PR_SETTLE_TIMEOUT: Duration = Duration::from_secs(300);
+/// writes the ledger without a `pr` event (#1370). The wait holds the
+/// issue's parallel slot, so it stays short: a healthy PR step settles in
+/// seconds.
+pub(super) const PR_SETTLE_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// Wait for `issue`'s PR step to settle, at most `timeout`. `false` when
-/// the signal never came: the caller records no PR and nothing false.
+/// the signal never came: the caller records no PR and nothing false, and
+/// a warning names the issue.
 pub(super) async fn settle_pr(
     launcher: &dyn TeamLauncher,
     issue: IssueNumber,
     timeout: Duration,
 ) -> bool {
-    tokio::time::timeout(timeout, launcher.wait_for_pr_settled(issue))
+    let settled = tokio::time::timeout(timeout, launcher.wait_for_pr_settled(issue))
         .await
-        .is_ok()
+        .is_ok();
+    if !settled {
+        tracing::warn!(
+            issue,
+            "PR step never signalled settle; no `pr` event written to the ledger"
+        );
+    }
+    settled
 }
