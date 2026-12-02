@@ -235,8 +235,9 @@ pub(super) fn blocks() -> Vec<Binding> {
     ]);
     // #1282: the issue wizard (`screens::issue_wizard`). ⏎ ⏎ on Preview is
     // the only GitHub write (armed, blocked while a required field is empty
-    // or a `[TODO:` is left). `/` is the Global filter (the Blocked-by
-    // picker); Tab and Esc are Global. Letters act only outside a text field
+    // or a `[TODO:` is left). `/` filters the Blocked-by picker on the
+    // Dependencies step; its row is the screen's own list (`keybindings`).
+    // Tab and Esc are Global. Letters act only outside a text field
     // (INSERT types them). `i` and `r` start a paid `claude --print` call.
     let issue = Scope::Screen(TuiMode::IssueWizard);
     v.extend([

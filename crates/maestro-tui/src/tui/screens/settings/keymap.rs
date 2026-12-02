@@ -27,18 +27,14 @@ impl KeymapProvider for SettingsScreen {
                 bindings: vec![
                     KeyBinding {
                         key: "Space/Enter",
-                        description: "Toggle or begin editing focused field",
+                        description: "Toggle, or edit a text / list field",
                     },
                     KeyBinding {
                         key: "←/→ or h/l",
                         description: "Adjust dropdown / number",
                     },
                     KeyBinding {
-                        key: "Enter",
-                        description: "Edit text / list field",
-                    },
-                    KeyBinding {
-                        key: "Space",
+                        key: "Space on caveman_mode",
                         description: "Toggle caveman_mode (effective on next Claude session)",
                     },
                 ],
