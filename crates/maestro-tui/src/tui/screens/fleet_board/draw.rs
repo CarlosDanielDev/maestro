@@ -76,8 +76,10 @@ impl FleetBoardScreen {
 
         let cwd = self.selected_row().and_then(|row| row.cwd.as_ref());
         if let (true, Some(cwd)) = (self.confirm_pending(), cwd) {
-            // The board opens its confirm for live rows only.
-            draw_adopt_confirm(f, area, theme, &cwd.display().to_string(), true);
+            // The live warning shows only for a transcript inside the quiet
+            // period; a stale row gets the quiet wording.
+            let live = self.selected_is_live();
+            draw_adopt_confirm(f, area, theme, &cwd.display().to_string(), live);
         }
     }
 

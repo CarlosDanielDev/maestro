@@ -1,4 +1,6 @@
 mod draw;
+#[cfg(test)]
+mod milestone_bar_tests;
 pub mod mission;
 #[cfg(test)]
 mod quick_actions_tests;
@@ -183,8 +185,8 @@ impl HomeScreen {
 impl KeymapProvider for HomeScreen {
     fn keybindings(&self) -> Vec<KeyBindingGroup> {
         // #1398: one row per `QUICK_ACTIONS` letter, so Help cannot miss a
-        // bound key. Letters the registry binds globally (`Q`, `M`, `u`,
-        // `q`) are taken before this screen; the Global group lists them.
+        // bound key. Letters the registry binds globally (`u`, `q`) are
+        // taken before this screen; the Global group lists them.
         let letters = QUICK_ACTIONS.iter().filter_map(|(label, c, _)| {
             let chord = Chord::key(KeyCode::Char(*c));
             (!registry::is_global(chord)).then_some(KeyBinding {

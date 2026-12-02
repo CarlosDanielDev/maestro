@@ -101,25 +101,52 @@ pub fn filter_bindings(groups: &[KeyBindingGroup], query: &str) -> Vec<KeyBindin
 /// screen's own rows name one of its keys, because the screen takes that
 /// key first (`Tab` cycles the view on Overview, not "next panel").
 pub fn shown_groups(groups: &[KeyBindingGroup]) -> Vec<KeyBindingGroup> {
+    // Titles of the registry-built groups (`registry_help.rs`).
+    const REGISTRY_GROUPS: [&str; 2] = ["This screen", "Tabs"];
     let globals = crate::tui::navigation::keymap::global_keybindings();
     let is_global = |g: &KeyBindingGroup| globals.iter().any(|x| x.title == g.title);
-    let screen_keys: Vec<&str> = groups
-        .iter()
-        .filter(|g| !is_global(g))
-        .flat_map(|g| &g.bindings)
-        .flat_map(|b| key_tokens(b.key))
-        .collect();
+    let is_registry = |g: &KeyBindingGroup| REGISTRY_GROUPS.contains(&g.title);
+    let keys_of = |keep: &dyn Fn(&KeyBindingGroup) -> bool| -> Vec<String> {
+        groups
+            .iter()
+            .filter(|g| keep(g))
+            .flat_map(|g| &g.bindings)
+            .flat_map(|b| key_tokens(b.key))
+            .map(chord_name)
+            .collect()
+    };
+    // A Global row yields to any key another group names; a registry row
+    // yields to a key the screen's own list names (one meaning per key).
+    let any_screen = keys_of(&|g| !is_global(g));
+    let own_screen = keys_of(&|g| !is_global(g) && !is_registry(g));
     groups
         .iter()
         .map(|g| {
             let mut g = g.clone();
-            if is_global(&g) {
-                g.bindings
-                    .retain(|b| !key_tokens(b.key).any(|k| screen_keys.contains(&k)));
-            }
+            let taken = if is_global(&g) {
+                &any_screen
+            } else if is_registry(&g) {
+                &own_screen
+            } else {
+                return g;
+            };
+            g.bindings.retain(|b| {
+                !key_tokens(b.key)
+                    .map(chord_name)
+                    .any(|k| taken.contains(&k))
+            });
             g
         })
         .collect()
+}
+
+/// `Ctrl+s` and `⌃S` name one key: the screen's own lists spell it the
+/// first way, the registry the second.
+fn chord_name(key: &str) -> String {
+    match key.strip_prefix("Ctrl+") {
+        Some(rest) => format!("⌃{}", rest.to_uppercase()),
+        None => key.to_string(),
+    }
 }
 
 /// The single keys a Help row names: `t / F5` → `t`, `F5`; `j/Down` →
@@ -296,3 +323,7 @@ mod tests;
 #[cfg(test)]
 #[path = "help_registry_tests.rs"]
 mod registry_tests;
+
+#[cfg(test)]
+#[path = "help_all_modes.rs"]
+mod all_modes;

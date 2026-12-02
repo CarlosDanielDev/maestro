@@ -22,6 +22,23 @@ first. One entry per decision.
 
 ---
 
+## 2026-12-02 — Fleet board: Enter on an external row opens the adopt confirm on every row; `y` adopts
+
+- **What:** Enter on an external (transcript) row never adopts, stale or live. It opens the adopt confirm, the same one the Adopt picker uses. Only `y`/`Y` adopts; any other key cancels. The live warning shows only inside the quiet period. The footer shows `y Adopt` / `Esc Cancel` while the confirm is open. The flow map's as-built entry (`fleet_board` to `adopt_session`) now reads `⏎ then y`.
+- **Why:** #1611. The board adopted a stale row on one Enter, while the picker asks first. A session adopt is hard to undo, and the board mixes pool and external rows.
+- **Section:** `§02.18` Fleet board (`index.html`, "Fleet board never adopts on its own") and the flow map in `index.html`.
+- **ADR (option a):** always confirm on the board. Rejected: keeping a one-key adopt for stale rows as a speed path.
+- **Differs from the target:** nothing. The target already says the board never adopts on its own.
+- **Source:** #1611, PR #1625.
+
+## 2026-12-02 — `/` filter and ⌃S commit are bound per screen, not Global
+
+- **What:** §06 Global means one meaning everywhere. `/` filter and ⌃S commit are no longer Global. They are bound per screen (Roadmap, Issue Browser, Settings, the run-queue confirm), and Help lists them only on the screens that handle them. The Issue Wizard (Blocked-by step) and the Interaction diff review list their own `/` row. The ⌃K palette lists neither key on any screen: its rows come from footer-visible bindings, and making these footer-visible would replace those screens' own footers. Accepted for now; a palette-only flag is the follow-up if the palette needs them.
+- **Why:** #1615. Global `/` and ⌃S showed in Help on Home and other screens where they did nothing.
+- **Section:** `§06` Global keys, and the Help overlay.
+- **Rejected:** (b) a per-screen predicate that hides the Global rows in Help. It duplicates the screen blocks and can drift from them. Also rejected: footer-visible registry rows, because the registry footer replaces a screen's own footer hints.
+- **Source:** #1615.
+
 ## 2026-12-02 — Review PRs trusts a PR only when it is same-repo and a session's pr_number; every other PR is From others
 
 - **What:** a PR is maestro's only when it is same-repo (`isCrossRepository` false, now fetched by `gh`) and a pool session has its `pr_number`. The head branch name is never used. A PR that is not maestro's goes to "From others" whatever its checks say, including a failed check, a running check, no checks, requested changes or a dirty merge state. Same-repo human PRs also land in "From others" now, because they have no session.
@@ -1028,6 +1045,22 @@ first. One entry per decision.
 - **Review round 2:** `r` re-reads the issues only; the milestone it holds is the one the failed write used (the real fetch never re-reads it, and the write's own stale guard reads the live description again). The retry keeps the fixes the user skipped (`kept_skips`, matched by anomaly, for the same milestone only): before, every row came back accepted and a skipped fix could be written after ⏎ ⏎. A fix that no longer applies drops out; a new one starts accepted. The Result line says `review the changes again (your skips are kept)`, the footer says `r review again`. The Blocked footer keeps `↑/↓` and `Space`: Space is the only way out after skipping every row. A skipped `references unknown issue` row keeps its original line for every bullet form `parse_graph` reads (`•` and `-`), and the search stays inside the graph section.
 - **Source:** #1283.
 
+## 2026-12-02 — The Landing `w` Link chart shows `not measured` in place of formula numbers
+
+- **What:** after `w`, the Link panel on Home keeps its state and sample lines (`state`, `sample`) and shows `not measured` where the down, top-down, up and top-up values were. `network_rates(tick)`, its peak tracking and `NetworkRates` are removed, so no synthetic source is left in `screens/landing/`. Standby still reads `press [w] measure`. The Internet wave is unchanged: it draws fixed sample shapes, not numbers.
+- **Why:** #1609: the owner's rule is never to show synthetic numbers as real. The Network screen already says `not measured` (#1604, #1491), so Home uses the same words.
+- **Section:** the flow-map node `start.network` in `docs/design-system/index.html` (Internet panel `w measure`).
+- **Differs from the target:** the target and the 2026-12-01 Network diagnostics entry above describe the Landing `w` chart as drawing numbers from `network_rates(tick)`. That formula is gone, so the chart shows `not measured` and no value until a real throughput source exists. Rejected: removing the chart (the design keeps the frame) and wiring a probe here (the #1610 probe measures latency and auth, not throughput).
+- **Source:** #1609.
+
+## 2026-12-02 — `money()` prints a negative amount as `$0.00`, not as a minus sign
+
+- **What:** `ds::money::money` runs every amount through `sanitize_cost`, which turns a negative, NaN or infinite value into `0.0`. So `-3.5` prints `$0.00`, the same as a real zero. `-0.0` prints `$0.00` too. A value under one cent prints `<$0.01`, and `None` prints `$?`.
+- **Why:** a negative cost only comes from bad data, not from a real spend. The issue says refunds are not tracked; that premise was not checked here. The issue says a minus sign confuses non-technical users; that was not measured here. Clamping keeps a bad value off the screen, and spend is never negative, so the screen has no minus case to explain.
+- **Section:** `§02.14` money.
+- **ADR (keep `$0.00` for negatives):** the screen states spend, and spend is never negative. The clamp is the one place that decides it, so every screen agrees. Rejected: `-$1.23`, because a negative total on a cost screen confuses non-technical users and no real case of it is known. Disagree if a negative total can be real (a tracked refund); then the decision needs a new entry.
+- **Differs from the target:** none. The target shows only positive amounts.
+- **Source:** #1616 (from the #1490 review).
 
 ## 2026-12-02 — Cost shows the quota windows from the live quota refresh; Compact is a one-line strip, and an off or missing window is never 0%
 

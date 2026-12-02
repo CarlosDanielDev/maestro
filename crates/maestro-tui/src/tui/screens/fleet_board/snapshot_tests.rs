@@ -239,6 +239,28 @@ fn empty_state_echoes_filter_without_control_bytes() {
     assert!(!rendered.contains('\u{1b}'), "ESC reached the buffer");
 }
 
+/// A stale row's confirm uses the quiet wording, not the live warning.
+#[test]
+fn board_stale_confirm() {
+    let mut screen = FleetBoardScreen::new(
+        vec![external("add auth endpoint", "api-service", 90_000)],
+        now(),
+    );
+    screen.handle_input(&key_event(KeyCode::Enter), InputMode::Insert);
+
+    let rendered = render(&mut screen, 110, 24);
+
+    assert!(
+        rendered.contains("Adopt this session?"),
+        "quiet confirm must show:\n{rendered}"
+    );
+    assert!(
+        !rendered.contains("Session may be live"),
+        "stale row must not show the live warning:\n{rendered}"
+    );
+    insta::assert_snapshot!(rendered);
+}
+
 /// The live confirm names the directory, and a hostile title or cwd in it
 /// must reach the buffer as spaces, like every other board sink.
 #[test]

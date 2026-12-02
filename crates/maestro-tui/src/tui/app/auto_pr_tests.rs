@@ -1,7 +1,6 @@
 //! Behavior tests for the auto-PR pipeline (#514). Lives next to
-//! `auto_pr.rs` so the implementation file stays focused. Reuses
-//! `issue_completion_tests.rs` test fixtures (`make_app_with_mock`,
-//! `make_issue`, `make_test_config`) via direct re-import.
+//! `auto_pr.rs` so the implementation file stays focused. Defines its own
+//! fixtures (`make_issue`, `make_test_config`, `make_app_with_mock`).
 
 #![cfg(test)]
 
@@ -436,7 +435,7 @@ async fn auto_pr_when_auth_missing_enqueues_pending_pr_for_manual_retry() {
     let mut app = make_app_with_mock(mock);
     // Simulate the documented #521 scenario: GitHub auth was missing
     // when the session ended. Once the user runs `gh auth login` and
-    // presses Shift+P, the queued PendingPr drives the retry.
+    // presses ⏎ twice on the Dashboard PR row, the queued PendingPr drives the retry.
     app.gh_auth_ok = false;
 
     app.on_issue_session_completed(
@@ -453,7 +452,7 @@ async fn auto_pr_when_auth_missing_enqueues_pending_pr_for_manual_retry() {
     assert_eq!(
         app.pending_prs.len(),
         1,
-        "auth-missing path MUST enqueue a PendingPr so Shift+P can recover (#521)",
+        "auth-missing path MUST enqueue a PendingPr so the Dashboard PR row can recover (#521)",
     );
     let p = &app.pending_prs[0];
     assert_eq!(p.issue_number, 42);
@@ -481,8 +480,8 @@ async fn auto_pr_when_auth_missing_enqueues_pending_pr_for_manual_retry() {
         warn_msg.message,
     );
     assert!(
-        warn_msg.message.contains("Shift+P"),
-        "activity log entry should tell user to press Shift+P, got: {}",
+        warn_msg.message.contains(super::AUTH_RECOVERY_HINT),
+        "activity log entry should carry the recovery hint, got: {}",
         warn_msg.message,
     );
 }
