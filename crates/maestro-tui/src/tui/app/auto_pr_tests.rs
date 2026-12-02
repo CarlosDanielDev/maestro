@@ -1,7 +1,6 @@
 //! Behavior tests for the auto-PR pipeline (#514). Lives next to
-//! `auto_pr.rs` so the implementation file stays focused. Reuses
-//! `issue_completion_tests.rs` test fixtures (`make_app_with_mock`,
-//! `make_issue`, `make_test_config`) via direct re-import.
+//! `auto_pr.rs` so the implementation file stays focused. Defines its own
+//! fixtures (`make_issue`, `make_test_config`, `make_app_with_mock`).
 
 #![cfg(test)]
 
