@@ -20093,7 +20093,7 @@ flowAdd({
     { id: 'start.network', cluster: 'start.home', kind: 'overlay', gx: 2, gy: 1,
       cur: { name: 'Internet panel · w measure', mode: 'Landing', src: 'screens/landing/mod.rs' },
       re: { name: 'Network diagnostics (palette entry)', section: 'keymap' },
-      note: 'Code: network_rates(tick) derives the numbers from the animation tick, it does not measure anything.' },
+      note: 'Code: after w the Link panel shows "not measured" in place of numbers (#1609 removed the network_rates(tick) formula). The Internet wave still animates fixed shapes.' },
 
     /* ---------- update ---------- */
     { id: 'start.version_check', cluster: 'start.update', kind: 'loop', gx: 0, gy: 0,

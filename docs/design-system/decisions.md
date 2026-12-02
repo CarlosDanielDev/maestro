@@ -1028,3 +1028,11 @@ first. One entry per decision.
 - **Review round 2:** `r` re-reads the issues only; the milestone it holds is the one the failed write used (the real fetch never re-reads it, and the write's own stale guard reads the live description again). The retry keeps the fixes the user skipped (`kept_skips`, matched by anomaly, for the same milestone only): before, every row came back accepted and a skipped fix could be written after ⏎ ⏎. A fix that no longer applies drops out; a new one starts accepted. The Result line says `review the changes again (your skips are kept)`, the footer says `r review again`. The Blocked footer keeps `↑/↓` and `Space`: Space is the only way out after skipping every row. A skipped `references unknown issue` row keeps its original line for every bullet form `parse_graph` reads (`•` and `-`), and the search stays inside the graph section.
 - **Source:** #1283.
 
+## 2026-12-02 — The Landing `w` Link chart shows `not measured` in place of formula numbers
+
+- **What:** after `w`, the Link panel on Home keeps its state and sample lines (`state`, `sample`) and shows `not measured` where the down, top-down, up and top-up values were. `network_rates(tick)`, its peak tracking and `NetworkRates` are removed, so no synthetic source is left in `screens/landing/`. Standby still reads `press [w] measure`. The Internet wave is unchanged: it draws fixed sample shapes, not numbers.
+- **Why:** #1609: the owner's rule is never to show synthetic numbers as real. The Network screen already says `not measured` (#1604, #1491), so Home uses the same words.
+- **Section:** the flow-map node `start.network` in `docs/design-system/index.html` (Internet panel `w measure`).
+- **Differs from the target:** the target and the 2026-12-01 Network diagnostics entry above describe the Landing `w` chart as drawing numbers from `network_rates(tick)`. That formula is gone, so the chart shows `not measured` and no value until a real throughput source exists. Rejected: removing the chart (the design keeps the frame) and wiring a probe here (the #1610 probe measures latency and auth, not throughput).
+- **Source:** #1609.
+
