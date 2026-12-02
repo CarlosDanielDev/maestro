@@ -111,7 +111,7 @@ impl NetworkScreen {
 
 const NOT_MEASURED: &str = "not measured";
 const REACH_LABEL: &str = "Reachability  ";
-const LATENCY_LABEL: &str = "Latency       ";
+const LATENCY_LABEL: &str = "gh round trip ";
 const AUTH_LABEL: &str = "Auth          ";
 
 fn rows_all(value: &str) -> [(&'static str, String, bool); 3] {
