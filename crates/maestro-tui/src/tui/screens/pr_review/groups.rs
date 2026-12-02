@@ -32,10 +32,15 @@ impl PrGroup {
     }
 }
 
-/// Precedence: a failed check or requested changes needs you first; a
-/// running check waits; a PR from someone else is theirs to act on; only a
-/// PR with a clean merge gate is ready.
+/// A PR that is not maestro's (a fork, or no session has its number) is
+/// "From others" whatever its checks say: it is not ours to act on here.
+/// For maestro's own PRs: a failed check or requested changes needs you
+/// first; a running check, or no checks yet, waits; only a clean merge gate
+/// is ready.
 pub fn group_of(pr: &PullRequest, sessions: &[SessionLink]) -> PrGroup {
+    if session_for_pr(pr, sessions).is_none() {
+        return PrGroup::FromOthers;
+    }
     let running = pr.checks.iter().any(check_running);
     let failed = pr.checks.iter().any(check_failed);
     if failed || pr.review_decision == "CHANGES_REQUESTED" || pr.merge_state_status == "DIRTY" {
@@ -44,9 +49,6 @@ pub fn group_of(pr: &PullRequest, sessions: &[SessionLink]) -> PrGroup {
     // No checks yet counts as waiting: GitHub may not have reported them.
     if running || pr.checks.is_empty() {
         return PrGroup::WaitingOnCi;
-    }
-    if session_for_pr(pr, sessions).is_none() {
-        return PrGroup::FromOthers;
     }
     if merge_gate(pr).is_ok() {
         PrGroup::ReadyToMerge
@@ -172,6 +174,31 @@ mod tests {
         let stray = numbered(3, "maestro/issue-3", &[("build", "SUCCESS")]);
         assert_eq!(group_of(&stray, &[linked(4)]), PrGroup::FromOthers);
         assert_eq!(group_of(&stray, &[]), PrGroup::FromOthers);
+    }
+
+    #[test]
+    fn fork_pr_with_failed_check_is_from_others() {
+        let mut fork = numbered(1, "maestro/issue-1", &[("build", "FAILURE")]);
+        fork.is_cross_repository = true;
+        assert_eq!(group_of(&fork, &[linked(1)]), PrGroup::FromOthers);
+    }
+
+    #[test]
+    fn not_ours_pr_waiting_on_ci_is_from_others() {
+        let running = numbered(5, "feature/x", &[("build", "")]);
+        assert_eq!(group_of(&running, &[]), PrGroup::FromOthers);
+        let no_checks_yet = numbered(6, "feature/y", &[]);
+        assert_eq!(group_of(&no_checks_yet, &[]), PrGroup::FromOthers);
+    }
+
+    #[test]
+    fn not_ours_pr_needing_changes_is_from_others() {
+        let mut changes = numbered(7, "feature/z", &[("build", "FAILURE")]);
+        changes.review_decision = "CHANGES_REQUESTED".into();
+        assert_eq!(group_of(&changes, &[]), PrGroup::FromOthers);
+        let mut dirty = numbered(8, "feature/w", &[("build", "SUCCESS")]);
+        dirty.merge_state_status = "DIRTY".into();
+        assert_eq!(group_of(&dirty, &[]), PrGroup::FromOthers);
     }
 
     #[test]

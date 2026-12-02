@@ -264,6 +264,15 @@ mod pr_checks_tests {
     }
 
     #[test]
+    fn pr_json_fields_request_is_cross_repository() {
+        use crate::provider::github::transport::PR_JSON_FIELDS;
+        assert!(
+            PR_JSON_FIELDS.split(',').any(|f| f == "isCrossRepository"),
+            "gh must be asked for isCrossRepository: {PR_JSON_FIELDS}"
+        );
+    }
+
+    #[test]
     fn parse_prs_reads_is_cross_repository() {
         let json = r#"[
             {"number": 3, "isCrossRepository": true},

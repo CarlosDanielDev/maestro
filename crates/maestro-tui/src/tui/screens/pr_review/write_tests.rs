@@ -247,13 +247,22 @@ fn merge_success_leaves_detail_and_clears_gate_line() {
 #[test]
 fn prs_list_wide() {
     let mut screen = PrReviewScreen::new();
-    screen.set_sessions(vec![SessionLink {
-        issue_number: 42,
-        pr_number: Some(42),
-        model: "opus".into(),
-        cost_usd: 1.25,
-        worktree: Some(PathBuf::from("/wt/issue-42")),
-    }]);
+    screen.set_sessions(vec![
+        SessionLink {
+            issue_number: 42,
+            pr_number: Some(42),
+            model: "opus".into(),
+            cost_usd: 1.25,
+            worktree: Some(PathBuf::from("/wt/issue-42")),
+        },
+        SessionLink {
+            issue_number: 7,
+            pr_number: Some(7),
+            model: "opus".into(),
+            cost_usd: 1.25,
+            worktree: Some(PathBuf::from("/wt/issue-7")),
+        },
+    ]);
     screen.set_prs(vec![
         pr(7, "maestro/issue-7", vec![check("build", "FAILURE", "")]),
         pr(42, "maestro/issue-42", vec![check("build", "SUCCESS", "")]),

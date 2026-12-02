@@ -22,6 +22,17 @@ first. One entry per decision.
 
 ---
 
+## 2026-12-02 — Review PRs trusts a PR only when it is same-repo and a session's pr_number; every other PR is From others
+
+- **What:** a PR is maestro's only when it is same-repo (`isCrossRepository` false, now fetched by `gh`) and a pool session has its `pr_number`. The head branch name is never used. A PR that is not maestro's goes to "From others" whatever its checks say, including a failed check, a running check, no checks, requested changes or a dirty merge state. Same-repo human PRs also land in "From others" now, because they have no session.
+- **Why:** #1608. The branch name is free text from the PR author. A fork PR on `maestro/issue-N` was grouped Ready to merge and joined to a session (model, cost, worktree). Requiring same-repo and a `pr_number` match closes that. Checking "not ours" first keeps a fork's CI state from making it look like the user's to act on.
+- **Section:** `§02.12` Review PRs, the list groups and the session line in the detail.
+- **ADR (option a):** same-repo plus `pr_number` match with a pool session. Rejected: checking `headRepositoryOwner` equals the repo owner (still trusts any collaborator's branch); a signature on the branch (more machinery than needed). Cost: a maestro PR opened on another machine, or by a run whose session is gone, shows in "From others".
+- **Differs from the target:** `index.html` (around lines 2323 and 11414) joins the session "by head branch `maestro/issue-N`". The code no longer does. This is deliberate, and the target should be updated when the design is next revised.
+- **Source:** #1608, PR #1614.
+
+---
+
 ## 2026-12-01 — Adopt picker: Enter opens the confirm on every row; the live warning shows only on live rows
 
 - **What:** Enter never adopts. It opens the adopt confirm on every row, and only `y` adopts. The confirm names the folder. The live warning appears only when the transcript is inside the quiet period. One function, `session::adopt::adoptability`, gives the verdict for `create_adopted_session`. The picker does not call it yet, because the picker has no pool.
@@ -984,7 +995,7 @@ first. One entry per decision.
 - **Why:** #1277. Merge without a gate and a POST on one Enter were the two dangerous writes. Grouping lets the user see what needs them first.
 - **Section:** `§02.12` Review PRs: "Reimagined" (open pull requests, detail header, merge gate, overlays) and "Flow" (`M`, `R`, comment).
 - **ADR (one merge gate, used by the dialog first):** `merge_gate` is a pure function in maestro-core. The TUI dialog calls it now. Auto-merge (`ci_polling` → `merge_pr`) does not call it yet, because that path merges without a head pin and deletes the branch, and changing it changes CI behaviour. Rejected: a second gate inside the TUI, which would drift from auto-merge.
-- **Differs from the target:** not built, and kept out of this PR: the Wide preview column, the Checks / Files / Reviews panels (checks are a count and a names line), the Compact and Regular two-column layout, the fix-agent overlay (`F`), the source strip (repo, gh account), the "Not yet a PR" row, and the `Done` step (a merge or re-run refreshes the list and does not show the Done step). The review compose uses the form's error line for the confirm, not `ArmedBar`. Auto-merge still calls the old `merge_pr` and has no gate yet. `PrGroup` is "From others" when the branch is not `maestro/issue-N`, because the gh account is not read here.
+- **Differs from the target:** not built, and kept out of this PR: the Wide preview column, the Checks / Files / Reviews panels (checks are a count and a names line), the Compact and Regular two-column layout, the fix-agent overlay (`F`), the source strip (repo, gh account), the "Not yet a PR" row, and the `Done` step (a merge or re-run refreshes the list and does not show the Done step). The review compose uses the form's error line for the confirm, not `ArmedBar`. Auto-merge still calls the old `merge_pr` and has no gate yet. `PrGroup` is "From others" when the branch is not `maestro/issue-N`, because the gh account is not read here. **Superseded 2026-12-02 (#1608):** the branch name no longer decides. A PR is maestro's only when same-repo and a session's `pr_number` matches; see the 2026-12-02 entry above.
 - **Source:** #1277.
 
 ## 2026-12-01 — The Fleet board groups by project and scans off the UI thread; the #1092 privacy note stays as it is

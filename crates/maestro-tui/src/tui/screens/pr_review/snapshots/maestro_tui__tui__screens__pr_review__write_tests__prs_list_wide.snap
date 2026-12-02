@@ -1,14 +1,14 @@
 ---
 source: crates/maestro-tui/src/tui/screens/pr_review/write_tests.rs
-assertion_line: 176
+assertion_line: 271
 expression: "render(&mut screen, 120, 16)"
 ---
 ┌────────────────────────────────────────────────[ Pull Requests (3) ]─────────────────────────────────────────────────┐
 │  Ready to merge                                                                                                      │
 │  #42 Fix something @carlos  maestro #42  CI passed +10 -5                                                            │
 │  Needs you                                                                                                           │
-│  #7 Fix something @carlos  no session  CI failed +10 -5                                                              │
-│  Waiting on CI                                                                                                       │
+│  #7 Fix something @carlos  maestro #7  CI failed +10 -5                                                              │
+│  From others                                                                                                         │
 │  #9 Fix something @carlos  no session  CI running +10 -5                                                             │
 │                                                                                                                      │
 │                                                                                                                      │
