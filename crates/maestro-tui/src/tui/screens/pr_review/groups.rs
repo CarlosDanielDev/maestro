@@ -1,5 +1,6 @@
 //! Groups for the PR list (02.12): what each PR needs next.
 
+use super::session::{SessionLink, session_for_pr};
 use crate::provider::merge_gate::{check_failed, check_running, merge_gate};
 use crate::provider::types::PullRequest;
 
@@ -31,15 +32,15 @@ impl PrGroup {
     }
 }
 
-/// A PR is "ours" when maestro opened it from an `maestro/issue-N` branch.
-pub fn is_maestro_branch(pr: &PullRequest) -> bool {
-    pr.head_branch.starts_with("maestro/issue-")
-}
-
-/// Precedence: a failed check or requested changes needs you first; a
-/// running check waits; a PR from someone else is theirs to act on; only a
-/// PR with a clean merge gate is ready.
-pub fn group_of(pr: &PullRequest) -> PrGroup {
+/// A PR that is not maestro's (a fork, or no session has its number) is
+/// "From others" whatever its checks say: it is not ours to act on here.
+/// For maestro's own PRs: a failed check or requested changes needs you
+/// first; a running check, or no checks yet, waits; only a clean merge gate
+/// is ready.
+pub fn group_of(pr: &PullRequest, sessions: &[SessionLink]) -> PrGroup {
+    if session_for_pr(pr, sessions).is_none() {
+        return PrGroup::FromOthers;
+    }
     let running = pr.checks.iter().any(check_running);
     let failed = pr.checks.iter().any(check_failed);
     if failed || pr.review_decision == "CHANGES_REQUESTED" || pr.merge_state_status == "DIRTY" {
@@ -48,9 +49,6 @@ pub fn group_of(pr: &PullRequest) -> PrGroup {
     // No checks yet counts as waiting: GitHub may not have reported them.
     if running || pr.checks.is_empty() {
         return PrGroup::WaitingOnCi;
-    }
-    if !is_maestro_branch(pr) {
-        return PrGroup::FromOthers;
     }
     if merge_gate(pr).is_ok() {
         PrGroup::ReadyToMerge
@@ -66,6 +64,7 @@ mod tests {
 
     fn pr(branch: &str, checks: &[(&str, &str)]) -> PullRequest {
         PullRequest {
+            is_cross_repository: false,
             number: 1,
             title: "t".into(),
             body: String::new(),
@@ -135,15 +134,71 @@ mod tests {
                 pr("maestro/issue-6", &[("build", "FAILURE"), ("lint", "")]),
                 PrGroup::NeedsYou,
             ),
-            (
-                "branch not from maestro is from others",
-                pr("feature/x", &[("build", "SUCCESS")]),
-                PrGroup::FromOthers,
-            ),
         ];
         for (why, pr, want) in cases {
-            assert_eq!(group_of(&pr), want, "{why}");
+            assert_eq!(group_of(&pr, &[linked(1)]), want, "{why}");
         }
+    }
+
+    fn linked(pr_number: u64) -> SessionLink {
+        SessionLink {
+            issue_number: pr_number,
+            pr_number: Some(pr_number),
+            model: "opus".into(),
+            cost_usd: 0.0,
+            worktree: None,
+        }
+    }
+
+    fn numbered(number: u64, branch: &str, checks: &[(&str, &str)]) -> PullRequest {
+        let mut pr = pr(branch, checks);
+        pr.number = number;
+        pr
+    }
+
+    #[test]
+    fn fork_pr_with_maestro_branch_is_from_others() {
+        let mut fork = numbered(1, "maestro/issue-1", &[("build", "SUCCESS")]);
+        fork.is_cross_repository = true;
+        assert_eq!(group_of(&fork, &[linked(1)]), PrGroup::FromOthers);
+    }
+
+    #[test]
+    fn known_session_pr_keeps_ready_to_merge() {
+        let own = numbered(3, "maestro/issue-3", &[("build", "SUCCESS")]);
+        assert_eq!(group_of(&own, &[linked(3)]), PrGroup::ReadyToMerge);
+    }
+
+    #[test]
+    fn unknown_pr_number_is_from_others() {
+        let stray = numbered(3, "maestro/issue-3", &[("build", "SUCCESS")]);
+        assert_eq!(group_of(&stray, &[linked(4)]), PrGroup::FromOthers);
+        assert_eq!(group_of(&stray, &[]), PrGroup::FromOthers);
+    }
+
+    #[test]
+    fn fork_pr_with_failed_check_is_from_others() {
+        let mut fork = numbered(1, "maestro/issue-1", &[("build", "FAILURE")]);
+        fork.is_cross_repository = true;
+        assert_eq!(group_of(&fork, &[linked(1)]), PrGroup::FromOthers);
+    }
+
+    #[test]
+    fn not_ours_pr_waiting_on_ci_is_from_others() {
+        let running = numbered(5, "feature/x", &[("build", "")]);
+        assert_eq!(group_of(&running, &[]), PrGroup::FromOthers);
+        let no_checks_yet = numbered(6, "feature/y", &[]);
+        assert_eq!(group_of(&no_checks_yet, &[]), PrGroup::FromOthers);
+    }
+
+    #[test]
+    fn not_ours_pr_needing_changes_is_from_others() {
+        let mut changes = numbered(7, "feature/z", &[("build", "FAILURE")]);
+        changes.review_decision = "CHANGES_REQUESTED".into();
+        assert_eq!(group_of(&changes, &[]), PrGroup::FromOthers);
+        let mut dirty = numbered(8, "feature/w", &[("build", "SUCCESS")]);
+        dirty.merge_state_status = "DIRTY".into();
+        assert_eq!(group_of(&dirty, &[]), PrGroup::FromOthers);
     }
 
     #[test]

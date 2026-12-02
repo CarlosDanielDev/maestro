@@ -23,6 +23,7 @@ pub(super) fn review_event_vote(event: ReviewEvent) -> Option<&'static str> {
 
 fn parse_pr_value(v: &serde_json::Value) -> PullRequest {
     PullRequest {
+        is_cross_repository: false,
         number: v
             .get("pullRequestId")
             .and_then(|number| number.as_u64())

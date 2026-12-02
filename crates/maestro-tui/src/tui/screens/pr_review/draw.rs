@@ -117,7 +117,7 @@ fn draw_pr_list(screen: &PrReviewScreen, f: &mut Frame, area: Rect, theme: &Them
     let mut y = inner.y;
     let mut previous: Option<PrGroup> = None;
     for (i, pr) in screen.prs.iter().enumerate().skip(scroll) {
-        let group = group_of(pr);
+        let group = group_of(pr, &screen.sessions);
         if previous != Some(group) {
             if y >= bottom {
                 break;

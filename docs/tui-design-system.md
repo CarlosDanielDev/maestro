@@ -712,11 +712,11 @@ Rules: a row never shows a state it cannot prove. `⇡ PR open` has no source in
 
 | Item | Where | For |
 |---|---|---|
-| `PrGroup`, `group_of(pr)` | `screens/pr_review/groups.rs` | List groups in display order: Ready to merge · Needs you · Waiting on CI · From others. `set_prs` sorts the list by group, so `j`/`k` follow the screen |
+| `PrGroup`, `group_of(pr, sessions)` | `screens/pr_review/groups.rs` | List groups in display order: Ready to merge · Needs you · Waiting on CI · From others. A PR that is not maestro's (fork, or no session has its `pr_number`) is always From others, whatever its checks say. `set_prs` sorts the list by group, so `j`/`k` follow the screen |
 | `merge_gate(pr)`, `MergeBlocker`, `check_failed`, `check_running` | `crates/maestro-core/src/provider/merge_gate.rs` | The one merge gate: draft, conflict, failed check, running check. The list uses the same check helpers |
 | `PrCheck`, `PrCheck::run_id()` | `crates/maestro-core/src/provider/types.rs` | One check from `statusCheckRollup`; the run id comes from `detailsUrl` |
 | `MergeDialog`, `PrModal`, `blocked_reason` | `screens/pr_review/modal.rs` | `M` merge dialog. A blocked gate starts the armed state as `Blocked`, so Enter does nothing |
-| `SessionLink`, `session_for_pr` | `screens/pr_review/session.rs` | Joins `maestro/issue-N` to its session (model, cost, worktree) |
+| `SessionLink`, `session_for_pr` | `screens/pr_review/session.rs` | Joins a same-repo PR to the session whose `pr_number` equals the PR number (model, cost, worktree). Fork PRs never join. The branch name never decides it (#1608) |
 | `draw_gate::{session_line, checks_line, gate_line, draw_modal}` | `screens/pr_review/draw_gate.rs` | Detail lines for session, checks and merge gate; the armed bar for an open dialog |
 
 Rules:

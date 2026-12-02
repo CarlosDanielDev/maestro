@@ -73,6 +73,7 @@ mod tests {
 
     fn pr_with(checks: Vec<PrCheck>) -> PullRequest {
         PullRequest {
+            is_cross_repository: false,
             number: 7,
             title: "t".into(),
             body: String::new(),

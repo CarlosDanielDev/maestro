@@ -468,6 +468,7 @@ impl App {
                     .filter_map(|s| {
                         Some(crate::tui::screens::pr_review::session::SessionLink {
                             issue_number: s.issue_number?,
+                            pr_number: s.pr_number,
                             model: s.model.clone(),
                             cost_usd: s.cost_usd,
                             worktree: s.worktree_path.clone(),

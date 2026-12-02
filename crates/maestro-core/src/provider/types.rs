@@ -239,6 +239,9 @@ pub struct PullRequest {
     pub head_ref_oid: String,
     #[serde(default)]
     pub created_at: String,
+    /// `isCrossRepository` from gh: true for a PR opened from a fork.
+    #[serde(default)]
+    pub is_cross_repository: bool,
 }
 
 /// CI check status for a pull request or branch.

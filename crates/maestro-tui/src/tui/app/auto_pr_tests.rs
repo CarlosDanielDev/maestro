@@ -62,6 +62,7 @@ fn make_app_with_mock(mock: MockGitHubClient) -> App {
 
 fn make_pr(number: u64, head_branch: &str) -> PullRequest {
     PullRequest {
+        is_cross_repository: false,
         number,
         title: format!("Existing PR #{}", number),
         body: String::new(),
