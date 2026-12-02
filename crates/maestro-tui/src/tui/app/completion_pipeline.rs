@@ -432,6 +432,7 @@ impl App {
     /// outcome, so the item keeps running.
     pub(crate) fn settle_queue_item(&mut self) {
         use crate::work::executor::ExecutorPhase;
+        use crate::work::run_ledger::Outcome;
         if !(self.queue_executor.is_some() && self.all_done()) {
             return;
         }
@@ -450,17 +451,28 @@ impl App {
         else {
             return;
         };
-        let last_session_succeeded = self
-            .pool
-            .get_session(session_id)
-            .map(|s| {
-                matches!(s.status, SessionStatus::Completed)
-                    && (!s.is_hollow_completion || RetryPolicy::is_consultation_satisfied(s))
-            })
-            .unwrap_or(false);
-        if last_session_succeeded {
+        // #1613: the ledger tells a hollow end from a failure.
+        let (outcome, facts) = match self.pool.get_session(session_id) {
+            Some(s) => {
+                let outcome = match s.status {
+                    SessionStatus::Completed
+                        if !s.is_hollow_completion || RetryPolicy::is_consultation_satisfied(s) =>
+                    {
+                        Outcome::Success
+                    }
+                    SessionStatus::Completed => Outcome::Hollow,
+                    _ => Outcome::Failed,
+                };
+                (
+                    outcome,
+                    Some(crate::tui::team_runner_glue::session_facts(s)),
+                )
+            }
+            None => (Outcome::Failed, None),
+        };
+        if outcome == Outcome::Success {
             if let Some(ref mut exec) = self.queue_executor {
-                exec.mark_success();
+                exec.settle(outcome, facts);
                 if exec.is_finished() {
                     self.open_completion_summary();
                 } else {
@@ -468,7 +480,7 @@ impl App {
                 }
             }
         } else if let Some(ref mut exec) = self.queue_executor {
-            exec.mark_failure();
+            exec.settle(outcome, facts);
             // #1287: a stopped run asks nothing; it is finished.
             if exec.is_finished() {
                 self.open_completion_summary();

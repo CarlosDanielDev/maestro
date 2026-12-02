@@ -1684,7 +1684,13 @@ pub(crate) fn handle_screen_action(app: &mut app::App, action: ScreenAction) {
 
             match WorkQueue::validate_selection(&issue_numbers, &graph) {
                 Ok(queue) => {
-                    let executor = QueueExecutor::new(&queue);
+                    // #1613: a queue run appends its stages to its own
+                    // ledger, like a team run.
+                    let ledger = crate::work::run_ledger::RunLedger::new(
+                        std::path::PathBuf::from(".maestro/runs")
+                            .join(format!("{}.jsonl", uuid::Uuid::new_v4())),
+                    );
+                    let executor = QueueExecutor::new(&queue).with_ledger(ledger, agent_id);
                     app.queue_launch_configs = Some(configs);
                     app.queue_executor = Some(executor);
                     // #1287: a new run starts with no pick, stop or kill.

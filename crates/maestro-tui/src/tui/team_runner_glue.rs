@@ -75,6 +75,19 @@ pub(super) fn publish_sessions(tx: &watch::Sender<Vec<SessionMark>>, sessions: &
     });
 }
 
+/// What the run ledger reads about `session` once it ended (#1613: the
+/// queue run).
+pub(crate) fn session_facts(session: &Session) -> crate::session::team_runner::SessionFacts {
+    crate::session::team_runner::SessionFacts {
+        id: session.id,
+        model: session.model.clone(),
+        branch: session.branch.clone(),
+        cost_usd: session.cost_usd,
+        gates: gates_passed(&session.gate_results),
+        pr_number: session.pr_number,
+    }
+}
+
 /// All gate results passed (`Some(true)`), one failed (`Some(false)`), or no
 /// gate ran at all (`None`).
 fn gates_passed(results: &[GateResultEntry]) -> Option<bool> {
