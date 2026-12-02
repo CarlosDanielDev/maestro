@@ -701,6 +701,7 @@ mod tests {
     #[test]
     fn gh_pull_request_round_trips_via_serde() {
         let pr = PullRequest {
+            is_cross_repository: false,
             number: 42,
             title: "Fix bug".to_string(),
             body: "## Summary\nFixes issue".to_string(),

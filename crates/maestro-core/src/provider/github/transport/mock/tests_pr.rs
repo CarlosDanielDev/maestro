@@ -4,6 +4,7 @@ use crate::provider::types::PullRequest;
 
 fn make_pr(number: u64) -> PullRequest {
     PullRequest {
+        is_cross_repository: false,
         number,
         title: format!("PR #{}", number),
         body: String::new(),

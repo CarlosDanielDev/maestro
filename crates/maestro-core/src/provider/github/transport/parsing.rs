@@ -149,6 +149,10 @@ pub fn parse_prs_json(json_str: &str) -> Result<Vec<PullRequest>> {
             .unwrap_or_default();
 
         prs.push(PullRequest {
+            is_cross_repository: v
+                .get("isCrossRepository")
+                .and_then(|c| c.as_bool())
+                .unwrap_or(false),
             number: v
                 .get("number")
                 .and_then(|n| n.as_u64())
@@ -257,5 +261,24 @@ mod pr_checks_tests {
         let prs = parse_prs_json(r#"[{"number": 1}]"#).expect("valid PR JSON");
         assert!(prs[0].checks.is_empty());
         assert!(prs[0].merge_state_status.is_empty());
+    }
+
+    #[test]
+    fn parse_prs_reads_is_cross_repository() {
+        let json = r#"[
+            {"number": 3, "isCrossRepository": true},
+            {"number": 4, "isCrossRepository": false},
+            {"number": 5}
+        ]"#;
+        let prs = parse_prs_json(json).expect("valid PR JSON");
+        assert!(
+            prs[0].is_cross_repository,
+            "fork PR must be cross-repository"
+        );
+        assert!(!prs[1].is_cross_repository);
+        assert!(
+            !prs[2].is_cross_repository,
+            "missing field defaults to false"
+        );
     }
 }

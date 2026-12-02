@@ -28,6 +28,7 @@ fn check(name: &str, conclusion: &str, details_url: &str) -> PrCheck {
 
 fn pr(number: u64, branch: &str, checks: Vec<PrCheck>) -> PullRequest {
     PullRequest {
+        is_cross_repository: false,
         number,
         title: "Fix something".into(),
         body: String::new(),
@@ -248,6 +249,7 @@ fn prs_list_wide() {
     let mut screen = PrReviewScreen::new();
     screen.set_sessions(vec![SessionLink {
         issue_number: 42,
+        pr_number: Some(42),
         model: "opus".into(),
         cost_usd: 1.25,
         worktree: Some(PathBuf::from("/wt/issue-42")),
@@ -265,6 +267,7 @@ fn pr_detail_regular() {
     let mut screen = PrReviewScreen::new();
     screen.set_sessions(vec![SessionLink {
         issue_number: 7,
+        pr_number: Some(7),
         model: "opus".into(),
         cost_usd: 1.25,
         worktree: Some(PathBuf::from("/wt/issue-7")),

@@ -80,7 +80,7 @@ impl PrReviewScreen {
     }
 
     pub fn set_prs(&mut self, mut prs: Vec<PullRequest>) {
-        prs.sort_by_key(groups::group_of);
+        prs.sort_by_key(|pr| groups::group_of(pr, &self.sessions));
         self.prs = prs;
         self.selected = 0;
         self.error = None;
@@ -504,6 +504,7 @@ mod tests {
 
     fn make_pr(number: u64) -> PullRequest {
         PullRequest {
+            is_cross_repository: false,
             number,
             title: format!("PR #{}: Fix something", number),
             body: format!("## Summary\n\nFixes issue #{}", number),

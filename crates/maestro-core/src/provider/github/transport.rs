@@ -32,7 +32,7 @@ use errors::{
 };
 
 /// JSON fields requested from `gh pr list/view`.
-pub(super) const PR_JSON_FIELDS: &str = "number,title,body,state,url,headRefName,baseRefName,author,labels,isDraft,mergeable,additions,deletions,changedFiles,mergeStateStatus,reviewDecision,statusCheckRollup,headRefOid,createdAt";
+pub(super) const PR_JSON_FIELDS: &str = "number,title,body,state,url,headRefName,baseRefName,author,labels,isDraft,mergeable,additions,deletions,changedFiles,mergeStateStatus,reviewDecision,statusCheckRollup,headRefOid,createdAt,isCrossRepository";
 
 /// Outcome of a `create_milestone` / `create_issue` call. Tells callers
 /// whether a new artifact was freshly created or an existing one was
