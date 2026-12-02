@@ -6,7 +6,8 @@ use crate::budget::sanitize::sanitize_cost;
 
 /// `$12.40`, `$0.00`, `<$0.01` for a positive amount under one cent, and
 /// `$?` when the cost is unknown (`None`: unpriced model). NaN, infinity,
-/// negatives and `-0.0` print as `$0.00`.
+/// negatives and `-0.0` print as `$0.00`; the reason is in
+/// `docs/design-system/decisions.md` (2026-12-02).
 pub fn money(usd: Option<f64>) -> String {
     let Some(usd) = usd else {
         return "$?".to_string();
