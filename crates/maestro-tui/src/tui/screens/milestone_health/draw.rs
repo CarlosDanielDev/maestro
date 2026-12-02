@@ -263,7 +263,7 @@ fn draw_result(
                 )),
                 Line::from(Span::styled(
                     if *retryable {
-                        "Press r to check again and re-arm the write, Esc to cancel."
+                        "Press r to review the changes again (your skips are kept), Esc to cancel."
                     } else {
                         "Press Esc to cancel."
                     }
@@ -300,9 +300,12 @@ pub(super) fn footer_hints(step: &HealthStep) -> Vec<(&'static str, &'static str
         HealthStep::Changes { armed, .. } if armed.remaining(Instant::now()).is_some() => {
             &[("Enter", "write to GitHub"), ("any key", "disarm")]
         }
-        HealthStep::Changes { armed, .. } if matches!(armed.state(), ArmedState::Blocked(_)) => {
-            &[("PgUp/PgDn", "scroll"), ("Esc", "back")]
-        }
+        HealthStep::Changes { armed, .. } if matches!(armed.state(), ArmedState::Blocked(_)) => &[
+            ("↑/↓", "select"),
+            ("Space", "accept/skip"),
+            ("PgUp/PgDn", "scroll"),
+            ("Esc", "back"),
+        ],
         HealthStep::Changes { .. } => &[
             ("↑/↓", "select"),
             ("Space", "accept/skip"),
@@ -316,7 +319,7 @@ pub(super) fn footer_hints(step: &HealthStep) -> Vec<(&'static str, &'static str
                 retryable: true, ..
             },
             ..
-        } => &[("r", "check again"), ("Esc", "back")],
+        } => &[("r", "review again"), ("Esc", "back")],
         HealthStep::Result { .. } => &[("any key", "back")],
         HealthStep::FetchError { .. } => &[("any key", "retry")],
     };

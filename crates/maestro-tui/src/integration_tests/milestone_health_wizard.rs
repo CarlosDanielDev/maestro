@@ -19,7 +19,7 @@ use crate::tui::screens::milestone_health::state::{
     HealthInput, HealthScreenState, HealthSideEffect, HealthStep, PatchOutcome,
 };
 
-fn ms(n: u64, title: &str, desc: &str) -> Milestone {
+pub(super) fn ms(n: u64, title: &str, desc: &str) -> Milestone {
     Milestone {
         number: n,
         title: title.to_string(),
@@ -32,7 +32,7 @@ fn ms(n: u64, title: &str, desc: &str) -> Milestone {
     }
 }
 
-fn full_feature_body(blockers: &[u64]) -> String {
+pub(super) fn full_feature_body(blockers: &[u64]) -> String {
     let mut s = String::new();
     for sec in [
         "Overview",
@@ -86,7 +86,7 @@ fn missing_section_body(missing: &str) -> String {
     s
 }
 
-fn make_issue(number: u64, body: String) -> Issue {
+pub(super) fn make_issue(number: u64, body: String) -> Issue {
     Issue {
         number,
         title: format!("Issue #{}", number),
@@ -99,7 +99,7 @@ fn make_issue(number: u64, body: String) -> Issue {
     }
 }
 
-fn graph_with_all_at_level_zero(numbers: &[u64]) -> String {
+pub(super) fn graph_with_all_at_level_zero(numbers: &[u64]) -> String {
     let mut s =
         String::from("Header summary.\n\n## Dependency Graph (Implementation Order)\n\nLevel 0:\n");
     for n in numbers {
@@ -117,7 +117,7 @@ fn graph_with_all_at_level_zero(numbers: &[u64]) -> String {
     s
 }
 
-fn run_to_report(
+pub(super) fn run_to_report(
     state: &mut HealthScreenState,
     milestone: Milestone,
     issues: Vec<Issue>,
@@ -291,79 +291,6 @@ async fn esc_from_changes_goes_back_to_findings_no_patch() {
     assert_eq!(eff, HealthSideEffect::None);
     assert!(matches!(state.step, HealthStep::Report { .. }));
     assert!(mock.patch_milestone_calls().is_empty());
-}
-
-// G-7
-#[tokio::test]
-async fn patch_error_then_retry_then_ok_records_two_patch_calls() {
-    let mock = MockGitHubClient::new();
-    let issues = vec![
-        make_issue(1, full_feature_body(&[])),
-        make_issue(2, full_feature_body(&[1])),
-    ];
-    mock.set_issues(issues.clone());
-    let m = ms(1, "v1.0", &graph_with_all_at_level_zero(&[1, 2]));
-    mock.set_milestones(vec![m.clone()]);
-
-    let mut state = HealthScreenState::new();
-    let issues2 = issues.clone();
-    let _ = run_to_report(&mut state, m, issues);
-    let _ = state.transition(HealthInput::Key(KeyCode::Enter)); // Findings → Changes
-    let _ = state.transition(HealthInput::Key(KeyCode::Enter)); // Changes: arm
-    let eff = state.transition(HealthInput::Key(KeyCode::Enter)); // Changes (armed) → Writing
-    let (mn, desc) = match eff {
-        HealthSideEffect::DispatchPatch {
-            milestone_number,
-            description,
-            ..
-        } => (milestone_number, description),
-        other => panic!("expected DispatchPatch, got {:?}", other),
-    };
-    // First attempt fails.
-    mock.set_patch_milestone_error("403 forbidden");
-    let result = mock.patch_milestone_description(mn, &desc).await;
-    assert!(result.is_err());
-    let _ = state.transition(HealthInput::DataPatched(Err(result.err().unwrap())));
-    assert!(matches!(
-        state.step,
-        HealthStep::Result {
-            outcome: PatchOutcome::Error {
-                retryable: true,
-                ..
-            },
-            ..
-        }
-    ));
-
-    // Retry — `r` writes nothing: it re-reads the milestone and the write
-    // is armed again (⏎ ⏎), like the first one.
-    mock.clear_patch_milestone_error();
-    let eff2 = state.transition(HealthInput::Key(KeyCode::Char('r')));
-    assert!(matches!(eff2, HealthSideEffect::DispatchFetchIssues { .. }));
-    let m2 = ms(1, "v1.0", &graph_with_all_at_level_zero(&[1, 2]));
-    let _ = state.transition(HealthInput::DataFetched(Ok((m2, issues2))));
-    let _ = state.transition(HealthInput::Key(KeyCode::Enter)); // Findings → Changes
-    let _ = state.transition(HealthInput::Key(KeyCode::Enter)); // arm
-    let eff3 = state.transition(HealthInput::Key(KeyCode::Enter));
-    let HealthSideEffect::DispatchPatch {
-        milestone_number: mn2,
-        description: desc2,
-        ..
-    } = eff3
-    else {
-        panic!("expected DispatchPatch after re-arm, got {:?}", eff3);
-    };
-    mock.patch_milestone_description(mn2, &desc2).await.unwrap();
-    let _ = state.transition(HealthInput::DataPatched(Ok(WriteOutcome::Written)));
-
-    assert!(matches!(
-        state.step,
-        HealthStep::Result {
-            outcome: PatchOutcome::Success,
-            ..
-        }
-    ));
-    assert_eq!(mock.patch_milestone_calls().len(), 2);
 }
 
 // G-8

@@ -2,15 +2,19 @@
 
 use std::collections::BTreeMap;
 
-/// The first `• ... #N ...` line of the original description, as written.
+use crate::milestone_health::graph::parse_issue_bullet;
+
+/// The first bullet for `#N` inside the graph section, as written. It reads
+/// the same bullets `parse_graph` does (`•` and `-`), and nothing above the
+/// graph heading or after the next `## ` heading.
 pub(super) fn original_issue_line(description: &str, number: u64) -> Option<String> {
-    let tag = format!("#{number}");
-    description.lines().find_map(|line| {
-        let rest = line.trim_start().strip_prefix('•')?.trim_start();
-        let rest = rest.strip_prefix('✅').map_or(rest, str::trim_start);
-        let after = rest.strip_prefix(tag.as_str())?;
-        (!after.starts_with(|c: char| c.is_ascii_digit())).then(|| line.trim_end().to_string())
-    })
+    description
+        .lines()
+        .skip_while(|l| !l.trim_end().starts_with("## Dependency Graph"))
+        .skip(1)
+        .take_while(|l| !l.starts_with("## "))
+        .find(|l| parse_issue_bullet(l.trim_end()).is_some_and(|(n, _)| n == number))
+        .map(|l| l.trim_end().to_string())
 }
 
 pub(super) fn sequence_line(by_level: &BTreeMap<usize, Vec<u64>>) -> String {

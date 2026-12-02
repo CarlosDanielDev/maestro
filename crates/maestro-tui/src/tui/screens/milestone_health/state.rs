@@ -6,6 +6,7 @@
 use crossterm::event::KeyCode;
 
 use crate::milestone_health::report::HealthReport;
+use crate::milestone_health::types::GraphAnomaly;
 use crate::milestone_health::write::WriteOutcome;
 use crate::milestone_health::{analyze, check_issues};
 use crate::provider::types::{Issue, Milestone};
@@ -86,6 +87,9 @@ pub struct HealthScreenState {
     pub step: HealthStep,
     /// Last computed report — surfaced on Report / Healthy / Empty screens.
     pub report: Option<HealthReport>,
+    /// The fixes the user skipped when a write failed, with the milestone
+    /// they belong to: the next Changes step for it starts with them skipped.
+    pub kept_skips: Option<(u64, Vec<GraphAnomaly>)>,
 }
 
 impl Default for HealthStep {
@@ -135,6 +139,7 @@ impl HealthScreenState {
         Self {
             step: loading_milestones_step(),
             report: None,
+            kept_skips: None,
         }
     }
 
@@ -250,8 +255,15 @@ impl HealthScreenState {
                     .as_ref()
                     .map(|r| r.anomalies.clone())
                     .unwrap_or_default();
-                let changes =
+                let mut changes =
                     changes_for(&anomalies, layout_changes(milestone, issues, &anomalies));
+                if let Some((number, skipped)) = self.kept_skips.take()
+                    && number == milestone.number
+                {
+                    for c in &mut changes {
+                        c.accepted = !c.anomaly.is_some_and(|i| skipped.contains(&anomalies[i]));
+                    }
+                }
                 self.step = changes_step(milestone.clone(), issues.clone(), &anomalies, changes, 0);
                 HealthSideEffect::None
             }
@@ -296,8 +308,9 @@ impl HealthScreenState {
 
             // --- Result ---
             // A failed write is never re-sent by one key: `r` re-reads the
-            // milestone and goes back through Findings, so the write is
-            // armed again (⏎ ⏎) like the first one.
+            // issues (the cached milestone is reused) and goes back through
+            // Findings, so the write is armed again (⏎ ⏎) like the first
+            // one. The fixes the user skipped stay skipped (`kept_skips`).
             (
                 HealthInput::Key(KeyCode::Char('r')),
                 HealthStep::Result {

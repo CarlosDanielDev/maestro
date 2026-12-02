@@ -371,6 +371,18 @@ mod tests {
         assert!(!out.contains("#9"), "{out}");
     }
 
+    #[test]
+    fn skipped_unknown_issue_keeps_dash_bullet_and_ignores_text_above_the_graph() {
+        let m = ms(
+            "Notes:\n• #9 mentioned above the graph\n\n## Dependency Graph (Implementation Order)\n\nLevel 0:\n• #1 a\n- ✅ #9 Real title\n\nSequence: #1 ∥ #9\n",
+        );
+        let issues = vec![issue(1, "a", &[])];
+        let anomalies = vec![GraphAnomaly::GraphReferencesUnknownIssue { issue: 9 }];
+        let out = generate_patch_with(&m, &issues, &anomalies, &[false]);
+        assert!(out.contains("\n- ✅ #9 Real title\n"), "{out}");
+        assert!(!out.contains("placeholder"), "{out}");
+    }
+
     // C-8
     #[test]
     fn patch_output_is_deterministic_across_calls() {

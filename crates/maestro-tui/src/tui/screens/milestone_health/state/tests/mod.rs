@@ -68,6 +68,7 @@ fn picker_with(milestones: Vec<Milestone>) -> HealthScreenState {
             selected: 0,
         },
         report: None,
+        kept_skips: None,
     }
 }
 
@@ -78,6 +79,7 @@ fn loading() -> HealthScreenState {
             milestone: None,
         },
         report: None,
+        kept_skips: None,
     }
 }
 
@@ -179,6 +181,7 @@ fn healthy_esc_dispatches_milestones_refetch() {
             milestone: ms(1, "v1.0"),
         },
         report: None,
+        kept_skips: None,
     };
     let eff = s.transition(HealthInput::Key(KeyCode::Esc));
     assert_eq!(eff, HealthSideEffect::DispatchFetchMilestones);
@@ -192,6 +195,7 @@ fn writing_data_patched_ok_goes_to_result_success() {
             last_proposed: "x".to_string(),
         },
         report: None,
+        kept_skips: None,
     };
     let _ = s.transition(HealthInput::DataPatched(Ok(WriteOutcome::Written)));
     assert!(matches!(
@@ -211,6 +215,7 @@ fn writing_data_patched_err_goes_to_result_error_retryable() {
             last_proposed: "x".to_string(),
         },
         report: None,
+        kept_skips: None,
     };
     let _ = s.transition(HealthInput::DataPatched(Err(anyhow::anyhow!(
         "403 forbidden"
@@ -237,6 +242,7 @@ fn writing_esc_is_ignored_stays_writing() {
             last_proposed: "x".to_string(),
         },
         report: None,
+        kept_skips: None,
     };
     let eff = s.transition(HealthInput::Key(KeyCode::Esc));
     assert_eq!(eff, HealthSideEffect::None);
@@ -251,6 +257,7 @@ fn result_esc_dispatches_milestones_refetch() {
             outcome: PatchOutcome::Success,
         },
         report: None,
+        kept_skips: None,
     };
     let eff = s.transition(HealthInput::Key(KeyCode::Esc));
     assert_eq!(eff, HealthSideEffect::DispatchFetchMilestones);
@@ -263,6 +270,7 @@ fn empty_esc_dispatches_milestones_refetch() {
             milestone: ms(1, "v1.0"),
         },
         report: None,
+        kept_skips: None,
     };
     let eff = s.transition(HealthInput::Key(KeyCode::Esc));
     assert_eq!(eff, HealthSideEffect::DispatchFetchMilestones);

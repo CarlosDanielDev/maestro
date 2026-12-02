@@ -132,7 +132,7 @@ fn failed_write_retry_needs_two_enters_again() {
         HealthSideEffect::DispatchPatch { .. }
     ));
     let _ = s.transition(HealthInput::DataPatched(Err(anyhow::anyhow!("403"))));
-    // `r` writes nothing: it re-reads the milestone, so the write is armed again.
+    // `r` writes nothing: it re-reads the issues, so the write is armed again.
     assert!(!matches!(
         key(&mut s, KeyCode::Char('r')),
         HealthSideEffect::DispatchPatch { .. }
@@ -213,4 +213,40 @@ fn nothing_to_write_does_not_offer_arm_write() {
         hints.iter().all(|(_, a)| !a.contains("arm write")),
         "{hints:?}"
     );
+    // Space still works on a blocked write: it is the way out after skipping every row.
+    assert!(hints.iter().any(|(k, _)| *k == "Space"), "{hints:?}");
+    assert!(hints.iter().any(|(k, _)| *k == "↑/↓"), "{hints:?}");
+}
+
+#[test]
+fn retry_keeps_the_rows_the_user_skipped() {
+    let mut s = at_report();
+    key(&mut s, KeyCode::Enter);
+    key(&mut s, KeyCode::Down);
+    key(&mut s, KeyCode::Char(' ')); // skip the first fix row
+    key(&mut s, KeyCode::Enter);
+    key(&mut s, KeyCode::Enter);
+    let _ = s.transition(HealthInput::DataPatched(Err(anyhow::anyhow!("403"))));
+    key(&mut s, KeyCode::Char('r'));
+    let HealthStep::Loading {
+        milestone: Some(m), ..
+    } = &s.step
+    else {
+        panic!("expected Loading, got {:?}", s.step);
+    };
+    // The reducer re-reads the issues only; the cached milestone comes back with them.
+    let m = m.clone();
+    let issues = vec![
+        issue(1, &full_feature_body(&[])),
+        issue(2, &full_feature_body(&[1])),
+        issue(3, &full_feature_body(&[])),
+    ];
+    let _ = s.transition(HealthInput::DataFetched(Ok((m, issues))));
+    key(&mut s, KeyCode::Enter);
+    let HealthStep::Changes { changes, .. } = &s.step else {
+        panic!("expected Changes, got {:?}", s.step);
+    };
+    let skipped = changes.iter().filter(|c| !c.accepted).count();
+    assert_eq!(skipped, 1, "{changes:?}");
+    assert!(!armed(&s));
 }

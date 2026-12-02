@@ -144,6 +144,12 @@ impl HealthScreenState {
             if armed.on_enter(Instant::now()) != EnterOutcome::Commit {
                 return HealthSideEffect::None;
             }
+            let skipped = changes
+                .iter()
+                .filter(|c| !c.accepted)
+                .filter_map(|c| c.anomaly.map(|i| anomalies[i].clone()))
+                .collect();
+            let kept = (milestone.number, skipped);
             let effect = HealthSideEffect::DispatchPatch {
                 milestone_number: milestone.number,
                 description: proposed.clone(),
@@ -153,6 +159,7 @@ impl HealthScreenState {
                 milestone: milestone.clone(),
                 last_proposed: proposed.clone(),
             };
+            self.kept_skips = Some(kept);
             return effect;
         }
         // Any other key while armed only disarms.
