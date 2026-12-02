@@ -89,8 +89,9 @@ fn fleet_adopt_reuses_picker_pipeline() {
     );
     open_board(&mut app, rows);
 
-    // A stale external row (not live) adopts with no confirm step.
-    let action = press(board(&mut app), KeyCode::Enter);
+    // Enter opens the confirm; `y` adopts.
+    press(board(&mut app), KeyCode::Enter);
+    let action = press(board(&mut app), KeyCode::Char('y'));
     assert!(
         matches!(action, ScreenAction::AdoptSession { .. }),
         "expected the picker's AdoptSession action, got {action:?}"
@@ -178,13 +179,15 @@ fn fleet_adopt_refuses_an_id_already_in_the_pool() {
         &[transcript(EXTERNAL_ID, REPO_CWD, "fix the parser", 86_400)],
     );
     open_board(&mut app, rows);
-    let first = press(board(&mut app), KeyCode::Enter);
+    press(board(&mut app), KeyCode::Enter);
+    let first = press(board(&mut app), KeyCode::Char('y'));
     handle_screen_action(&mut app, first);
     assert_eq!(adopted_sessions(&app).len(), 1);
 
     // Back on the stale board: the row still reads External.
     app.tui_mode = TuiMode::FleetBoard;
-    let second = press(board(&mut app), KeyCode::Enter);
+    press(board(&mut app), KeyCode::Enter);
+    let second = press(board(&mut app), KeyCode::Char('y'));
     handle_screen_action(&mut app, second);
 
     assert_eq!(adopted_sessions(&app).len(), 1, "no second adoption");
