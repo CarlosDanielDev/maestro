@@ -31,8 +31,6 @@ fn registry_has_section_06_globals() {
         (Chord::key(KeyCode::Esc), Action::Back),
         (ch('?'), Action::Help),
         (Chord::key(KeyCode::F(1)), Action::Help),
-        (ch('/'), Action::Filter),
-        (Chord::ctrl('s'), Action::Commit),
         (ch('u'), Action::Upgrade),
         (Chord::ctrl('z'), Action::Undo),
     ];

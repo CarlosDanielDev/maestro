@@ -40,9 +40,9 @@ pub struct FleetBoardScreen {
     /// One-line feedback for the last refused action. Cleared by the next
     /// key, so it never goes stale.
     status: Option<String>,
-    /// The live-session confirm is open for the selected external row. Only
+    /// The adopt confirm is open for the selected external row. Only
     /// `y`/`Y` adopts; every other key cancels.
-    confirm_live: bool,
+    confirm_open: bool,
     /// Quota badge per provider id (#1065), rebuilt from cached windows on
     /// every draw by the caller. Empty when quota is off, so the board
     /// renders exactly as before.
@@ -64,7 +64,7 @@ impl FleetBoardScreen {
             now,
             last_visible_height: 20,
             status: None,
-            confirm_live: false,
+            confirm_open: false,
             quota_badges: std::collections::BTreeMap::new(),
         };
         screen.reapply();
@@ -163,9 +163,9 @@ impl FleetBoardScreen {
         self.status.as_deref()
     }
 
-    /// True while the live-session confirm modal is open.
+    /// True while the adopt confirm modal is open.
     pub fn confirm_pending(&self) -> bool {
-        self.confirm_live
+        self.confirm_open
     }
 
     /// True when the selected row's transcript is inside the adopt quiet
@@ -222,19 +222,18 @@ impl FleetBoardScreen {
     }
 
     /// Enter on a pool row asks the dispatcher to open its screen. Enter on
-    /// an external row adopts it, unless the transcript is live: then the
-    /// confirm opens first.
+    /// an external row never adopts: the confirm opens first, as on the
+    /// Adopt picker. Only `y` adopts.
     fn activate(&mut self) -> ScreenAction {
         let Some(source) = self.selected_row().map(|r| r.source.clone()) else {
             return ScreenAction::None;
         };
         match source {
             FleetSource::Pool { session_id } => ScreenAction::OpenFleetRow { session_id },
-            FleetSource::Transcript { .. } if self.selected_is_live() => {
-                self.confirm_live = true;
+            FleetSource::Transcript { .. } => {
+                self.confirm_open = true;
                 ScreenAction::None
             }
-            FleetSource::Transcript { .. } => self.adopt_action(),
         }
     }
 
@@ -300,10 +299,10 @@ impl Screen for FleetBoardScreen {
         };
         self.status = None;
 
-        // Live-session confirm: swallows every key so typing cannot change
-        // the list behind it. Only `y`/`Y` adopts.
-        if self.confirm_live {
-            self.confirm_live = false;
+        // Adopt confirm: swallows every key so typing cannot change the list
+        // behind it. Only `y`/`Y` adopts.
+        if self.confirm_open {
+            self.confirm_open = false;
             if confirms_adopt(code, *modifiers) {
                 return self.adopt_action();
             }
@@ -345,6 +344,11 @@ impl Screen for FleetBoardScreen {
     }
 
     fn footer_hints(&self) -> Vec<(&'static str, &'static str)> {
+        // `y` types into the filter in the list view, so it is listed only
+        // while the confirm is open.
+        if self.confirm_pending() {
+            return vec![("y", "Adopt"), ("Esc", "Cancel")];
+        }
         vec![
             ("↑/↓", "Navigate"),
             ("Type", "Filter"),

@@ -1,4 +1,6 @@
 mod draw;
+#[cfg(test)]
+mod milestone_bar_tests;
 pub mod mission;
 #[cfg(test)]
 mod quick_actions_tests;

@@ -6,6 +6,7 @@
 use crossterm::event::KeyCode;
 use ratatui::{Terminal, backend::TestBackend};
 
+use super::all_modes::{every_mode, real_help_rows};
 use super::tests::drawn::{SIZES, draw, inner_rows, press};
 use crate::tui::app::{App, SessionView, TuiMode};
 use crate::tui::ds::tab_bar::tab_index;
@@ -265,48 +266,30 @@ fn help_names_digit_tabs_only_on_tab_screens() {
 
 #[test]
 fn help_never_gives_one_key_two_actions() {
-    let nil = uuid::Uuid::nil();
-    let modes = [
-        TuiMode::Landing,
-        TuiMode::Dashboard,
-        TuiMode::Session {
-            id: nil,
-            view: SessionView::Log,
-        },
-        TuiMode::SessionSummary,
-        TuiMode::ConfirmKill(nil),
-        TuiMode::Session {
-            id: nil,
-            view: SessionView::Output,
-        },
-        TuiMode::MilestoneView,
-        // #1292: ⌃P is Interaction's pushup; the conflict toast must not
-        // name it there.
-        TuiMode::Interaction,
-        TuiMode::Session {
-            id: nil,
-            view: crate::tui::app::SessionView::Detail,
-        },
-        // #1282: the issue wizard, every step (one key list for all).
-        TuiMode::IssueWizard,
-        // #1284: the milestone wizard's footer keys.
-        TuiMode::MilestoneWizard,
-    ];
-    for mode in modes {
-        let groups = shown_for(mode);
+    let mut clashes: Vec<String> = Vec::new();
+    for mode in every_mode() {
+        let groups = real_help_rows(mode);
         let mut seen: Vec<(String, &str)> = Vec::new();
         for b in groups.iter().flat_map(|g| &g.bindings) {
             for k in key_tokens(b.key) {
-                if let Some((_, d)) = seen.iter().find(|(s, _)| *s == k) {
-                    assert_eq!(
-                        *d, b.description,
-                        "{mode:?}: key {k:?} has two actions in Help"
-                    );
+                if let Some((_, d)) = seen.iter().find(|(s, _)| *s == k)
+                    && *d != b.description
+                {
+                    clashes.push(format!("{mode:?}: {k:?} = {d:?} and {:?}", b.description));
                 }
                 seen.push((k, b.description));
             }
         }
     }
+    assert!(
+        clashes.is_empty(),
+        "one key, two actions in Help:\n{}",
+        clashes.join("\n")
+    );
+}
+
+#[test]
+fn help_never_gives_one_key_two_actions_judge_cases() {
     // The judge's cases, named.
     for (mode, key) in [
         (TuiMode::Landing, "t / F5"),
@@ -341,4 +324,66 @@ fn help_rows_say_what_is_true() {
     assert!(row("⌃K").contains("TurboQuant"), "{}", row("⌃K"));
     assert!(row("⌃K").contains("on/off in Settings"), "{}", row("⌃K"));
     assert!(row("R").contains("launches nothing"), "{}", row("R"));
+}
+
+/// #1615: `/` filter and ⌃S commit are shown only where the screen
+/// handles them, so Help never lists a key that does nothing. Rows come
+/// from `real_help_rows`, the same path the app's Help uses.
+#[test]
+fn help_hides_filter_where_unhandled() {
+    let rows = |mode: TuiMode, key: &str| -> Vec<String> {
+        real_help_rows(mode)
+            .iter()
+            .flat_map(|g| &g.bindings)
+            .filter(|b| key_tokens(b.key).iter().any(|k| k == key))
+            .map(|b| b.description.to_string())
+            .collect()
+    };
+    for mode in [TuiMode::Dashboard, TuiMode::Landing, TuiMode::MilestoneView] {
+        assert!(
+            rows(mode, "/").is_empty(),
+            "{mode:?} lists /: {:?}",
+            rows(mode, "/")
+        );
+        assert!(rows(mode, "⌃S").is_empty(), "{mode:?} lists ⌃S");
+    }
+    assert_eq!(rows(TuiMode::Roadmap, "/"), ["filter"]);
+    assert!(rows(TuiMode::Roadmap, "⌃S").is_empty());
+    assert_eq!(rows(TuiMode::QueueConfirmation, "⌃S"), ["commit"]);
+    assert!(rows(TuiMode::QueueConfirmation, "/").is_empty());
+    // IssueBrowser names `/` on its own list ("Filter by label/title"); the
+    // registry row must not add a second meaning for the same key.
+    assert_eq!(rows(TuiMode::IssueBrowser, "/"), ["Filter by label/title"]);
+    assert_eq!(rows(TuiMode::IssueBrowser, "⌃S"), ["commit"]);
+    // Settings names ⌃S on its own list ("Save changes"): one meaning only.
+    assert_eq!(rows(TuiMode::Settings, "⌃S"), ["Save changes"]);
+    assert_eq!(rows(TuiMode::Settings, "/"), ["filter"]);
+    // The Issue Wizard and the Interaction diff review handle `/` on a
+    // sub-state; their own key lists name it.
+    assert!(
+        rows(TuiMode::IssueWizard, "/")
+            .iter()
+            .any(|d| d.contains("Filter"))
+    );
+    assert!(
+        rows(TuiMode::Interaction, "/")
+            .iter()
+            .any(|d| d.contains("diff"))
+    );
+}
+
+/// The CI Error Review popup's Help names a back key that works. `q` is
+/// not one: the global quit takes it before the screen sees it.
+#[test]
+fn help_ci_error_review_names_only_the_back_key() {
+    let keys: Vec<String> = real_help_rows(TuiMode::CiErrorReview)
+        .iter()
+        .flat_map(|g| &g.bindings)
+        .map(|b| b.key.to_string())
+        .collect();
+    assert!(keys.iter().any(|k| k == "Esc"), "no Esc row: {keys:?}");
+    assert!(
+        !keys.iter().any(|k| k.split('/').any(|p| p == "q")),
+        "q row: {keys:?}"
+    );
 }
