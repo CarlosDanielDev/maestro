@@ -459,6 +459,15 @@ impl App {
                     }
                 }
             }
+            TuiDataEvent::NetworkProbed(result) => {
+                if matches!(&result, Ok(r) if r.auth == crate::tui::screens::network::Auth::SignedIn)
+                {
+                    self.note_gh_auth_ok();
+                }
+                if let Some(ref mut screen) = self.screen_state.network_screen {
+                    screen.set_result(result);
+                }
+            }
             TuiDataEvent::PullRequests(Ok(prs)) => {
                 self.note_gh_auth_ok();
                 let links: Vec<crate::tui::screens::pr_review::session::SessionLink> = self

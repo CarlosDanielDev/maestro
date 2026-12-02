@@ -2,6 +2,8 @@
 //! Shows only what a probe measured. With no probe result it says so and
 //! shows no number (the owner's rule: never show synthetic numbers as real).
 
+mod probe;
+
 use std::time::Duration;
 
 use super::{Screen, ScreenAction};
@@ -17,33 +19,103 @@ use ratatui::{
     widgets::Paragraph,
 };
 
-/// Where a measurement comes from. Tests inject a fake; the app injects
-/// `NoProbe` until a real probe exists.
-pub trait NetworkProbe {
-    /// The measured latency, or `None` when nothing was measured.
-    fn latency(&self) -> Option<Duration>;
+/// What one probe run measured. A field left `None` was not measured.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProbeReading {
+    pub reach: Option<Reach>,
+    pub latency: Option<Duration>,
+    pub auth: Auth,
 }
 
-/// The probe the app uses today: it measures nothing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Reach {
+    Reached,
+    NotReached,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Auth {
+    SignedIn,
+    NotSignedIn,
+    Unknown,
+}
+
+/// A reading, or a one-line reason the probe could not measure.
+pub type ProbeResult = Result<ProbeReading, String>;
+
+/// Where a measurement comes from. Tests inject a fake; the app runs the
+/// probe on the blocking pool (#1610), never in `draw` or `handle_input`.
+pub trait NetworkProbe: Send + Sync {
+    fn measure(&self) -> ProbeResult;
+}
+
+/// A probe that measures nothing. Test apps use it, so no test runs `gh`.
 pub struct NoProbe;
 
 impl NetworkProbe for NoProbe {
-    fn latency(&self) -> Option<Duration> {
-        None
+    fn measure(&self) -> ProbeResult {
+        Err("no probe runs in this build".into())
     }
 }
 
 pub struct NetworkScreen {
-    /// Read once when the screen opens, so a draw never measures.
-    latency: Option<Duration>,
+    /// `None` while the probe runs. Set once by `set_result`.
+    result: Option<ProbeResult>,
+}
+
+impl Default for NetworkScreen {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl NetworkScreen {
-    pub fn new(probe: &dyn NetworkProbe) -> Self {
-        Self {
-            latency: probe.latency(),
-        }
+    /// The screen opens measuring; the probe result arrives later.
+    pub fn new() -> Self {
+        Self { result: None }
     }
+
+    pub fn set_result(&mut self, result: ProbeResult) {
+        self.result = Some(result);
+    }
+
+    /// One `(label, value, measured)` per row. Only a measured value
+    /// carries a number; `measured` picks the color.
+    fn rows(&self) -> [(&'static str, String, bool); 3] {
+        let reading = match &self.result {
+            None => return rows_all("measuring"),
+            Some(Err(_)) => return rows_all(NOT_MEASURED),
+            Some(Ok(reading)) => reading,
+        };
+        let reach = match reading.reach {
+            Some(Reach::Reached) => ("reached".to_string(), true),
+            Some(Reach::NotReached) => ("not reached".to_string(), true),
+            None => (NOT_MEASURED.to_string(), false),
+        };
+        let latency = match reading.latency {
+            Some(latency) => (format!("{} ms", latency.as_millis()), true),
+            None => (NOT_MEASURED.to_string(), false),
+        };
+        let auth = match reading.auth {
+            Auth::SignedIn => ("signed in", true),
+            Auth::NotSignedIn => ("not signed in", true),
+            Auth::Unknown => ("unknown", false),
+        };
+        [
+            (REACH_LABEL, reach.0, reach.1),
+            (LATENCY_LABEL, latency.0, latency.1),
+            (AUTH_LABEL, auth.0.to_string(), auth.1),
+        ]
+    }
+}
+
+const NOT_MEASURED: &str = "not measured";
+const REACH_LABEL: &str = "Reachability  ";
+const LATENCY_LABEL: &str = "Latency       ";
+const AUTH_LABEL: &str = "Auth          ";
+
+fn rows_all(value: &str) -> [(&'static str, String, bool); 3] {
+    [REACH_LABEL, LATENCY_LABEL, AUTH_LABEL].map(|label| (label, value.to_string(), false))
 }
 
 impl KeymapProvider for NetworkScreen {
@@ -76,27 +148,31 @@ impl Screen for NetworkScreen {
         let inner = block.inner(area);
         f.render_widget(block, area);
 
-        let value = match self.latency {
-            Some(latency) => Span::styled(
-                format!("{} ms", latency.as_millis()),
-                Style::default().fg(theme.accent_success),
-            ),
-            None => Span::styled(
-                "not measured: no probe runs in this build yet",
-                Style::default().fg(theme.text_muted),
-            ),
-        };
-        let lines = vec![
+        let mut lines = vec![
             Line::from(Span::styled(
-                "Results come from a probe. A number shows only when one measured it.",
+                "Results come from a GitHub API probe. A number shows only when measured.",
                 Style::default().fg(theme.text_secondary),
             )),
             Line::from(""),
-            Line::from(vec![
-                Span::styled("GitHub API  ", Style::default().fg(theme.text_primary)),
-                value,
-            ]),
         ];
+        for (label, value, measured) in self.rows() {
+            let color = if measured {
+                theme.accent_success
+            } else {
+                theme.text_muted
+            };
+            lines.push(Line::from(vec![
+                Span::styled(label, Style::default().fg(theme.text_primary)),
+                Span::styled(value, Style::default().fg(color)),
+            ]));
+        }
+        if let Some(Err(reason)) = &self.result {
+            lines.push(Line::from(""));
+            lines.push(Line::from(Span::styled(
+                format!("Why: {}", reason.lines().next().unwrap_or_default()),
+                Style::default().fg(theme.text_muted),
+            )));
+        }
         f.render_widget(Paragraph::new(lines), inner);
     }
 
@@ -106,46 +182,13 @@ impl Screen for NetworkScreen {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use ratatui::{Terminal, backend::TestBackend};
+mod tests;
 
-    struct FakeProbe(Option<Duration>);
-
-    impl NetworkProbe for FakeProbe {
-        fn latency(&self) -> Option<Duration> {
-            self.0
-        }
-    }
-
-    /// Every cell of an 80x24 draw, as one string.
-    fn rendered(screen: &mut NetworkScreen) -> String {
-        let mut terminal = Terminal::new(TestBackend::new(80, 24)).unwrap();
-        let theme = Theme::dark();
-        terminal.draw(|f| screen.draw(f, f.area(), &theme)).unwrap();
-        terminal
-            .backend()
-            .buffer()
-            .content()
-            .iter()
-            .map(|c| c.symbol())
-            .collect()
-    }
-
-    #[test]
-    fn network_view_shows_fake_probe_latency() {
-        let probe = FakeProbe(Some(Duration::from_millis(42)));
-        let mut screen = NetworkScreen::new(&probe);
-
-        assert!(rendered(&mut screen).contains("42 ms"));
-    }
-
-    #[test]
-    fn network_view_without_probe_result_shows_no_number() {
-        let mut screen = NetworkScreen::new(&NoProbe);
-
-        let text = rendered(&mut screen);
-        assert!(text.contains("not measured"));
-        assert!(!text.contains(" ms"));
+/// The probe `App::new` installs: the real one, except in tests.
+pub fn default_probe() -> std::sync::Arc<dyn NetworkProbe> {
+    if cfg!(test) {
+        std::sync::Arc::new(NoProbe)
+    } else {
+        std::sync::Arc::new(probe::GhProbe)
     }
 }

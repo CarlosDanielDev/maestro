@@ -192,6 +192,9 @@ pub struct App {
     pub gh_auth_ok: bool,
     /// One `gh auth status` check, run before a PR action is refused (#1241).
     pub(crate) gh_auth_probe: gh_auth::GhAuthProbe,
+    /// The Network diagnostics probe (#1610). Runs on the blocking pool
+    /// after `TuiCommand::RunNetworkProbe`; tests get `NoProbe`.
+    pub(crate) network_probe: std::sync::Arc<dyn crate::tui::screens::network::NetworkProbe>,
     pub pending_prs: Vec<crate::provider::github::types::PendingPr>,
     pub flags: crate::flags::store::FeatureFlags,
     pub queue_executor: Option<crate::work::executor::QueueExecutor>,
@@ -437,6 +440,7 @@ impl App {
             completion_summary_baseline_total: 0,
             gh_auth_ok: true,
             gh_auth_probe: gh_auth::default_gh_auth_probe(),
+            network_probe: crate::tui::screens::network::default_probe(),
             pending_prs: recovered_prs,
             flags: crate::flags::store::FeatureFlags::default(),
             queue_executor: None,

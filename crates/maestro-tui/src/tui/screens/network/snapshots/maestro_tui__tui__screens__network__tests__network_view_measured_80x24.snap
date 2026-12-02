@@ -1,0 +1,28 @@
+---
+source: crates/maestro-tui/src/tui/screens/network/tests.rs
+expression: rendered(&mut screen)
+---
+┏━━━━━━━━━━━━━━━━━━━━━━━━━━━[ Network diagnostics ]━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃Results come from a GitHub API probe. A number shows only when measured.      ┃
+┃                                                                              ┃
+┃Reachability  reached                                                         ┃
+┃Latency       42 ms                                                           ┃
+┃Auth          signed in                                                       ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
