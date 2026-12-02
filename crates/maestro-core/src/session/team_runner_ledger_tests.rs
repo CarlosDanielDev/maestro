@@ -2,7 +2,9 @@
 //! `FakeLauncher` and the scheduler helpers.
 
 use super::*;
-use crate::work::run_ledger::{LedgerEvent, LedgerSession, Outcome, RunLedger, to_line};
+use crate::work::run_ledger::{
+    LedgerEvent, LedgerSession, MergeResult, Outcome, RunLedger, to_line,
+};
 use std::collections::HashMap;
 
 /// Read every JSON line of a ledger file, keeping the `event` names in order.
@@ -111,6 +113,7 @@ fn run_ledger_no_sensitive_fields() {
         "cost_usd",
         "duration_ms",
         "sessions",
+        "result",
     ];
     // Exhaustive match: a new variant will not compile until it is listed here.
     let events = [
@@ -134,6 +137,10 @@ fn run_ledger_no_sensitive_fields() {
             issue: 10,
             pr_number: 100,
         },
+        LedgerEvent::Merge {
+            pr_number: 100,
+            result: MergeResult::Failed,
+        },
         LedgerEvent::RunEnd {
             succeeded: 1,
             failed: 0,
@@ -150,6 +157,7 @@ fn run_ledger_no_sensitive_fields() {
             | LedgerEvent::SessionTerminal { .. }
             | LedgerEvent::Gates { .. }
             | LedgerEvent::Pr { .. }
+            | LedgerEvent::Merge { .. }
             | LedgerEvent::RunEnd { .. } => {}
         }
         let line = to_line(event, 1).expect("serialize");

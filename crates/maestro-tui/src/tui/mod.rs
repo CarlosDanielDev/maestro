@@ -1007,17 +1007,19 @@ async fn event_loop(
                             )),
                         });
                     let scheduler = *scheduler;
+                    // #1370: each run appends its stages to its own ledger;
+                    // #1612: the CI poller appends `merge` to it later.
+                    let ledger_path = std::path::PathBuf::from(".maestro/runs")
+                        .join(format!("{}.jsonl", uuid::Uuid::new_v4()));
+                    app.ci_poller
+                        .track_run_ledger(scheduler.levels(), &ledger_path);
                     // #1246: Esc on the wizard's Executing step cancels the run.
                     let cancel = crate::session::team_runner::CancellationToken::new();
                     if let Some(screen) = app.screen_state.team_wizard_screen.as_mut() {
                         screen.set_run_cancel(cancel.clone());
                     }
                     tokio::spawn(async move {
-                        // #1370: each run appends its stages to its own ledger.
-                        let ledger = crate::work::run_ledger::RunLedger::new(
-                            std::path::PathBuf::from(".maestro/runs")
-                                .join(format!("{}.jsonl", uuid::Uuid::new_v4())),
-                        );
+                        let ledger = crate::work::run_ledger::RunLedger::new(ledger_path);
                         let outcome = crate::session::team_runner::run_team_recorded(
                             launcher,
                             scheduler,

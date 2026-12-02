@@ -2,7 +2,9 @@ use super::App;
 use crate::provider::github::ci::PendingPrCheck;
 use crate::provider::types::{CheckRun, CiStatus};
 use crate::tui::activity_log::LogLevel;
+use crate::work::run_ledger::MergeResult;
 use std::collections::HashMap;
+use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 /// CI polling state, grouped for testability.
@@ -14,6 +16,9 @@ pub struct CiPoller {
     pub pending_pr_checks: Vec<PendingPrCheck>,
     pub last_ci_poll: Instant,
     pub ci_check_details: HashMap<u64, Vec<CheckRun>>,
+    /// Ledger path of the team run that owns each issue (#1612), so an
+    /// auto-merge can append its `merge` event there.
+    pub run_ledgers: HashMap<u64, PathBuf>,
 }
 
 impl Default for CiPoller {
@@ -22,6 +27,7 @@ impl Default for CiPoller {
             pending_pr_checks: Vec::new(),
             last_ci_poll: Instant::now(),
             ci_check_details: HashMap::new(),
+            run_ledgers: HashMap::new(),
         }
     }
 }
@@ -160,6 +166,7 @@ impl App {
         // Collect fix requests to process after the loop (avoids borrow conflict)
         let mut fix_requests: Vec<crate::provider::github::ci::CiFixRequest> = Vec::new();
         let mut detail_updates: Vec<(u64, Vec<CheckRun>)> = Vec::new();
+        let mut merged: Vec<(u64, u64, MergeResult)> = Vec::new();
 
         for (i, check) in self.ci_poller.pending_pr_checks.iter_mut().enumerate() {
             check.check_count += 1;
@@ -230,6 +237,11 @@ impl App {
                         let result = provider
                             .merge_pr(check.pr_number, config.github.merge_method.clone())
                             .await;
+                        let outcome = match result {
+                            Ok(()) => MergeResult::Merged,
+                            Err(_) => MergeResult::Failed,
+                        };
+                        merged.push((check.issue_number, check.pr_number, outcome));
                         match result {
                             Ok(()) => {
                                 self.activity_log.push_simple(
@@ -358,6 +370,10 @@ impl App {
             self.ci_poller.ci_check_details.insert(pr_number, details);
         }
 
+        for (issue, pr_number, result) in merged {
+            self.ci_poller.record_merge(issue, pr_number, result);
+        }
+
         // Remove completed checks
         completed_indices.sort_unstable();
         self.ci_poller.remove_completed(&completed_indices);
@@ -368,3 +384,10 @@ impl App {
 #[cfg(test)]
 #[path = "ci_polling_app_tests.rs"]
 mod app_tests;
+
+#[path = "ci_polling_ledger.rs"]
+mod ledger;
+
+#[cfg(test)]
+#[path = "ledger_merge_tests.rs"]
+mod ledger_merge_tests;
