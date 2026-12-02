@@ -56,6 +56,14 @@ pub struct Usage {
     pub tq_bit_width: u8,
     /// Live quota badges (`App::quota_badges`).
     pub badges: Vec<String>,
+    /// Quota windows per provider for the Cost panel (`App::quota_providers`);
+    /// `None` when `[quota]` is off.
+    pub quota_windows: Option<
+        Vec<(
+            String,
+            Option<crate::agent_provider::quota::types::ProviderWindows>,
+        )>,
+    >,
     /// The live quota source for Per-Provider Usage (`App::minimax_quota`).
     pub quota: Option<std::sync::Arc<crate::agent_provider::minimax::quota::MinimaxQuota>>,
 }

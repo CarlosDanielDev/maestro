@@ -26,11 +26,7 @@ pub fn badge(provider_id: &str, windows: Option<&ProviderWindows>, now: DateTime
     let Some((window, length)) = busiest else {
         return no_data;
     };
-    let glyph = match pacing::classify(window, length, now) {
-        Pacing::OnTrack => "→",
-        Pacing::Ahead => "↑",
-        Pacing::Critical => "↓",
-    };
+    let glyph = pace_glyph(pacing::classify(window, length, now));
     let resets_in = format_resets_in(window.resets_at - now);
     let mut line = format!(
         "{provider_id} {:.0}% ↻{resets_in} {glyph}",
@@ -42,8 +38,18 @@ pub fn badge(provider_id: &str, windows: Option<&ProviderWindows>, now: DateTime
     line
 }
 
+/// The pace glyph shared by the badge and the Cost quota panel:
+/// `→` on pace, `↑` ahead, `↓` critical.
+pub fn pace_glyph(pacing: Pacing) -> &'static str {
+    match pacing {
+        Pacing::OnTrack => "→",
+        Pacing::Ahead => "↑",
+        Pacing::Critical => "↓",
+    }
+}
+
 /// `2d4h`, `2h30m`, or `45m`. Past reset times show `0m`.
-fn format_resets_in(left: Duration) -> String {
+pub fn format_resets_in(left: Duration) -> String {
     let minutes = left.num_minutes().max(0);
     let (days, hours, mins) = (minutes / 1440, (minutes % 1440) / 60, minutes % 60);
     if days > 0 {

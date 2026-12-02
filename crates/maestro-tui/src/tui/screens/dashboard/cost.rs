@@ -6,6 +6,7 @@
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Rect};
 
+use super::quota_panel;
 use super::usage::{
     self, SpendFacts, draw_budget, draw_kpis, draw_session_table, kpi_split, session_rows,
     short_model, spend_facts, time_to_cap,
@@ -31,18 +32,24 @@ pub fn draw(
     let facts = spend_facts(view);
     let texts = tile_texts(view, &facts);
     draw_kpis(f, kpis, &tiles(&texts), bp, theme, nerd_font);
-    let (list, side) = match bp {
-        Breakpoint::Wide | Breakpoint::Regular => {
-            let w = usage::side_width(bp);
-            let [l, s] =
-                Layout::horizontal([Constraint::Min(0), Constraint::Length(w)]).areas(body);
-            (l, s)
-        }
-        _ => {
-            let h = usage::budget_height(view).min(body.height / 2);
-            let [l, s] = Layout::vertical([Constraint::Min(0), Constraint::Length(h)]).areas(body);
-            (l, s)
-        }
+    let providers = view.usage.quota_windows.as_deref();
+    let compact = !matches!(bp, Breakpoint::Wide | Breakpoint::Regular);
+    let quota_h = quota_panel::height(providers, compact);
+    let budget_h = usage::budget_height(view);
+    let (list, budget_area, quota_area) = if compact {
+        // Compact keeps the budget capped at half the body; the quota strip sits under it.
+        let b_h = budget_h.min(body.height / 2);
+        let [l, s] =
+            Layout::vertical([Constraint::Min(0), Constraint::Length(b_h + quota_h)]).areas(body);
+        let [b, q] =
+            Layout::vertical([Constraint::Length(b_h), Constraint::Length(quota_h)]).areas(s);
+        (l, b, q)
+    } else {
+        let w = usage::side_width(bp);
+        let [l, s] = Layout::horizontal([Constraint::Min(0), Constraint::Length(w)]).areas(body);
+        let [b, q] =
+            Layout::vertical([Constraint::Length(budget_h), Constraint::Length(quota_h)]).areas(s);
+        (l, b, q)
     };
     let rows = session_rows(view, dash);
     let per_session = view.usage.budget.as_ref().map(|b| b.per_session_usd);
@@ -69,7 +76,10 @@ pub fn draw(
         theme,
         nerd_font,
     );
-    draw_budget(f, side, view, theme, nerd_font);
+    draw_budget(f, budget_area, view, theme, nerd_font);
+    quota_panel::draw(
+        f, quota_area, providers, view.now, theme, nerd_font, compact,
+    );
 }
 
 /// Columns of the tail, widest first: cap, cost, share, model.

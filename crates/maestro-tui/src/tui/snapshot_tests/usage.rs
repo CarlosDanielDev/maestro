@@ -338,3 +338,43 @@ async fn usage_view_esc_goes_back_to_the_screen_it_came_from() {
     handle_key(&mut app, esc()).await;
     assert_eq!(app.tui_mode, TuiMode::IssueBrowser);
 }
+
+#[tokio::test]
+async fn usage_cost_quota_windows_snapshot() {
+    use crate::agent_provider::minimax::quota::Clock;
+    use crate::agent_provider::quota::types::{ProviderWindows, QuotaWindow};
+    use crate::tui::app::quota_refresh::QuotaRefresh;
+    use chrono::{DateTime, Utc};
+
+    /// One pinned instant for the badge and the panel, so they agree.
+    #[derive(Debug)]
+    struct PinnedClock(DateTime<Utc>);
+    impl Clock for PinnedClock {
+        fn now(&self) -> DateTime<Utc> {
+            self.0
+        }
+    }
+
+    let mut app = usage_app();
+    let now = fixed_start() + Duration::minutes(90);
+    let provider = app.pool.quota_provider_ids()[0].clone();
+    app.quota = QuotaRefresh::new(Box::new(PinnedClock(now)));
+    app.quota.enabled = true;
+    app.quota.windows = std::collections::HashMap::from([(
+        provider,
+        ProviderWindows {
+            five_hour: Some(QuotaWindow {
+                utilization_pct: 90.0,
+                resets_at: now + Duration::minutes(150),
+            }),
+            seven_day: Some(QuotaWindow {
+                utilization_pct: 30.0,
+                resets_at: now + Duration::days(4),
+            }),
+            seven_day_sonnet: None,
+            stale: false,
+        },
+    )]);
+    press(&mut app, 'c').await;
+    assert_snapshot!(draw(&mut app, 80, 24).backend());
+}

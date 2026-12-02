@@ -1,5 +1,6 @@
 ---
 source: crates/maestro-tui/src/tui/snapshot_tests/text_fit_80col.rs
+assertion_line: 252
 expression: "draw(&mut cost, 80, 24).backend()"
 ---
 " MAESTRO  0.33.1 │ ● 0 run ◐ 1 wait ✗ 0 fail │ $0.00 spent │ TQ:OFF             "
@@ -19,10 +20,10 @@ expression: "draw(&mut cost, 80, 24).backend()"
 "┃                                                                              ┃"
 "┃                                                                              ┃"
 "┃                                                                              ┃"
-"┃                                                                              ┃"
 "┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛"
 "┌────────────────────────────[ Budget · this run ]─────────────────────────────┐"
 "│ No [budget] in maestro.toml.                                                 │"
 "│ No cap applies: nothing stops spend.                                         │"
 "└──────────────────────────────────────────────────────────────────────────────┘"
+" Quota off · set [quota] enabled = true                                         "
 " j Down   k Up   Enter open   X kill   l log   D dismiss finished       ⌃Q quit "

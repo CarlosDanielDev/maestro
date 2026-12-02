@@ -54,6 +54,7 @@ fn usage(app: &App) -> Usage {
         tq_enabled: app.flags.is_enabled(crate::flags::Flag::TurboQuant),
         tq_bit_width: app.config.as_ref().map_or(4, |c| c.turboquant.bit_width),
         badges: app.quota_badges(),
+        quota_windows: app.quota_providers(),
         quota: app.minimax_quota.clone(),
     }
 }
