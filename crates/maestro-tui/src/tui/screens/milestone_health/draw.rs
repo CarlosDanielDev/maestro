@@ -8,15 +8,19 @@ use ratatui::{
     widgets::{List, ListItem, Paragraph, Wrap},
 };
 
+use crate::milestone_health::types::GraphAnomaly;
+use crate::tui::ds::armed::ArmedState;
 use crate::tui::screens::milestone_health::MilestoneHealthScreen;
-use crate::tui::screens::milestone_health::diff::DiffLine;
-use crate::tui::screens::milestone_health::format::{anomaly as format_anomaly, missing_fields};
+use crate::tui::screens::milestone_health::review_draw::{
+    ChangesView, draw_changes, draw_findings,
+};
 use crate::tui::screens::milestone_health::state::{HealthStep, PatchOutcome};
 use crate::tui::screens::sanitize_for_terminal as san;
 use crate::tui::theme::Theme;
 use crate::tui::widgets::EmptyState;
+use std::time::Instant;
 
-const BEFORE_AFTER_HEADER: &str = "Before / After";
+const SCREEN_TITLE: &str = "Milestone review";
 
 pub fn draw(
     f: &mut Frame,
@@ -31,10 +35,10 @@ pub fn draw(
             selected,
         } => draw_picker(f, area, theme, milestones, *selected),
         HealthStep::Loading { label, .. } => {
-            draw_loading(f, area, theme, "Milestone Health", label, spinner_tick)
+            draw_loading(f, area, theme, SCREEN_TITLE, label, spinner_tick)
         }
         HealthStep::Empty { milestone } => EmptyState::idle(
-            "Milestone Health",
+            SCREEN_TITLE,
             format!(
                 "No open issues to review for milestone '{}'.",
                 san(&milestone.title)
@@ -60,16 +64,45 @@ pub fn draw(
                 &summary,
             )
         }
-        HealthStep::Report { milestone, .. } => draw_report(f, area, theme, milestone, screen),
-        HealthStep::Patch {
-            milestone, diff, ..
-        } => draw_patch(f, area, theme, milestone, diff, screen.scroll),
-        HealthStep::Confirm { milestone, .. } => draw_confirm(f, area, theme, milestone),
+        HealthStep::Report { milestone, .. } => draw_findings(
+            f,
+            area,
+            theme,
+            milestone,
+            screen.state.report.as_ref(),
+            screen.scroll,
+        ),
+        HealthStep::Changes {
+            milestone,
+            changes,
+            cursor,
+            armed,
+            diff,
+            ..
+        } => {
+            // Findings the patch cannot fix: DoR failures and manual graph fixes.
+            let open_findings = screen.state.report.as_ref().map_or(0, |r| {
+                r.not_ready_count()
+                    + r.anomalies
+                        .iter()
+                        .filter(|a| matches!(a, GraphAnomaly::CrossMilestoneBlockedBy { .. }))
+                        .count()
+            });
+            let view = ChangesView {
+                milestone,
+                changes,
+                cursor: *cursor,
+                armed,
+                diff,
+                open_findings,
+            };
+            draw_changes(f, area, theme, &view, screen.scroll)
+        }
         HealthStep::Writing { milestone, .. } => draw_loading(
             f,
             area,
             theme,
-            "Milestone Health",
+            SCREEN_TITLE,
             &format!("Updating milestone '{}'…", san(&milestone.title)),
             spinner_tick,
         ),
@@ -166,152 +199,6 @@ fn draw_simple_message(f: &mut Frame, area: Rect, theme: &Theme, title_msg: &str
     f.render_widget(para, area);
 }
 
-fn draw_report(
-    f: &mut Frame,
-    area: Rect,
-    theme: &Theme,
-    milestone: &crate::provider::types::Milestone,
-    screen: &MilestoneHealthScreen,
-) {
-    let mut lines: Vec<Line> = Vec::new();
-
-    if let Some(report) = screen.state.report.as_ref() {
-        lines.push(Line::from(Span::styled(
-            report.summary_line(),
-            Style::default()
-                .fg(theme.text_primary)
-                .add_modifier(Modifier::BOLD),
-        )));
-        lines.push(Line::from(Span::raw("")));
-
-        for r in &report.dor {
-            let (label_text, color) = if r.passed() {
-                ("PASS", theme.accent_success)
-            } else {
-                ("FAIL", theme.accent_warning)
-            };
-            let suffix = if r.passed() {
-                String::new()
-            } else {
-                format!("missing: {}", missing_fields(&r.missing))
-            };
-            lines.push(Line::from(vec![
-                Span::styled(label_text, Style::default().fg(color)),
-                Span::styled(
-                    format!("  #{} ", r.issue_number),
-                    Style::default().fg(theme.accent_info),
-                ),
-                Span::styled(suffix, Style::default().fg(theme.text_secondary)),
-            ]));
-        }
-
-        if !report.anomalies.is_empty() {
-            lines.push(Line::from(Span::raw("")));
-            lines.push(Line::from(Span::styled(
-                "Graph anomalies:",
-                Style::default()
-                    .fg(theme.text_primary)
-                    .add_modifier(Modifier::BOLD),
-            )));
-            for a in &report.anomalies {
-                lines.push(Line::from(format_anomaly(a)));
-            }
-        }
-    }
-
-    let title = format!("Health Report - {}", san(&milestone.title));
-    let para = Paragraph::new(lines)
-        .wrap(Wrap { trim: false })
-        .scroll((screen.scroll, 0))
-        .block(theme.styled_block(&title, false));
-    f.render_widget(para, area);
-}
-
-fn draw_patch(
-    f: &mut Frame,
-    area: Rect,
-    theme: &Theme,
-    milestone: &crate::provider::types::Milestone,
-    diff: &[DiffLine],
-    scroll: u16,
-) {
-    let mut lines: Vec<Line> = Vec::new();
-    lines.push(Line::from(Span::styled(
-        BEFORE_AFTER_HEADER.to_string(),
-        Style::default()
-            .fg(theme.text_primary)
-            .add_modifier(Modifier::BOLD),
-    )));
-    for d in diff {
-        match d {
-            DiffLine::Same(s) => {
-                lines.push(Line::from(Span::styled(
-                    format!("  {}", san(s)),
-                    Style::default().fg(theme.text_secondary),
-                )));
-            }
-            DiffLine::Removed(s) => {
-                lines.push(Line::from(Span::styled(
-                    format!("- {}", san(s)),
-                    Style::default().fg(theme.accent_warning),
-                )));
-            }
-            DiffLine::Added(s) => {
-                lines.push(Line::from(Span::styled(
-                    format!("+ {}", san(s)),
-                    Style::default().fg(theme.accent_success),
-                )));
-            }
-        }
-    }
-
-    let title = format!("Patch Proposal - {}", san(&milestone.title));
-    let para = Paragraph::new(lines)
-        .wrap(Wrap { trim: false })
-        .scroll((scroll, 0))
-        .block(theme.styled_block(&title, false));
-    f.render_widget(para, area);
-}
-
-fn draw_confirm(
-    f: &mut Frame,
-    area: Rect,
-    theme: &Theme,
-    milestone: &crate::provider::types::Milestone,
-) {
-    let lines = vec![
-        Line::from(Span::styled(
-            "This will overwrite the milestone description on GitHub.",
-            Style::default()
-                .fg(theme.accent_warning)
-                .add_modifier(Modifier::BOLD),
-        )),
-        Line::from(Span::raw("")),
-        Line::from(vec![
-            Span::styled("Milestone: ", Style::default().fg(theme.text_secondary)),
-            Span::styled(
-                format!("#{} ", milestone.number),
-                Style::default().fg(theme.accent_info),
-            ),
-            Span::styled(
-                san(&milestone.title),
-                Style::default().fg(theme.text_primary),
-            ),
-        ]),
-        Line::from(Span::raw("")),
-        Line::from(Span::styled(
-            "Press Enter to confirm.  Esc to abort.",
-            Style::default()
-                .fg(theme.text_secondary)
-                .add_modifier(Modifier::DIM),
-        )),
-    ];
-    let para = Paragraph::new(lines)
-        .wrap(Wrap { trim: false })
-        .block(theme.styled_block("Confirm", false));
-    f.render_widget(para, area);
-}
-
 fn draw_result(
     f: &mut Frame,
     area: Rect,
@@ -342,6 +229,23 @@ fn draw_result(
                 ]),
             ],
         ),
+        PatchOutcome::Stale => (
+            "Nothing written",
+            vec![
+                Line::from(Span::styled(
+                    "The description changed on GitHub since the check. Nothing was written.",
+                    Style::default()
+                        .fg(theme.accent_warning)
+                        .add_modifier(Modifier::BOLD),
+                )),
+                Line::from(Span::styled(
+                    "Press any key, then check the milestone again.",
+                    Style::default()
+                        .fg(theme.text_secondary)
+                        .add_modifier(Modifier::DIM),
+                )),
+            ],
+        ),
         PatchOutcome::Error {
             message, retryable, ..
         } => (
@@ -359,7 +263,7 @@ fn draw_result(
                 )),
                 Line::from(Span::styled(
                     if *retryable {
-                        "Press r to retry, Esc to cancel."
+                        "Press r to review the changes again (your skips are kept), Esc to cancel."
                     } else {
                         "Press Esc to cancel."
                     }
@@ -388,22 +292,34 @@ pub(super) fn footer_hints(step: &HealthStep) -> Vec<(&'static str, &'static str
         ],
         HealthStep::Loading { .. } => &[("Esc", "cancel")],
         HealthStep::Empty { .. } | HealthStep::Healthy { .. } => &[("any key", "back")],
-        HealthStep::Report { .. } => {
-            &[("Enter", "patch"), ("PgUp/PgDn", "scroll"), ("Esc", "back")]
-        }
-        HealthStep::Patch { .. } => &[
-            ("Enter", "confirm"),
+        HealthStep::Report { .. } => &[
+            ("Enter", "review changes"),
             ("PgUp/PgDn", "scroll"),
             ("Esc", "back"),
         ],
-        HealthStep::Confirm { .. } => &[("Enter", "write to GitHub"), ("Esc", "abort")],
+        HealthStep::Changes { armed, .. } if armed.remaining(Instant::now()).is_some() => {
+            &[("Enter", "write to GitHub"), ("any key", "disarm")]
+        }
+        HealthStep::Changes { armed, .. } if matches!(armed.state(), ArmedState::Blocked(_)) => &[
+            ("↑/↓", "select"),
+            ("Space", "accept/skip"),
+            ("PgUp/PgDn", "scroll"),
+            ("Esc", "back"),
+        ],
+        HealthStep::Changes { .. } => &[
+            ("↑/↓", "select"),
+            ("Space", "accept/skip"),
+            ("Enter", "arm write"),
+            ("PgUp/PgDn", "scroll"),
+            ("Esc", "back"),
+        ],
         HealthStep::Writing { .. } => &[("(writing…)", "")],
         HealthStep::Result {
             outcome: PatchOutcome::Error {
                 retryable: true, ..
             },
             ..
-        } => &[("r", "retry"), ("Esc", "back")],
+        } => &[("r", "review again"), ("Esc", "back")],
         HealthStep::Result { .. } => &[("any key", "back")],
         HealthStep::FetchError { .. } => &[("any key", "retry")],
     };

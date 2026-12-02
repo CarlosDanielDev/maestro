@@ -11,6 +11,9 @@ use crate::milestone_health::graph::{compute_levels, parse_graph};
 use crate::milestone_health::types::GraphAnomaly;
 use crate::provider::types::{Issue, Milestone};
 
+mod lines;
+use lines::{original_issue_line, preamble_text, sequence_line};
+
 const GRAPH_HEADING: &str = "## Dependency Graph (Implementation Order)";
 
 /// Generate a corrected milestone description.
@@ -29,6 +32,19 @@ pub fn generate_patch(
     issues: &[Issue],
     anomalies: &[GraphAnomaly],
 ) -> String {
+    generate_patch_with(milestone, issues, anomalies, &[])
+}
+
+/// [`generate_patch`] with per-change selection (#1283).
+///
+/// `accepted[i]` pairs with `anomalies[i]`; an index past the end counts as
+/// accepted. A skipped anomaly keeps its original placement.
+pub fn generate_patch_with(
+    milestone: &Milestone,
+    issues: &[Issue],
+    anomalies: &[GraphAnomaly],
+    accepted: &[bool],
+) -> String {
     let preamble = preamble_text(&milestone.description);
 
     let titles: BTreeMap<u64, String> =
@@ -37,20 +53,51 @@ pub fn generate_patch(
     let preserved_completed: HashSet<u64> = original.completed_issues().into_iter().collect();
 
     let milestone_set: HashSet<u64> = issues.iter().map(|i| i.number).collect();
-    let levels_map = compute_levels(issues, &milestone_set);
+    // issue → Some(level), or None for an unbroken cycle member.
+    let mut placement: BTreeMap<u64, Option<usize>> =
+        compute_levels(issues, &milestone_set).into_iter().collect();
+
+    let skipped = |i: usize| !accepted.get(i).copied().unwrap_or(true);
+    let original_levels = original.issue_to_level();
+    let mut cycle_note = false;
+    let mut verbatim: BTreeMap<u64, String> = BTreeMap::new();
+    for (i, anomaly) in anomalies.iter().enumerate() {
+        match anomaly {
+            GraphAnomaly::CircularDependency { .. } if !skipped(i) => cycle_note = true,
+            GraphAnomaly::CircularDependency { cycle } => {
+                for n in cycle {
+                    if let Some(l) = original_levels.get(n) {
+                        placement.insert(*n, Some(*l));
+                    }
+                }
+            }
+            GraphAnomaly::WrongLevelAssignment { issue, found, .. } if skipped(i) => {
+                placement.insert(*issue, Some(*found));
+            }
+            GraphAnomaly::IssueMissingFromGraph { issue } if skipped(i) => {
+                placement.remove(issue);
+            }
+            GraphAnomaly::GraphReferencesUnknownIssue { issue } if skipped(i) => {
+                if let Some(l) = original_levels.get(issue) {
+                    placement.insert(*issue, Some(*l));
+                    // Its title is not in `issues`: keep the line as written.
+                    if let Some(line) = original_issue_line(&milestone.description, *issue) {
+                        verbatim.insert(*issue, line);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
 
     let mut by_level: BTreeMap<usize, Vec<u64>> = BTreeMap::new();
     let mut cycle_members_sorted: Vec<u64> = Vec::new();
-    for (issue_num, lvl) in &levels_map {
+    for (issue_num, lvl) in &placement {
         match lvl {
             Some(n) => by_level.entry(*n).or_default().push(*issue_num),
             None => cycle_members_sorted.push(*issue_num),
         }
     }
-    for v in by_level.values_mut() {
-        v.sort_unstable();
-    }
-    cycle_members_sorted.sort_unstable();
 
     let mut out = String::new();
     if !preamble.is_empty() {
@@ -72,7 +119,13 @@ pub fn generate_patch(
             };
             out.push_str(&format!("Level {} — {}:\n", lvl, depends));
             for n in members {
-                emit_issue_line(&mut out, *n, &titles, preserved_completed.contains(n));
+                emit_issue_line(
+                    &mut out,
+                    *n,
+                    &titles,
+                    preserved_completed.contains(n),
+                    &verbatim,
+                );
             }
             out.push('\n');
         }
@@ -80,7 +133,13 @@ pub fn generate_patch(
         if !cycle_members_sorted.is_empty() {
             out.push_str("Cycle members (resolve before assigning levels):\n");
             for n in &cycle_members_sorted {
-                emit_issue_line(&mut out, *n, &titles, preserved_completed.contains(n));
+                emit_issue_line(
+                    &mut out,
+                    *n,
+                    &titles,
+                    preserved_completed.contains(n),
+                    &verbatim,
+                );
             }
             out.push('\n');
         }
@@ -89,10 +148,7 @@ pub fn generate_patch(
         out.push('\n');
     }
 
-    if anomalies
-        .iter()
-        .any(|a| matches!(a, GraphAnomaly::CircularDependency { .. }))
-    {
+    if cycle_note {
         out.push_str(
             "\n> Note: cycles were detected and listed above; resolve them before merging.\n",
         );
@@ -101,42 +157,37 @@ pub fn generate_patch(
     out
 }
 
-fn emit_issue_line(out: &mut String, number: u64, titles: &BTreeMap<u64, String>, completed: bool) {
+/// Whether the user may skip this anomaly's fix in the Changes step (#1283).
+/// The graph layout (heading, `Sequence:` line) is always rewritten, and a
+/// cross-milestone blocker is not something the description can fix.
+pub fn is_selectable(anomaly: &GraphAnomaly) -> bool {
+    matches!(
+        anomaly,
+        GraphAnomaly::CircularDependency { .. }
+            | GraphAnomaly::WrongLevelAssignment { .. }
+            | GraphAnomaly::IssueMissingFromGraph { .. }
+            | GraphAnomaly::GraphReferencesUnknownIssue { .. }
+    )
+}
+
+fn emit_issue_line(
+    out: &mut String,
+    number: u64,
+    titles: &BTreeMap<u64, String>,
+    completed: bool,
+    verbatim: &BTreeMap<u64, String>,
+) {
+    if let Some(line) = verbatim.get(&number) {
+        out.push_str(line);
+        out.push('\n');
+        return;
+    }
     let title = titles
         .get(&number)
         .map(|s| s.as_str())
         .unwrap_or("placeholder");
     let prefix = if completed { "• ✅ " } else { "• " };
     out.push_str(&format!("{}#{} {}\n", prefix, number, title));
-}
-
-fn sequence_line(by_level: &BTreeMap<usize, Vec<u64>>) -> String {
-    if by_level.is_empty() {
-        return String::from("Sequence: (empty)");
-    }
-    let parts: Vec<String> = by_level
-        .values()
-        .map(|members| {
-            members
-                .iter()
-                .map(|n| format!("#{}", n))
-                .collect::<Vec<_>>()
-                .join(" ∥ ")
-        })
-        .collect();
-    format!("Sequence: {}", parts.join(" → "))
-}
-
-fn preamble_text(description: &str) -> String {
-    let mut out = String::new();
-    for line in description.split_inclusive('\n') {
-        let trimmed = line.trim_end();
-        if trimmed.starts_with("## Dependency Graph") {
-            break;
-        }
-        out.push_str(line);
-    }
-    out
 }
 
 #[cfg(test)]
@@ -257,6 +308,79 @@ mod tests {
         let issues = vec![issue(1, "a", &[]), issue(2, "b", &[1]), issue(3, "c", &[2])];
         let out = generate_patch(&m, &issues, &[]);
         insta::assert_snapshot!("milestone_health__patch_no_anomalies_canonical", out);
+    }
+
+    #[test]
+    fn patch_with_accepted_subset() {
+        let m = ms(
+            "Header.\n\n## Dependency Graph (Implementation Order)\n\nLevel 0:\n• #1 a\n• #2 b\n• #3 c\n\nSequence: #1 ∥ #2 ∥ #3\n",
+        );
+        let issues = vec![
+            issue(1, "a", &[]),
+            issue(2, "b", &[]),
+            issue(3, "c", &[2]),
+            issue(7, "g", &[]),
+        ];
+        let anomalies = vec![
+            GraphAnomaly::WrongLevelAssignment {
+                issue: 3,
+                expected: 1,
+                found: 0,
+            },
+            GraphAnomaly::IssueMissingFromGraph { issue: 7 },
+        ];
+        let head = "Header.\n\n## Dependency Graph (Implementation Order)\n\n";
+
+        // Skip the level move, keep the missing-issue fix: #3 stays on Level 0.
+        let out = generate_patch_with(&m, &issues, &anomalies, &[false, true]);
+        assert_eq!(
+            out,
+            format!(
+                "{head}Level 0 — no dependencies:\n• #1 a\n• #2 b\n• #3 c\n• #7 g\n\nSequence: #1 ∥ #2 ∥ #3 ∥ #7\n"
+            )
+        );
+
+        // Keep the level move, skip the missing issue: #7 stays out of the graph.
+        let out = generate_patch_with(&m, &issues, &anomalies, &[true, false]);
+        assert_eq!(
+            out,
+            format!(
+                "{head}Level 0 — no dependencies:\n• #1 a\n• #2 b\n\nLevel 1 — depends on Level 0:\n• #3 c\n\nSequence: #1 ∥ #2 → #3\n"
+            )
+        );
+
+        // Everything accepted is the plain patch.
+        assert_eq!(
+            generate_patch_with(&m, &issues, &anomalies, &[true, true]),
+            generate_patch(&m, &issues, &anomalies)
+        );
+    }
+
+    #[test]
+    fn skipped_unknown_issue_keeps_original_line_verbatim() {
+        let m = ms(
+            "Header.\n\n## Dependency Graph (Implementation Order)\n\nLevel 0:\n• #1 a\n• ✅ #9 Real title, not fetched\n\nSequence: #1 ∥ #9\n",
+        );
+        let issues = vec![issue(1, "a", &[])];
+        let anomalies = vec![GraphAnomaly::GraphReferencesUnknownIssue { issue: 9 }];
+        let out = generate_patch_with(&m, &issues, &anomalies, &[false]);
+        assert!(out.contains("• ✅ #9 Real title, not fetched\n"), "{out}");
+        assert!(!out.contains("placeholder"), "{out}");
+        // Accepted: the unknown issue leaves the graph.
+        let out = generate_patch_with(&m, &issues, &anomalies, &[true]);
+        assert!(!out.contains("#9"), "{out}");
+    }
+
+    #[test]
+    fn skipped_unknown_issue_keeps_dash_bullet_and_ignores_text_above_the_graph() {
+        let m = ms(
+            "Notes:\n• #9 mentioned above the graph\n\n## Dependency Graph (Implementation Order)\n\nLevel 0:\n• #1 a\n- ✅ #9 Real title\n\nSequence: #1 ∥ #9\n",
+        );
+        let issues = vec![issue(1, "a", &[])];
+        let anomalies = vec![GraphAnomaly::GraphReferencesUnknownIssue { issue: 9 }];
+        let out = generate_patch_with(&m, &issues, &anomalies, &[false]);
+        assert!(out.contains("\n- ✅ #9 Real title\n"), "{out}");
+        assert!(!out.contains("placeholder"), "{out}");
     }
 
     // C-8

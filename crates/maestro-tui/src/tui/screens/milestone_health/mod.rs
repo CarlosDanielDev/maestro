@@ -1,17 +1,19 @@
-//! Milestone health-check wizard (#500).
+//! Milestone review (#500, #1283).
 //!
-//! Read-only DOR + dependency-graph review for an existing milestone, with
-//! a deterministic patch proposal screen and a single confirmation gate
-//! before any GitHub write.
+//! Read-only DOR + dependency-graph review for an existing milestone:
+//! Findings, then a Changes step with per-change selection and one armed
+//! write that is skipped when the description changed on GitHub.
 
+pub mod changes;
 pub mod diff;
 pub mod draw;
 pub mod format;
+pub mod review_draw;
 pub mod state;
 
 pub use state::{HealthInput, HealthScreenState, HealthSideEffect, HealthStep};
 
-use crossterm::event::{Event, KeyCode, KeyEvent};
+use crossterm::event::{Event, KeyCode, KeyEvent, KeyEventKind};
 use ratatui::{Frame, layout::Rect};
 
 use crate::provider::types::{Issue, Milestone};
@@ -69,11 +71,13 @@ impl MilestoneHealthScreen {
             HealthSideEffect::DispatchPatch {
                 milestone_number,
                 description,
+                expected,
             } => {
                 self.scroll = 0;
                 self.pending_command = Some(TuiCommand::PatchMilestoneDescription {
                     milestone_number,
                     description,
+                    expected,
                 });
                 ScreenAction::None
             }
@@ -101,7 +105,10 @@ impl MilestoneHealthScreen {
         self.pending_command.take()
     }
 
-    pub fn apply_patch_result(&mut self, result: anyhow::Result<()>) {
+    pub fn apply_patch_result(
+        &mut self,
+        result: anyhow::Result<crate::milestone_health::write::WriteOutcome>,
+    ) {
         let _ = self.state.transition(HealthInput::DataPatched(result));
     }
 }
@@ -115,15 +122,20 @@ impl KeymapProvider for MilestoneHealthScreen {
 impl Screen for MilestoneHealthScreen {
     fn handle_input(&mut self, event: &Event, _mode: InputMode) -> ScreenAction {
         let key_code = match event {
-            Event::Key(KeyEvent { code, .. }) => *code,
+            Event::Key(KeyEvent {
+                code,
+                kind: KeyEventKind::Press,
+                ..
+            }) => *code,
             _ => return ScreenAction::None,
         };
 
         if matches!(
             self.state.step,
-            HealthStep::Report { .. } | HealthStep::Patch { .. }
+            HealthStep::Report { .. } | HealthStep::Changes { .. }
         ) && matches!(key_code, KeyCode::PageUp | KeyCode::PageDown)
         {
+            self.state.disarm();
             match key_code {
                 KeyCode::PageUp => self.scroll = self.scroll.saturating_sub(8),
                 KeyCode::PageDown => self.scroll = self.scroll.saturating_add(8),

@@ -165,7 +165,7 @@ impl TuiMode {
             Self::Prd => "PRD",
             Self::Roadmap => "Roadmap",
             Self::BypassWarning => "Bypass Warning",
-            Self::MilestoneHealth => "Milestone Health",
+            Self::MilestoneHealth => "Milestone review",
             Self::CiErrorReview => "CI Error Review",
             Self::TeamWizard => "Teams",
             Self::BudgetPreSpawn { .. } => "Budget gate",
@@ -439,10 +439,12 @@ pub enum TuiCommand {
         milestone: Milestone,
     },
     /// Patch a milestone description via gh api PATCH (#500). The wizard
-    /// dispatches this only after explicit user confirmation.
+    /// dispatches this only after the armed ⏎; it writes nothing when the
+    /// live description is no longer `expected` (stale guard, #1283).
     PatchMilestoneDescription {
         milestone_number: u64,
         description: String,
+        expected: String,
     },
     /// Fetch the failed-check log for the manual CI Error Review popup (#695).
     FetchCiErrorReview {
@@ -563,7 +565,7 @@ pub enum TuiDataEvent {
     /// Result of `FetchMilestoneHealthIssues` (#500).
     MilestoneHealthIssuesFetched(anyhow::Result<(Milestone, Vec<Issue>)>),
     /// Result of `PatchMilestoneDescription` (#500).
-    MilestoneHealthPatched(anyhow::Result<()>),
+    MilestoneHealthPatched(anyhow::Result<crate::milestone_health::write::WriteOutcome>),
     /// Result of `FetchCiErrorReview` (#695). `Ok(log)` populates the
     /// review screen with the fetched log; `Err(reason)` records the
     /// reason and lets the user proceed without log body.

@@ -34,6 +34,7 @@ mod launch_budget_fix;
 mod log_drawer;
 mod log_drawer_modals;
 mod milestone;
+mod milestone_review;
 mod milestone_run_plan;
 mod milestone_wizard;
 pub(crate) mod no_color;

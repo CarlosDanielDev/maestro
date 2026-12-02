@@ -581,7 +581,8 @@ pub fn draw(f: &mut Frame, app: &mut App) {
         // #1261: drawn last, by `draw_typed_confirm`.
         TuiMode::BypassWarning => {}
         TuiMode::MilestoneHealth => {
-            if let Some(ref screen) = app.screen_state.milestone_health_screen {
+            if let Some(ref mut screen) = app.screen_state.milestone_health_screen {
+                screen.state.tick(std::time::Instant::now());
                 crate::tui::screens::milestone_health::draw::draw(
                     f,
                     chunks[1],

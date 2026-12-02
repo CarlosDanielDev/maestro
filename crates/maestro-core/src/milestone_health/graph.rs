@@ -94,7 +94,7 @@ fn parse_level_header(line: &str) -> Option<usize> {
     rest[..n_end].parse::<usize>().ok()
 }
 
-fn parse_issue_bullet(line: &str) -> Option<(u64, bool)> {
+pub(crate) fn parse_issue_bullet(line: &str) -> Option<(u64, bool)> {
     let rest = line
         .trim_start()
         .strip_prefix("• ")

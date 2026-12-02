@@ -10,7 +10,8 @@ pub mod graph;
 pub mod patch;
 pub mod report;
 pub mod types;
+pub mod write;
 
 pub use dor::check_issues;
 pub use graph::analyze;
-pub use patch::generate_patch;
+pub use patch::{generate_patch, generate_patch_with};

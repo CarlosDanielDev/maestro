@@ -6,9 +6,15 @@
 use crossterm::event::KeyCode;
 
 use crate::milestone_health::report::HealthReport;
-use crate::milestone_health::{analyze, check_issues, generate_patch};
+use crate::milestone_health::types::GraphAnomaly;
+use crate::milestone_health::write::WriteOutcome;
+use crate::milestone_health::{analyze, check_issues};
 use crate::provider::types::{Issue, Milestone};
-use crate::tui::screens::milestone_health::diff::{DiffLine, diff_lines};
+use crate::tui::ds::armed::ArmedEnter;
+use crate::tui::screens::milestone_health::changes::{
+    Change, changes_for, changes_step, layout_changes,
+};
+use crate::tui::screens::milestone_health::diff::DiffLine;
 
 #[derive(Debug, Clone)]
 pub enum HealthStep {
@@ -34,16 +40,20 @@ pub enum HealthStep {
         milestone: Milestone,
         issues: Vec<Issue>,
     },
-    Patch {
+    /// Per-change selection and the one armed write (#1283). `milestone`
+    /// holds the description the check diffed; the write is guarded on it.
+    Changes {
         milestone: Milestone,
+        issues: Vec<Issue>,
+        changes: Vec<Change>,
+        cursor: usize,
+        /// First ⏎ arms, second ⏎ within the window writes, any other
+        /// key disarms. Blocked when the patch changes nothing.
+        armed: ArmedEnter,
         proposed: String,
-        /// Precomputed before/after diff so `draw_patch` doesn't recompute
+        /// Precomputed before/after diff so the draw doesn't recompute
         /// the LCS on every render frame.
         diff: Vec<DiffLine>,
-    },
-    Confirm {
-        milestone: Milestone,
-        proposed: String,
     },
     Writing {
         milestone: Milestone,
@@ -63,6 +73,8 @@ pub enum HealthStep {
 #[derive(Debug, Clone)]
 pub enum PatchOutcome {
     Success,
+    /// The description changed on GitHub since the check; nothing written.
+    Stale,
     Error {
         message: String,
         retryable: bool,
@@ -75,6 +87,9 @@ pub struct HealthScreenState {
     pub step: HealthStep,
     /// Last computed report — surfaced on Report / Healthy / Empty screens.
     pub report: Option<HealthReport>,
+    /// The fixes the user skipped, saved at commit; cleared when the write succeeds or goes Stale, or on leaving Result. With the milestone
+    /// they belong to: the next Changes step for it starts with them skipped.
+    pub kept_skips: Option<(u64, Vec<GraphAnomaly>)>,
 }
 
 impl Default for HealthStep {
@@ -91,7 +106,7 @@ pub enum HealthInput {
     Key(KeyCode),
     MilestonesLoaded(anyhow::Result<Vec<Milestone>>),
     DataFetched(anyhow::Result<(Milestone, Vec<Issue>)>),
-    DataPatched(anyhow::Result<()>),
+    DataPatched(anyhow::Result<WriteOutcome>),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -105,6 +120,9 @@ pub enum HealthSideEffect {
     DispatchPatch {
         milestone_number: u64,
         description: String,
+        /// The description the check diffed; the write is skipped when
+        /// GitHub no longer has it (stale guard).
+        expected: String,
     },
     Pop,
 }
@@ -121,6 +139,7 @@ impl HealthScreenState {
         Self {
             step: loading_milestones_step(),
             report: None,
+            kept_skips: None,
         }
     }
 
@@ -229,21 +248,23 @@ impl HealthScreenState {
                 HealthSideEffect::DispatchFetchMilestones
             }
 
-            // --- Report ---
+            // --- Report (Findings) ---
             (HealthInput::Key(KeyCode::Enter), HealthStep::Report { milestone, issues }) => {
                 let anomalies = self
                     .report
                     .as_ref()
                     .map(|r| r.anomalies.clone())
                     .unwrap_or_default();
-                let proposed = generate_patch(milestone, issues, &anomalies);
-                let diff = diff_lines(&milestone.description, &proposed);
-                let milestone = milestone.clone();
-                self.step = HealthStep::Patch {
-                    milestone,
-                    proposed,
-                    diff,
-                };
+                let mut changes =
+                    changes_for(&anomalies, layout_changes(milestone, issues, &anomalies));
+                if let Some((number, skipped)) = self.kept_skips.take()
+                    && number == milestone.number
+                {
+                    for c in &mut changes {
+                        c.accepted = !c.anomaly.is_some_and(|i| skipped.contains(&anomalies[i]));
+                    }
+                }
+                self.step = changes_step(milestone.clone(), issues.clone(), &anomalies, changes, 0);
                 HealthSideEffect::None
             }
             (HealthInput::Key(KeyCode::Esc | KeyCode::Char('q')), HealthStep::Report { .. }) => {
@@ -251,60 +272,19 @@ impl HealthScreenState {
                 HealthSideEffect::DispatchFetchMilestones
             }
 
-            // --- Patch ---
-            (
-                HealthInput::Key(KeyCode::Enter),
-                HealthStep::Patch {
-                    milestone,
-                    proposed,
-                    ..
-                },
-            ) => {
-                let milestone = milestone.clone();
-                let proposed = proposed.clone();
-                self.step = HealthStep::Confirm {
-                    milestone,
-                    proposed,
-                };
-                HealthSideEffect::None
-            }
-            (HealthInput::Key(KeyCode::Esc | KeyCode::Char('q')), HealthStep::Patch { .. }) => {
-                self.step = loading_milestones_step();
-                HealthSideEffect::DispatchFetchMilestones
-            }
-
-            // --- Confirm — the single GitHub-write gate ---
-            (
-                HealthInput::Key(KeyCode::Enter),
-                HealthStep::Confirm {
-                    milestone,
-                    proposed,
-                },
-            ) => {
-                let milestone_number = milestone.number;
-                let description = proposed.clone();
-                let milestone = milestone.clone();
-                let proposed = proposed.clone();
-                self.step = HealthStep::Writing {
-                    milestone,
-                    last_proposed: proposed,
-                };
-                HealthSideEffect::DispatchPatch {
-                    milestone_number,
-                    description,
-                }
-            }
-            (HealthInput::Key(KeyCode::Esc | KeyCode::Char('q')), HealthStep::Confirm { .. }) => {
-                self.step = loading_milestones_step();
-                HealthSideEffect::DispatchFetchMilestones
-            }
+            // --- Changes — the single GitHub-write gate (armed ⏎) ---
+            (HealthInput::Key(key), HealthStep::Changes { .. }) => self.changes_key(key),
 
             // --- Writing — Esc is intentionally ignored ---
             (HealthInput::Key(_), HealthStep::Writing { .. }) => HealthSideEffect::None,
-            (HealthInput::DataPatched(Ok(())), HealthStep::Writing { milestone, .. }) => {
+            (HealthInput::DataPatched(Ok(written)), HealthStep::Writing { milestone, .. }) => {
+                self.kept_skips = None; // only a failed write keeps its skips
                 self.step = HealthStep::Result {
                     milestone: milestone.clone(),
-                    outcome: PatchOutcome::Success,
+                    outcome: match written {
+                        WriteOutcome::Written => PatchOutcome::Success,
+                        WriteOutcome::Stale => PatchOutcome::Stale,
+                    },
                 };
                 HealthSideEffect::None
             }
@@ -328,31 +308,33 @@ impl HealthScreenState {
             }
 
             // --- Result ---
+            // A failed write is never re-sent by one key: `r` re-reads the
+            // issues (the cached milestone is reused) and goes back through
+            // Findings, so the write is armed again (⏎ ⏎) like the first
+            // one. The fixes the user skipped stay skipped (`kept_skips`).
             (
                 HealthInput::Key(KeyCode::Char('r')),
                 HealthStep::Result {
                     milestone,
                     outcome:
                         PatchOutcome::Error {
-                            last_proposed,
-                            retryable: true,
-                            ..
+                            retryable: true, ..
                         },
                 },
             ) => {
-                let milestone_number = milestone.number;
-                let description = last_proposed.clone();
-                let milestone = milestone.clone();
-                self.step = HealthStep::Writing {
-                    milestone,
-                    last_proposed: description.clone(),
+                let m = milestone.clone();
+                let (number, title) = (m.number, m.title.clone());
+                self.step = HealthStep::Loading {
+                    label: format!("Fetching issues for '{}'…", title),
+                    milestone: Some(m),
                 };
-                HealthSideEffect::DispatchPatch {
-                    milestone_number,
-                    description,
+                HealthSideEffect::DispatchFetchIssues {
+                    milestone_number: number,
+                    milestone_title: title,
                 }
             }
             (HealthInput::Key(_), HealthStep::Result { .. } | HealthStep::FetchError { .. }) => {
+                self.kept_skips = None;
                 self.step = loading_milestones_step();
                 HealthSideEffect::DispatchFetchMilestones
             }

@@ -11,6 +11,7 @@ mod fleet_board_route;
 mod gate_failure_retention;
 mod gates_running_state;
 mod interaction_terminator;
+mod milestone_health_retry;
 mod milestone_health_wizard;
 mod wip_backup;
 
