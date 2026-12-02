@@ -63,6 +63,22 @@ fn live_row_carries_badge_and_confirm_modal_opens_on_enter() {
     insta::assert_snapshot!(render(&mut screen, 90, 16));
 }
 
+/// Wide terminal: the full picker with a live and a stale row.
+#[test]
+fn adopt_picker_wide() {
+    let mut screen = AdoptPickerScreen::new(fixture(), now());
+    insta::assert_snapshot!(render(&mut screen, 140, 14));
+}
+
+/// Enter on a stale row opens the confirm; nothing is adopted yet.
+#[test]
+fn adopt_confirm() {
+    let mut screen = AdoptPickerScreen::new(fixture(), now());
+    screen.handle_input(&key_event(KeyCode::Down), InputMode::Insert);
+    screen.handle_input(&key_event(KeyCode::Enter), InputMode::Insert);
+    insta::assert_snapshot!(render(&mut screen, 90, 16));
+}
+
 #[test]
 fn typing_filters_the_list_as_you_type() {
     let mut screen = AdoptPickerScreen::new(fixture(), now());

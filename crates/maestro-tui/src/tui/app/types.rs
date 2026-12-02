@@ -37,6 +37,8 @@ pub enum TuiMode {
     AdaptWizard,
     PrReview,
     ReleaseNotes,
+    /// #1491: Network diagnostics, from the ⌃K `network` entry.
+    Network,
     /// Multi-step wizard for guided issue creation. The screen is built
     /// out across #291/#293/#295/#296/#298; #290 only routes here.
     IssueWizard,
@@ -152,6 +154,7 @@ impl TuiMode {
             Self::AdaptWizard => "Adapt",
             Self::PrReview => "PR Review",
             Self::ReleaseNotes => "Release Notes",
+            Self::Network => "Network",
             Self::IssueWizard => "New issue",
             Self::MilestoneWizard => "New milestone",
             Self::ProjectStats => "Project Stats",
@@ -282,6 +285,7 @@ pub struct ScreenState {
     pub adapt_screen: Option<crate::tui::screens::adapt::AdaptScreen>,
     pub pr_review_screen: Option<crate::tui::screens::pr_review::PrReviewScreen>,
     pub release_notes_screen: Option<crate::tui::screens::ReleaseNotesScreen>,
+    pub network_screen: Option<crate::tui::screens::NetworkScreen>,
     pub prd_screen: Option<crate::tui::screens::prd::PrdScreen>,
     pub bypass_warning_screen: Option<crate::tui::screens::bypass_warning::BypassWarningState>,
     /// The open kill dialog and the session it kills (#1261).
@@ -860,6 +864,7 @@ mod tests {
             TuiMode::AdaptWizard,
             TuiMode::PrReview,
             TuiMode::ReleaseNotes,
+            TuiMode::Network,
             TuiMode::CompletionSummary,
             TuiMode::ContinuousPause,
             TuiMode::QueueConfirmation,

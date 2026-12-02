@@ -52,8 +52,18 @@ fn adopted_sessions(app: &App) -> Vec<&crate::session::types::Session> {
         .collect()
 }
 
-/// Adopt the row under the cursor and hand the action to the dispatcher,
-/// the same two steps the event loop runs for a picker Enter.
+/// Enter opens the confirm, then `y` answers it: the adopt action.
+fn enter_then_yes(picker: &mut AdoptPickerScreen) -> ScreenAction {
+    assert_eq!(
+        press(picker, KeyCode::Enter),
+        ScreenAction::None,
+        "Enter opens the confirm"
+    );
+    press(picker, KeyCode::Char('y'))
+}
+
+/// Hand the adopt action to the dispatcher, the same step the event loop
+/// runs once the confirm answers `y` (Enter alone only opens the confirm).
 fn adopt_via_dispatcher(app: &mut App, action: ScreenAction) {
     assert!(
         matches!(action, ScreenAction::AdoptSession { .. }),
@@ -70,7 +80,9 @@ fn adopt_creates_interactive_session_and_routes_to_interaction() {
         now(),
     );
 
-    let action = press(&mut picker, KeyCode::Enter);
+    // Enter opens the confirm; only `y` hands the adopt to the dispatcher.
+    assert_eq!(press(&mut picker, KeyCode::Enter), ScreenAction::None);
+    let action = press(&mut picker, KeyCode::Char('y'));
     adopt_via_dispatcher(&mut app, action);
 
     assert_eq!(app.tui_mode, TuiMode::Interaction);
@@ -135,7 +147,7 @@ fn refused_cwd_keeps_the_picker_open_with_a_visible_status() {
         .adopt_picker_screen
         .as_mut()
         .expect("picker was just set");
-    let action = press(picker, KeyCode::Enter);
+    let action = enter_then_yes(picker);
 
     adopt_via_dispatcher(&mut app, action);
 
@@ -168,7 +180,7 @@ fn success_log_line_carries_no_control_bytes_for_a_hostile_cwd() {
         now(),
     );
 
-    let action = press(&mut picker, KeyCode::Enter);
+    let action = enter_then_yes(&mut picker);
     adopt_via_dispatcher(&mut app, action);
 
     assert_eq!(app.tui_mode, TuiMode::Interaction, "adoption must succeed");
@@ -188,7 +200,7 @@ fn refusal_log_line_carries_no_control_bytes_for_a_hostile_cwd() {
         .adopt_picker_screen
         .as_mut()
         .expect("picker was just set");
-    let action = press(picker, KeyCode::Enter);
+    let action = enter_then_yes(picker);
     adopt_via_dispatcher(&mut app, action);
 
     assert_no_control_bytes_in_log(&app);

@@ -459,6 +459,16 @@ pub struct Session {
     /// Whether this session completed without performing any observable work.
     #[serde(default)]
     pub is_hollow_completion: bool,
+    /// Worktree branch, set at spawn (#1370).
+    #[serde(default)]
+    pub branch: Option<String>,
+    /// PR this session's issue opened (#1370). Set when the PR is created.
+    #[serde(default)]
+    pub pr_number: Option<u64>,
+    /// The PR step of the completion pipeline is over: a PR was recorded or
+    /// none will be made. The run ledger waits on it (#1370).
+    #[serde(default)]
+    pub pr_settled: bool,
     /// User dismissed the hollow-completion recovery modal (`[s]` Skip or
     /// Esc) for this session. In-memory only — re-firing after a restart
     /// is acceptable. Prevents the completion pipeline from re-opening the
@@ -631,6 +641,9 @@ impl Session {
             image_paths: Vec::new(),
             gate_results: Vec::new(),
             is_hollow_completion: false,
+            branch: None,
+            pr_number: None,
+            pr_settled: false,
             hollow_dismissed: false,
             transition_flash_remaining: 0,
             is_thinking: false,

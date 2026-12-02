@@ -5,14 +5,14 @@
 //! last-active-first), filters as you type, and adopts the selected row:
 //! the session is created in the pool via
 //! [`crate::session::pool::SessionPool::create_adopted_session`] and the app
-//! routes to the Interaction screen. Rows whose transcript was touched
-//! inside [`crate::session::adopt::ADOPT_QUIET_PERIOD`] carry a live badge
-//! and ask for confirmation before adopting (council verdict: warn, never
-//! block).
+//! routes to the Interaction screen. Enter opens a confirm on every row and
+//! only `y` adopts. Rows whose transcript was touched inside
+//! [`crate::session::adopt::ADOPT_QUIET_PERIOD`] carry a live badge and the
+//! confirm warns about it (council verdict: warn, never block).
 
 mod draw;
 
-pub(crate) use draw::{draw_live_confirm, relative_time};
+pub(crate) use draw::{draw_adopt_confirm, relative_time};
 
 use super::{Screen, ScreenAction};
 use crate::session::adopt::ADOPT_QUIET_PERIOD;
@@ -38,8 +38,8 @@ pub struct AdoptPickerScreen {
     /// so tests (and snapshots) are deterministic; production passes
     /// `SystemTime::now()` at screen construction.
     now: SystemTime,
-    /// `Some(filtered_index)` while the live-session confirm modal is open.
-    confirm_live: Option<usize>,
+    /// `Some(filtered_index)` while the adopt confirm is open (any row).
+    confirm_row: Option<usize>,
     /// Visible list height from the last draw, for scroll sync.
     last_visible_height: usize,
     /// One-line feedback for the last refused adoption. Cleared by the
@@ -58,7 +58,7 @@ impl AdoptPickerScreen {
             scroll_offset: 0,
             filter_text: String::new(),
             now,
-            confirm_live: None,
+            confirm_row: None,
             last_visible_height: 20,
             status: None,
         };
@@ -109,9 +109,9 @@ impl AdoptPickerScreen {
         self.status.as_deref()
     }
 
-    /// True while the live-session confirm modal is open.
+    /// True while the adopt confirm is open (any row, live or not).
     pub fn confirm_pending(&self) -> bool {
-        self.confirm_live.is_some()
+        self.confirm_row.is_some()
     }
 
     fn reapply_filter(&mut self) {
@@ -172,9 +172,9 @@ pub(crate) fn is_live_at(last_active: SystemTime, now: SystemTime) -> bool {
     now.duration_since(last_active).unwrap_or_default() < ADOPT_QUIET_PERIOD
 }
 
-/// The live-session confirm modal reads one key: only a plain `y`/`Y` adopts
+/// The adopt confirm reads one key: only a plain `y`/`Y` adopts
 /// (Shift is allowed for the capital). Ctrl, Alt and Super chords cancel, so
-/// a modifier cannot adopt a live row by accident. Every other key cancels.
+/// a modifier cannot adopt by accident. Every other key cancels.
 pub(crate) fn confirms_adopt(code: &KeyCode, modifiers: KeyModifiers) -> bool {
     let plain = modifiers.is_empty() || modifiers == KeyModifiers::SHIFT;
     plain && matches!(code, KeyCode::Char('y' | 'Y'))
@@ -203,7 +203,7 @@ impl KeymapProvider for AdoptPickerScreen {
                 },
                 KeyBinding {
                     key: "Enter",
-                    description: "Adopt selected",
+                    description: "Open the adopt confirm (y adopts)",
                 },
                 KeyBinding {
                     key: "Esc",
@@ -227,12 +227,12 @@ impl Screen for AdoptPickerScreen {
         };
         self.status = None;
 
-        // Live-session confirm modal: swallows everything else so typing
+        // Adopt confirm (every row): swallows everything else so typing
         // cannot change the list behind it.
         // Cancel is the default: only `y` adopts; every other key closes
         // the modal without adopting.
-        if self.confirm_live.is_some() {
-            self.confirm_live = None;
+        if self.confirm_row.is_some() {
+            self.confirm_row = None;
             if confirms_adopt(code, *modifiers) {
                 return self.adopt_payload().unwrap_or(ScreenAction::None);
             }
@@ -263,15 +263,11 @@ impl Screen for AdoptPickerScreen {
                 ScreenAction::None
             }
             KeyCode::Enter => {
-                let Some(session) = self.selected_session() else {
-                    return ScreenAction::None;
-                };
-                if self.is_live(session) {
-                    self.confirm_live = Some(self.selected);
-                    ScreenAction::None
-                } else {
-                    self.adopt_payload().unwrap_or(ScreenAction::None)
+                // Enter never adopts: every row opens the confirm first.
+                if self.selected_session().is_some() {
+                    self.confirm_row = Some(self.selected);
                 }
+                ScreenAction::None
             }
             KeyCode::Char(c) => {
                 self.filter_text.push(*c);
@@ -287,12 +283,18 @@ impl Screen for AdoptPickerScreen {
     }
 
     fn footer_hints(&self) -> Vec<(&'static str, &'static str)> {
-        vec![
-            ("↑/↓", "Navigate"),
-            ("Type", "Filter"),
-            ("Enter", "Adopt"),
-            ("Esc", "Back"),
-        ]
+        // `y` types into the filter in the list view, so it is listed only
+        // while the confirm is open.
+        if self.confirm_pending() {
+            vec![("y", "Adopt"), ("Esc", "Cancel")]
+        } else {
+            vec![
+                ("↑/↓", "Navigate"),
+                ("Type", "Filter"),
+                ("Enter", "Confirm"),
+                ("Esc", "Back"),
+            ]
+        }
     }
 
     fn desired_input_mode(&self) -> Option<InputMode> {

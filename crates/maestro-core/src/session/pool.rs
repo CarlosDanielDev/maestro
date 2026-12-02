@@ -284,6 +284,7 @@ impl SessionPool {
                 Some(components.join("\n\n"))
             };
 
+            session.branch = branch.clone();
             // Session remains Queued until ManagedSession::spawn() transitions it
             let mut managed =
                 ManagedSession::with_worktree(session, worktree_path, branch, system_prompt);
@@ -657,41 +658,34 @@ impl SessionPool {
         title: Option<String>,
         model: String,
     ) -> anyhow::Result<super::adopt::AdoptOutcome> {
+        // The id, cwd and open-session checks live in `adoptability`, so the
+        // picker's verdict and this refusal cannot drift. Nothing is
+        // registered on a refusal.
+        let live_warning = match super::adopt::adoptability(
+            agent_session_id,
+            &cwd,
+            self,
+            std::time::SystemTime::now(),
+        ) {
+            super::adopt::Adoptability::Adoptable { live_warning } => live_warning,
+            super::adopt::Adoptability::Refused(reason) => {
+                return Err(anyhow::anyhow!("{reason}"));
+            }
+        };
         let mut session =
             Session::new(String::new(), model, "orchestrator".to_string(), None, None);
         session.session_mode = crate::session::types::SessionMode::Interactive;
         session.issue_title = title;
+        // Validated by `adoptability` above; a bind failure here would be a
+        // bug, and it must still refuse rather than register an unbound id.
         if !session.bind_agent_session_id(agent_session_id) {
             return Err(anyhow::anyhow!(
-                "invalid agent session id {agent_session_id:?} — adoption refused (the id feeds `--resume` argv)"
+                "{}",
+                super::adopt::Refusal::InvalidId {
+                    agent_session_id: agent_session_id.to_string(),
+                }
             ));
         }
-        // The cwd comes from an untrusted transcript. A missing dir or a
-        // file would make `--resume` fail or run in the wrong place.
-        if !cwd.is_dir() {
-            return Err(anyhow::anyhow!(
-                "adopted cwd is not a directory: {} — adoption refused",
-                cwd.display()
-            ));
-        }
-        // Two live sessions on one conversation would drive it twice. A
-        // finished or killed session may be adopted again. The check lives
-        // here, not in the dispatcher, so every caller gets it.
-        if let Some(open) = self
-            .all_sessions()
-            .into_iter()
-            .find(|s| s.agent_session_id.as_deref() == Some(agent_session_id) && s.status.is_live())
-        {
-            return Err(anyhow::anyhow!(
-                "{agent_session_id} is already open in session {}",
-                open.id
-            ));
-        }
-        // Live-session check only AFTER the id is allowlist-validated —
-        // no path is ever built from an unvalidated id (belt alongside
-        // `transcript_is_live_in`'s own guard).
-        let live_warning =
-            super::adopt::transcript_is_live(agent_session_id, &cwd, std::time::SystemTime::now());
         session.adopted_cwd = Some(cwd);
         let provider = Arc::clone(self.resolve_provider(&session));
         let mut managed = ManagedSession::with_worktree(session, None, None, None);
@@ -1194,6 +1188,96 @@ pub(in crate::session) mod tests {
 
             assert_eq!(again.is_err(), held, "{status:?} held={held}");
         }
+    }
+
+    /// `adoptability` and `create_adopted_session` must agree on every row:
+    /// the same refusal, with the same reason text, and no drift between the
+    /// picker's verdict and the real adopt.
+    #[test]
+    fn adoptability_matches_create_checks() {
+        use crate::session::adopt::{Adoptability, Refusal, adoptability};
+
+        fn kind(verdict: &Adoptability) -> &'static str {
+            match verdict {
+                Adoptability::Adoptable { .. } => "adoptable",
+                Adoptability::Refused(Refusal::InvalidId { .. }) => "invalid id",
+                Adoptability::Refused(Refusal::CwdNotDirectory { .. }) => "cwd not a directory",
+                Adoptability::Refused(Refusal::AlreadyOpen { .. }) => "already open",
+            }
+        }
+
+        let dir = tempfile::tempdir().expect("tempdir");
+        let file = dir.path().join("not-a-dir.txt");
+        std::fs::write(&file, "x").expect("write file");
+        let repo = std::path::PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."));
+        let now = std::time::SystemTime::now();
+
+        // (case, id, cwd, open a session on "ext-conv-1" first, expected kind)
+        let cases = [
+            ("adoptable", "ext-conv-1", repo.clone(), false, "adoptable"),
+            (
+                "hostile id",
+                "$(rm -rf /)",
+                repo.clone(),
+                false,
+                "invalid id",
+            ),
+            (
+                "missing cwd",
+                "ext-conv-1",
+                dir.path().join("gone"),
+                false,
+                "cwd not a directory",
+            ),
+            (
+                "cwd is a file",
+                "ext-conv-1",
+                file,
+                false,
+                "cwd not a directory",
+            ),
+            ("already open", "ext-conv-1", repo, true, "already open"),
+        ];
+
+        for (case, id, cwd, open_first, expected) in cases {
+            let mut pool = make_pool(2);
+            if open_first {
+                create_adopted_session_for_test(&mut pool, id);
+            }
+
+            let verdict = adoptability(id, &cwd, &pool, now);
+            assert_eq!(kind(&verdict), expected, "{case}: adoptability verdict");
+
+            let created = pool.create_adopted_session(id, cwd, None, "opus".to_string());
+            match verdict {
+                Adoptability::Adoptable { .. } => {
+                    assert!(
+                        created.is_ok(),
+                        "{case}: create must accept what adoptability accepts"
+                    );
+                }
+                Adoptability::Refused(reason) => {
+                    let Err(err) = created else {
+                        panic!("{case}: create must refuse");
+                    };
+                    assert_eq!(
+                        err.to_string(),
+                        reason.to_string(),
+                        "{case}: same reason text"
+                    );
+                }
+            }
+        }
+    }
+
+    fn create_adopted_session_for_test(pool: &mut SessionPool, id: &str) {
+        pool.create_adopted_session(
+            id,
+            std::path::PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../..")),
+            None,
+            "opus".to_string(),
+        )
+        .expect("setup: first adopt");
     }
 
     #[test]

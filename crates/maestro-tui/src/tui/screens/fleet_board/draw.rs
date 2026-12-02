@@ -1,5 +1,5 @@
 use super::{FleetBoardScreen, FleetKind, FleetRow, FleetSort};
-use crate::tui::screens::adopt_picker::{draw_live_confirm, relative_time};
+use crate::tui::screens::adopt_picker::{draw_adopt_confirm, relative_time};
 use crate::tui::theme::Theme;
 use crate::tui::widgets::input;
 use crate::util::sanitize::sanitize_log;
@@ -76,7 +76,8 @@ impl FleetBoardScreen {
 
         let cwd = self.selected_row().and_then(|row| row.cwd.as_ref());
         if let (true, Some(cwd)) = (self.confirm_pending(), cwd) {
-            draw_live_confirm(f, area, theme, &cwd.display().to_string());
+            // The board opens its confirm for live rows only.
+            draw_adopt_confirm(f, area, theme, &cwd.display().to_string(), true);
         }
     }
 

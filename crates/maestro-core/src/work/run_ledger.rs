@@ -21,6 +21,14 @@ pub enum Outcome {
     Failed,
 }
 
+/// One session as the ledger names it: ids, model and branch only.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct LedgerSession {
+    pub id: String,
+    pub model: String,
+    pub branch: Option<String>,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(tag = "event", rename_all = "snake_case")]
 pub enum LedgerEvent {
@@ -33,13 +41,19 @@ pub enum LedgerEvent {
     SessionTerminal {
         issue: IssueNumber,
         outcome: Outcome,
+        session: Option<LedgerSession>,
     },
     /// Only for sessions that reached a gate verdict.
     Gates { issue: IssueNumber, passed: bool },
+    /// Only for sessions whose issue opened a PR.
+    Pr { issue: IssueNumber, pr_number: u64 },
     RunEnd {
         succeeded: usize,
         failed: usize,
         skipped: usize,
+        cost_usd: f64,
+        duration_ms: u64,
+        sessions: Vec<LedgerSession>,
     },
 }
 

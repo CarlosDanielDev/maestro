@@ -169,6 +169,7 @@ impl App {
                 "CI fix pushed to existing PR branch".into(),
                 LogLevel::Info,
             );
+            self.settle_session_pr(issue_number);
             return;
         }
 
@@ -190,5 +191,6 @@ impl App {
             };
             self.apply_pr_outcome(pr_outcome, ctx).await;
         }
+        self.settle_session_pr(issue_number);
     }
 }

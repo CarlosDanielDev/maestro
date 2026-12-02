@@ -481,7 +481,7 @@ Implements the What's new card of `§02 Home: Mission Control` (`whatsNew()` in 
 | `MissionView.first_run` / `App.first_run` | `true` when no `maestro-state.json` existed at start (`commands::dashboard::is_first_run`); every quit saves the state file, so later runs are `false` |
 | `insight::first_run_logo(f, area, theme, nerd_font) -> Rect` | First run only: the landing logo (`landing::draw::header_for_width`) and `v<version>` on top of Home, when 24 body rows are left under it; returns the area Mission Control gets. A short terminal skips the logo |
 
-Rules: the Throughput and Change mix cards of the design are not drawn yet (no measured throughput source); the network chart stays off Home, and palette `network` still shows a toast (its numbers were synthetic). Tests: `snapshot_tests/home_insight.rs`.
+Rules: the Throughput and Change mix cards of the design are not drawn yet (no measured throughput source); the network chart stays off Home, and palette `network` opens Network diagnostics (`screens/network/`, #1491): a probe's measured latency, or "not measured" when none ran (see the 2026-12-01 Network diagnostics entry in `docs/design-system/decisions.md`). Tests: `snapshot_tests/home_insight.rs`.
 
 ### Wizard frame and stepper (`widgets/wizard_frame.rs`, `ds/stepper.rs`, #1274)
 

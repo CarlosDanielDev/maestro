@@ -1,0 +1,29 @@
+---
+source: crates/maestro-tui/src/tui/snapshot_tests/run_summary.rs
+assertion_line: 79
+expression: term.backend()
+---
+"┏━━━━━━━━━━━━━━━━━━━━━━━━━[ Run summary (1 session) ]━━━━━━━━━━━━━━━━━━━━━━━━━━┓"
+"┃Total Cost: $0.12  1 session                                                  ┃"
+"┃                                                                              ┃"
+"┃ COMPLETED #42  $0.12  2m30s  agent:claude                                   ┃"
+"┃                                                                              ┃"
+"┃[o] Open PR  [s] Dismiss  [i] Browse  [r] New Prompt  [l] Logs  [d] Dashboard ┃"
+"┃[q] Quit                                                                      ┃"
+"┃                                                                              ┃"
+"┃                                                                              ┃"
+"┃                                                                              ┃"
+"┃                                                                              ┃"
+"┃                                                                              ┃"
+"┃                                                                              ┃"
+"┃                                                                              ┃"
+"┃                                                                              ┃"
+"┃                                                                              ┃"
+"┃                                                                              ┃"
+"┃                                                                              ┃"
+"┃                                                                              ┃"
+"┃                                                                              ┃"
+"┃                                                                              ┃"
+"┃                                                                              ┃"
+"┃                                                                              ┃"
+"┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛"

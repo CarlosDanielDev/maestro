@@ -19,12 +19,18 @@
 use crate::orchestration::scheduler::Scheduler;
 use crate::session::types::SessionStatus;
 use crate::state::types::IssueNumber;
-use crate::work::run_ledger::{LedgerEvent, Outcome, RunLedger};
+use crate::work::run_ledger::{LedgerEvent, RunLedger};
 use async_trait::async_trait;
 use std::sync::{Arc, Mutex};
+use std::time::Instant;
 use tokio::sync::{Semaphore, watch};
 pub use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
+
+#[path = "team_runner_ledger.rs"]
+mod ledger;
+pub use ledger::SessionFacts;
+use ledger::{PR_SETTLE_TIMEOUT, push_finished, record, record_finish, settle_pr};
 
 #[async_trait]
 pub trait TeamLauncher: Send + Sync {
@@ -38,9 +44,14 @@ pub trait TeamLauncher: Send + Sync {
     /// which waves are still waiting.
     fn wave_started(&self, _wave: usize) {}
 
-    /// Gate result of the session that ended `issue` (#1370): `Some(passed)`
-    /// when gates ran, `None` when none did. Read after `wait_until_terminal`.
-    fn gates_result(&self, _issue: IssueNumber) -> Option<bool> {
+    /// Resolve once the PR step of `issue`'s session has settled: a PR was
+    /// recorded, or none will be made (#1370). The PR comes after the
+    /// verdict, so the runner waits here before it reads the facts.
+    async fn wait_for_pr_settled(&self, _issue: IssueNumber) {}
+
+    /// Facts of the session that ended `issue` (#1370). Read after
+    /// `wait_until_terminal`.
+    fn session_facts(&self, _issue: IssueNumber) -> Option<SessionFacts> {
         None
     }
 }
@@ -189,6 +200,8 @@ pub async fn run_team_recorded(
     ledger: RunLedger,
 ) -> TeamOutcome {
     let ledger = Arc::new(Mutex::new(ledger));
+    let started = Instant::now();
+    let finished: Arc<Mutex<Vec<SessionFacts>>> = Arc::new(Mutex::new(Vec::new()));
     let agent_id = scheduler.agent_for_issue(&app_default_agent);
     let max_parallel = scheduler.max_parallel.max(1);
     let team_name = scheduler.team.name.clone();
@@ -234,6 +247,7 @@ pub async fn run_team_recorded(
             let launcher = Arc::clone(&launcher);
             let aid = agent_id.clone();
             let ledger = Arc::clone(&ledger);
+            let finished = Arc::clone(&finished);
             handles.push((
                 issue,
                 tokio::spawn(async move {
@@ -249,7 +263,16 @@ pub async fn run_team_recorded(
                         },
                     );
                     let verdict = launcher.wait_until_terminal(issue).await;
-                    record_terminal(&ledger, issue, &verdict, launcher.gates_result(issue));
+                    // The PR is made after the verdict; only a clean finish can
+                    // still open one.
+                    if verdict.is_ok() {
+                        settle_pr(&*launcher, issue, PR_SETTLE_TIMEOUT).await;
+                    }
+                    let facts = launcher.session_facts(issue);
+                    record_finish(&ledger, issue, &verdict, facts.as_ref());
+                    if let Some(facts) = facts {
+                        push_finished(&finished, facts);
+                    }
                     verdict?;
                     Ok(session_id)
                 }),
@@ -322,41 +345,19 @@ pub async fn run_team_recorded(
             break;
         }
     }
+    let finished = finished.lock().map(|f| f.clone()).unwrap_or_default();
     record(
         &ledger,
         LedgerEvent::RunEnd {
             succeeded: outcome.succeeded.len(),
             failed: outcome.failed.len(),
             skipped: outcome.skipped_due_to_upstream.len(),
+            cost_usd: finished.iter().map(|f| f.cost_usd).sum(),
+            duration_ms: u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX),
+            sessions: finished.iter().map(SessionFacts::ledger_session).collect(),
         },
     );
     outcome
-}
-
-fn record(ledger: &Mutex<RunLedger>, event: LedgerEvent) {
-    if let Ok(mut ledger) = ledger.lock() {
-        ledger.record(&event);
-    }
-}
-
-/// Map a session's verdict to the ledger: `hollow` is never `success`.
-/// `gates` is what the launcher saw: a gate event is written only when
-/// gates actually ran (#1370), never inferred from the verdict.
-fn record_terminal(
-    ledger: &Mutex<RunLedger>,
-    issue: IssueNumber,
-    verdict: &Result<(), String>,
-    gates: Option<bool>,
-) {
-    let outcome = match verdict.as_ref().map_err(String::as_str) {
-        Ok(()) => Outcome::Success,
-        Err(HOLLOW_REASON) => Outcome::Hollow,
-        Err(_) => Outcome::Failed,
-    };
-    record(ledger, LedgerEvent::SessionTerminal { issue, outcome });
-    if let Some(passed) = gates {
-        record(ledger, LedgerEvent::Gates { issue, passed });
-    }
 }
 
 #[cfg(test)]
