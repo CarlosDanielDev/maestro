@@ -1028,3 +1028,12 @@ first. One entry per decision.
 - **Review round 2:** `r` re-reads the issues only; the milestone it holds is the one the failed write used (the real fetch never re-reads it, and the write's own stale guard reads the live description again). The retry keeps the fixes the user skipped (`kept_skips`, matched by anomaly, for the same milestone only): before, every row came back accepted and a skipped fix could be written after ⏎ ⏎. A fix that no longer applies drops out; a new one starts accepted. The Result line says `review the changes again (your skips are kept)`, the footer says `r review again`. The Blocked footer keeps `↑/↓` and `Space`: Space is the only way out after skipping every row. A skipped `references unknown issue` row keeps its original line for every bullet form `parse_graph` reads (`•` and `-`), and the search stays inside the graph section.
 - **Source:** #1283.
 
+## 2026-12-02 — `money()` prints a negative amount as `$0.00`, not as a minus sign
+
+- **What:** `ds::money::money` runs every amount through `sanitize_cost`, which turns a negative, NaN or infinite value into `0.0`. So `-3.5` prints `$0.00`, the same as a real zero. `-0.0` prints `$0.00` too. A value under one cent prints `<$0.01`, and `None` prints `$?`.
+- **Why:** a negative cost only comes from bad data, not from a real spend. The issue says refunds are not tracked; that premise was not checked here. The issue says a minus sign confuses non-technical users; that was not measured here. Clamping keeps a bad value off the screen, and spend is never negative, so the screen has no minus case to explain.
+- **Section:** `§02.14` money.
+- **ADR (keep `$0.00` for negatives):** the screen states spend, and spend is never negative. The clamp is the one place that decides it, so every screen agrees. Rejected: `-$1.23`, because a negative total on a cost screen confuses non-technical users and no real case of it is known. Disagree if a negative total can be real (a tracked refund); then the decision needs a new entry.
+- **Differs from the target:** none. The target shows only positive amounts.
+- **Source:** #1616 (from the #1490 review).
+
