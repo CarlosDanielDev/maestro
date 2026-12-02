@@ -10,7 +10,9 @@ use crate::milestone_health::write::WriteOutcome;
 use crate::milestone_health::{analyze, check_issues};
 use crate::provider::types::{Issue, Milestone};
 use crate::tui::ds::armed::ArmedEnter;
-use crate::tui::screens::milestone_health::changes::{Change, changes_for, changes_step};
+use crate::tui::screens::milestone_health::changes::{
+    Change, changes_for, changes_step, layout_changes,
+};
 use crate::tui::screens::milestone_health::diff::DiffLine;
 
 #[derive(Debug, Clone)]
@@ -248,7 +250,8 @@ impl HealthScreenState {
                     .as_ref()
                     .map(|r| r.anomalies.clone())
                     .unwrap_or_default();
-                let changes = changes_for(&anomalies);
+                let changes =
+                    changes_for(&anomalies, layout_changes(milestone, issues, &anomalies));
                 self.step = changes_step(milestone.clone(), issues.clone(), &anomalies, changes, 0);
                 HealthSideEffect::None
             }
@@ -292,28 +295,29 @@ impl HealthScreenState {
             }
 
             // --- Result ---
+            // A failed write is never re-sent by one key: `r` re-reads the
+            // milestone and goes back through Findings, so the write is
+            // armed again (⏎ ⏎) like the first one.
             (
                 HealthInput::Key(KeyCode::Char('r')),
                 HealthStep::Result {
                     milestone,
                     outcome:
                         PatchOutcome::Error {
-                            last_proposed,
-                            retryable: true,
-                            ..
+                            retryable: true, ..
                         },
                 },
             ) => {
-                let effect = HealthSideEffect::DispatchPatch {
-                    milestone_number: milestone.number,
-                    description: last_proposed.clone(),
-                    expected: milestone.description.clone(),
+                let m = milestone.clone();
+                let (number, title) = (m.number, m.title.clone());
+                self.step = HealthStep::Loading {
+                    label: format!("Fetching issues for '{}'…", title),
+                    milestone: Some(m),
                 };
-                self.step = HealthStep::Writing {
-                    milestone: milestone.clone(),
-                    last_proposed: last_proposed.clone(),
-                };
-                effect
+                HealthSideEffect::DispatchFetchIssues {
+                    milestone_number: number,
+                    milestone_title: title,
+                }
             }
             (HealthInput::Key(_), HealthStep::Result { .. } | HealthStep::FetchError { .. }) => {
                 self.step = loading_milestones_step();

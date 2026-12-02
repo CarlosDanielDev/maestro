@@ -13,7 +13,7 @@ pub mod state;
 
 pub use state::{HealthInput, HealthScreenState, HealthSideEffect, HealthStep};
 
-use crossterm::event::{Event, KeyCode, KeyEvent};
+use crossterm::event::{Event, KeyCode, KeyEvent, KeyEventKind};
 use ratatui::{Frame, layout::Rect};
 
 use crate::provider::types::{Issue, Milestone};
@@ -122,7 +122,11 @@ impl KeymapProvider for MilestoneHealthScreen {
 impl Screen for MilestoneHealthScreen {
     fn handle_input(&mut self, event: &Event, _mode: InputMode) -> ScreenAction {
         let key_code = match event {
-            Event::Key(KeyEvent { code, .. }) => *code,
+            Event::Key(KeyEvent {
+                code,
+                kind: KeyEventKind::Press,
+                ..
+            }) => *code,
             _ => return ScreenAction::None,
         };
 
@@ -131,6 +135,7 @@ impl Screen for MilestoneHealthScreen {
             HealthStep::Report { .. } | HealthStep::Changes { .. }
         ) && matches!(key_code, KeyCode::PageUp | KeyCode::PageDown)
         {
+            self.state.disarm();
             match key_code {
                 KeyCode::PageUp => self.scroll = self.scroll.saturating_sub(8),
                 KeyCode::PageDown => self.scroll = self.scroll.saturating_add(8),

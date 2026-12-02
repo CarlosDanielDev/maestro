@@ -32,14 +32,23 @@ impl Change {
     }
 }
 
-/// The locked layout row, then one row per anomaly the user may skip.
-pub fn changes_for(anomalies: &[GraphAnomaly]) -> Vec<Change> {
+/// Whether the patch rewrites the graph layout even with every fix skipped.
+pub fn layout_changes(milestone: &Milestone, issues: &[Issue], anomalies: &[GraphAnomaly]) -> bool {
+    let none = vec![false; anomalies.len()];
+    generate_patch_with(milestone, issues, anomalies, &none) != milestone.description
+}
+
+/// The locked layout row (only when the layout changes), then one row per
+/// anomaly the user may skip.
+pub fn changes_for(anomalies: &[GraphAnomaly], layout_changes: bool) -> Vec<Change> {
     let layout = Change {
         anomaly: None,
         label: "graph layout: heading, level lines, Sequence line".to_string(),
         accepted: true,
     };
-    std::iter::once(layout)
+    layout_changes
+        .then_some(layout)
+        .into_iter()
         .chain(
             anomalies
                 .iter()
@@ -102,6 +111,13 @@ impl HealthScreenState {
     pub fn tick(&mut self, now: Instant) {
         if let HealthStep::Changes { armed, .. } = &mut self.step {
             armed.tick(now);
+        }
+    }
+
+    /// Any key, PgUp and PgDn included, takes an armed write back.
+    pub fn disarm(&mut self) {
+        if let HealthStep::Changes { armed, .. } = &mut self.step {
+            armed.disarm();
         }
     }
 

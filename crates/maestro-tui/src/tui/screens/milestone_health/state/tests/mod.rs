@@ -244,31 +244,6 @@ fn writing_esc_is_ignored_stays_writing() {
 }
 
 #[test]
-fn result_error_retry_key_dispatches_patch_again() {
-    let mut s = HealthScreenState {
-        step: HealthStep::Result {
-            milestone: ms(3, "v1.0"),
-            outcome: PatchOutcome::Error {
-                message: "403".to_string(),
-                retryable: true,
-                last_proposed: "last proposed desc".to_string(),
-            },
-        },
-        report: None,
-    };
-    let eff = s.transition(HealthInput::Key(KeyCode::Char('r')));
-    assert_eq!(
-        eff,
-        HealthSideEffect::DispatchPatch {
-            milestone_number: 3,
-            description: "last proposed desc".to_string(),
-            expected: String::new(),
-        }
-    );
-    assert!(matches!(s.step, HealthStep::Writing { .. }));
-}
-
-#[test]
 fn result_esc_dispatches_milestones_refetch() {
     let mut s = HealthScreenState {
         step: HealthStep::Result {

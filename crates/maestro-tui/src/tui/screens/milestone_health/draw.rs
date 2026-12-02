@@ -9,6 +9,7 @@ use ratatui::{
 };
 
 use crate::milestone_health::types::GraphAnomaly;
+use crate::tui::ds::armed::ArmedState;
 use crate::tui::screens::milestone_health::MilestoneHealthScreen;
 use crate::tui::screens::milestone_health::review_draw::{
     ChangesView, draw_changes, draw_findings,
@@ -262,7 +263,7 @@ fn draw_result(
                 )),
                 Line::from(Span::styled(
                     if *retryable {
-                        "Press r to retry, Esc to cancel."
+                        "Press r to check again and re-arm the write, Esc to cancel."
                     } else {
                         "Press Esc to cancel."
                     }
@@ -299,6 +300,9 @@ pub(super) fn footer_hints(step: &HealthStep) -> Vec<(&'static str, &'static str
         HealthStep::Changes { armed, .. } if armed.remaining(Instant::now()).is_some() => {
             &[("Enter", "write to GitHub"), ("any key", "disarm")]
         }
+        HealthStep::Changes { armed, .. } if matches!(armed.state(), ArmedState::Blocked(_)) => {
+            &[("PgUp/PgDn", "scroll"), ("Esc", "back")]
+        }
         HealthStep::Changes { .. } => &[
             ("↑/↓", "select"),
             ("Space", "accept/skip"),
@@ -312,7 +316,7 @@ pub(super) fn footer_hints(step: &HealthStep) -> Vec<(&'static str, &'static str
                 retryable: true, ..
             },
             ..
-        } => &[("r", "retry"), ("Esc", "back")],
+        } => &[("r", "check again"), ("Esc", "back")],
         HealthStep::Result { .. } => &[("any key", "back")],
         HealthStep::FetchError { .. } => &[("any key", "retry")],
     };

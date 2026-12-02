@@ -306,6 +306,7 @@ async fn patch_error_then_retry_then_ok_records_two_patch_calls() {
     mock.set_milestones(vec![m.clone()]);
 
     let mut state = HealthScreenState::new();
+    let issues2 = issues.clone();
     let _ = run_to_report(&mut state, m, issues);
     let _ = state.transition(HealthInput::Key(KeyCode::Enter)); // Findings → Changes
     let _ = state.transition(HealthInput::Key(KeyCode::Enter)); // Changes: arm
@@ -334,16 +335,23 @@ async fn patch_error_then_retry_then_ok_records_two_patch_calls() {
         }
     ));
 
-    // Retry — clear the error injection first.
+    // Retry — `r` writes nothing: it re-reads the milestone and the write
+    // is armed again (⏎ ⏎), like the first one.
     mock.clear_patch_milestone_error();
     let eff2 = state.transition(HealthInput::Key(KeyCode::Char('r')));
-    let (mn2, desc2) = match eff2 {
-        HealthSideEffect::DispatchPatch {
-            milestone_number,
-            description,
-            ..
-        } => (milestone_number, description),
-        other => panic!("expected DispatchPatch on retry, got {:?}", other),
+    assert!(matches!(eff2, HealthSideEffect::DispatchFetchIssues { .. }));
+    let m2 = ms(1, "v1.0", &graph_with_all_at_level_zero(&[1, 2]));
+    let _ = state.transition(HealthInput::DataFetched(Ok((m2, issues2))));
+    let _ = state.transition(HealthInput::Key(KeyCode::Enter)); // Findings → Changes
+    let _ = state.transition(HealthInput::Key(KeyCode::Enter)); // arm
+    let eff3 = state.transition(HealthInput::Key(KeyCode::Enter));
+    let HealthSideEffect::DispatchPatch {
+        milestone_number: mn2,
+        description: desc2,
+        ..
+    } = eff3
+    else {
+        panic!("expected DispatchPatch after re-arm, got {:?}", eff3);
     };
     mock.patch_milestone_description(mn2, &desc2).await.unwrap();
     let _ = state.transition(HealthInput::DataPatched(Ok(WriteOutcome::Written)));

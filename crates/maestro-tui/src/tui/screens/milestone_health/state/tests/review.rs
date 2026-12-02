@@ -121,3 +121,96 @@ fn stale_write_lands_on_stale_result() {
         HealthSideEffect::DispatchFetchMilestones
     );
 }
+
+#[test]
+fn failed_write_retry_needs_two_enters_again() {
+    let mut s = at_report();
+    key(&mut s, KeyCode::Enter);
+    key(&mut s, KeyCode::Enter);
+    assert!(matches!(
+        key(&mut s, KeyCode::Enter),
+        HealthSideEffect::DispatchPatch { .. }
+    ));
+    let _ = s.transition(HealthInput::DataPatched(Err(anyhow::anyhow!("403"))));
+    // `r` writes nothing: it re-reads the milestone, so the write is armed again.
+    assert!(!matches!(
+        key(&mut s, KeyCode::Char('r')),
+        HealthSideEffect::DispatchPatch { .. }
+    ));
+    assert!(matches!(s.step, HealthStep::Loading { .. }), "{:?}", s.step);
+}
+
+#[test]
+fn layout_row_is_absent_when_the_layout_changes_nothing() {
+    // Already canonical for #1 and #2; only #3 is missing from the graph.
+    let mut m = ms(7, "v1.0");
+    m.description = "Header.\n\n## Dependency Graph (Implementation Order)\n\nLevel 0 — no dependencies:\n• #1 Issue #1\n• #2 Issue #2\n\nSequence: #1 ∥ #2\n".to_string();
+    let issues = vec![
+        issue(1, &full_feature_body(&[])),
+        issue(2, &full_feature_body(&[])),
+        issue(3, &full_feature_body(&[])),
+    ];
+    let mut s = loading();
+    let _ = s.transition(HealthInput::DataFetched(Ok((m, issues))));
+    key(&mut s, KeyCode::Enter);
+    let HealthStep::Changes { changes, .. } = &s.step else {
+        panic!("expected Changes, got {:?}", s.step);
+    };
+    assert!(changes.iter().all(|c| !c.locked()), "{changes:?}");
+    assert_eq!(
+        write_description(7, changes),
+        "PATCH milestone #7 description · 1 change · issue bodies untouched"
+    );
+}
+
+fn changes_screen() -> crate::tui::screens::milestone_health::MilestoneHealthScreen {
+    let mut sc = crate::tui::screens::milestone_health::MilestoneHealthScreen::new();
+    sc.state = at_report();
+    key(&mut sc.state, KeyCode::Enter);
+    sc
+}
+
+fn ev(code: KeyCode, kind: crossterm::event::KeyEventKind) -> crossterm::event::Event {
+    let mut k = crossterm::event::KeyEvent::new(code, crossterm::event::KeyModifiers::NONE);
+    k.kind = kind;
+    crossterm::event::Event::Key(k)
+}
+
+#[test]
+fn only_key_press_reaches_the_review_screen() {
+    use crate::tui::navigation::InputMode;
+    use crate::tui::screens::Screen;
+    use crossterm::event::KeyEventKind::{Press, Release};
+    let mut sc = changes_screen();
+    sc.handle_input(&ev(KeyCode::Enter, Press), InputMode::Normal);
+    assert!(armed(&sc.state));
+    // The release of that same Enter must not commit the write.
+    sc.handle_input(&ev(KeyCode::Enter, Release), InputMode::Normal);
+    assert!(matches!(sc.state.step, HealthStep::Changes { .. }));
+}
+
+#[test]
+fn page_keys_disarm_so_any_key_disarm_is_true() {
+    use crate::tui::navigation::InputMode;
+    use crate::tui::screens::Screen;
+    use crossterm::event::KeyEventKind::Press;
+    let mut sc = changes_screen();
+    sc.handle_input(&ev(KeyCode::Enter, Press), InputMode::Normal);
+    assert!(armed(&sc.state));
+    sc.handle_input(&ev(KeyCode::PageDown, Press), InputMode::Normal);
+    assert!(!armed(&sc.state));
+}
+
+#[test]
+fn nothing_to_write_does_not_offer_arm_write() {
+    use crate::tui::screens::milestone_health::draw::footer_hints;
+    let mut sc = changes_screen();
+    if let HealthStep::Changes { armed, .. } = &mut sc.state.step {
+        armed.block("the description already matches this patch");
+    }
+    let hints = footer_hints(&sc.state.step);
+    assert!(
+        hints.iter().all(|(_, a)| !a.contains("arm write")),
+        "{hints:?}"
+    );
+}
