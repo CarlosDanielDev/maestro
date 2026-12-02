@@ -85,17 +85,29 @@ fn enter_on_pool_row_asks_to_open_that_session() {
     assert_eq!(action, ScreenAction::OpenFleetRow { session_id });
 }
 
-/// A stale external row asks the dispatcher for the picker's adopt action,
-/// with the same fields the picker sends.
+/// Enter on a stale external row opens the adopt confirm, like the picker.
+/// It adopts nothing: `y` is the only key that adopts.
 #[test]
-fn enter_on_stale_external_row_asks_to_adopt_it() {
+fn enter_on_stale_external_row_opens_the_confirm() {
+    let mut screen = FleetBoardScreen::new(vec![external_row("ext work", 86_400)], now());
+
+    let action = press(&mut screen, KeyCode::Enter);
+
+    assert_eq!(action, ScreenAction::None);
+    assert!(screen.confirm_pending());
+}
+
+/// `y` after Enter on a stale row adopts it with the picker's fields.
+#[test]
+fn y_on_stale_confirm_adopts_the_row() {
     let row = external_row("ext work", 86_400);
     let FleetSource::Transcript { agent_session_id } = row.source.clone() else {
         unreachable!("external_row builds a transcript source");
     };
     let mut screen = FleetBoardScreen::new(vec![row], now());
+    press(&mut screen, KeyCode::Enter);
 
-    let action = press(&mut screen, KeyCode::Enter);
+    let action = press(&mut screen, KeyCode::Char('y'));
 
     assert_eq!(
         action,
@@ -104,6 +116,54 @@ fn enter_on_stale_external_row_asks_to_adopt_it() {
             cwd: PathBuf::from("/home/dev/api-service"),
             title: Some("ext work".to_string()),
         }
+    );
+    assert!(!screen.confirm_pending());
+}
+
+/// Every key except plain `y`/`Y` cancels the stale confirm without adopting.
+/// Ctrl+y and Alt+y are chords, so they cancel too.
+#[test]
+fn other_keys_cancel_the_stale_confirm() {
+    use crossterm::event::{Event, KeyEvent, KeyModifiers};
+
+    let keys = [
+        (KeyCode::Esc, KeyModifiers::NONE),
+        (KeyCode::Enter, KeyModifiers::NONE),
+        (KeyCode::Char('n'), KeyModifiers::NONE),
+        (KeyCode::Char('y'), KeyModifiers::CONTROL),
+        (KeyCode::Char('y'), KeyModifiers::ALT),
+    ];
+    for (code, mods) in keys {
+        let mut screen = FleetBoardScreen::new(vec![external_row("ext work", 86_400)], now());
+        press(&mut screen, KeyCode::Enter);
+        assert!(screen.confirm_pending(), "Enter opens the confirm first");
+
+        let action = screen.handle_input(&Event::Key(KeyEvent::new(code, mods)), InputMode::Insert);
+
+        assert_eq!(
+            action,
+            ScreenAction::None,
+            "{code:?}+{mods:?} must not adopt"
+        );
+        assert!(
+            !screen.confirm_pending(),
+            "{code:?}+{mods:?} closes the confirm"
+        );
+    }
+}
+
+/// The footer names the confirm keys only while the confirm is open.
+#[test]
+fn fleet_board_footer_follows_confirm_state() {
+    let mut screen = FleetBoardScreen::new(vec![external_row("ext work", 86_400)], now());
+    let closed = screen.footer_hints();
+    assert!(!closed.contains(&("y", "Adopt")), "no confirm, no y hint");
+
+    press(&mut screen, KeyCode::Enter);
+
+    assert_eq!(
+        screen.footer_hints(),
+        vec![("y", "Adopt"), ("Esc", "Cancel")]
     );
 }
 

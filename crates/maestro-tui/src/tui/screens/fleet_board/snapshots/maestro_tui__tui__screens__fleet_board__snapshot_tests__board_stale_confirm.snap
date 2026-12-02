@@ -1,0 +1,29 @@
+---
+source: crates/maestro-tui/src/tui/screens/fleet_board/snapshot_tests.rs
+assertion_line: 261
+expression: rendered
+---
+┌────────────────────────────────────[ Fleet Board (last active first) ]─────────────────────────────────────┐
+│Filter: repo or title                                                                                       │
+│Reads your real local ~/.claude history.                                                                    │
+│api-service                                                                                                 │
+│> EXTERNAL api-servic┏━━━━━━━━━━━━━━━━━━━━━━━[ Adopt session ]━━━━━━━━━━━━━━━━━━━━━━━━┓                     │
+│                     ┃This transcript has been quiet for a while.                     ┃                     │
+│                     ┃                                                                ┃                     │
+│                     ┃Directory: /home/dev/api-service                                ┃                     │
+│                     ┃                                                                ┃                     │
+│                     ┃Adopt this session?                                             ┃                     │
+│                     ┃[y] Adopt   [any other key] Cancel                              ┃                     │
+│                     ┃                                                                ┃                     │
+│                     ┃                                                                ┃                     │
+│                     ┃                                                                ┃                     │
+│                     ┃                                                                ┃                     │
+│                     ┃                                                                ┃                     │
+│                     ┃                                                                ┃                     │
+│                     ┃                                                                ┃                     │
+│                     ┃                                                                ┃                     │
+│                     ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛                     │
+│                                                                                                            │
+│cwd: /home/dev/api-service                                                                                  │
+│                                                                                                            │
+└────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
