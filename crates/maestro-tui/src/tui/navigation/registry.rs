@@ -284,8 +284,6 @@ pub fn registry() -> &'static [Binding] {
             g(Chord::key(KeyCode::Esc), A::Back, Safe, "back"),
             g(ch('?'), A::Help, Safe, "help"),
             g(Chord::key(KeyCode::F(1)), A::Help, Safe, "help"),
-            g(ch('/'), A::Filter, Safe, "filter"),
-            g(Chord::ctrl('s'), A::Commit, Safe, "commit"),
             g(ch('u'), A::Upgrade, Safe, "upgrade"),
             g(Chord::ctrl('z'), A::Undo, Safe, "undo"),
             // Taken before any screen today, not in the §06 table.
@@ -386,6 +384,8 @@ pub fn footer_hints(mode: TuiMode) -> Option<&'static [InlineHint]> {
         .map(|(_, hints)| hints.as_slice())
 }
 
+#[path = "registry_handled.rs"]
+mod handled;
 #[path = "registry_screens.rs"]
 mod screens;
 pub use screens::{KeyOn, PALETTE_COMMANDS, PaletteCommand};

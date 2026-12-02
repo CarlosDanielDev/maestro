@@ -345,6 +345,7 @@ pub(super) fn blocks() -> Vec<Binding> {
         )
         .hidden(),
     ]);
+    v.extend(super::handled::blocks());
     v
 }
 

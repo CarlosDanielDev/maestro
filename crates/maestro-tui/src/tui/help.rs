@@ -296,3 +296,7 @@ mod tests;
 #[cfg(test)]
 #[path = "help_registry_tests.rs"]
 mod registry_tests;
+
+#[cfg(test)]
+#[path = "help_all_modes.rs"]
+mod all_modes;

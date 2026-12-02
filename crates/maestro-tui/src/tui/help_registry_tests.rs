@@ -6,6 +6,7 @@
 use crossterm::event::KeyCode;
 use ratatui::{Terminal, backend::TestBackend};
 
+use super::all_modes::every_mode;
 use super::tests::drawn::{SIZES, draw, inner_rows, press};
 use crate::tui::app::{App, SessionView, TuiMode};
 use crate::tui::ds::tab_bar::tab_index;
@@ -265,34 +266,7 @@ fn help_names_digit_tabs_only_on_tab_screens() {
 
 #[test]
 fn help_never_gives_one_key_two_actions() {
-    let nil = uuid::Uuid::nil();
-    let modes = [
-        TuiMode::Landing,
-        TuiMode::Dashboard,
-        TuiMode::Session {
-            id: nil,
-            view: SessionView::Log,
-        },
-        TuiMode::SessionSummary,
-        TuiMode::ConfirmKill(nil),
-        TuiMode::Session {
-            id: nil,
-            view: SessionView::Output,
-        },
-        TuiMode::MilestoneView,
-        // #1292: ⌃P is Interaction's pushup; the conflict toast must not
-        // name it there.
-        TuiMode::Interaction,
-        TuiMode::Session {
-            id: nil,
-            view: crate::tui::app::SessionView::Detail,
-        },
-        // #1282: the issue wizard, every step (one key list for all).
-        TuiMode::IssueWizard,
-        // #1284: the milestone wizard's footer keys.
-        TuiMode::MilestoneWizard,
-    ];
-    for mode in modes {
+    for mode in every_mode() {
         let groups = shown_for(mode);
         let mut seen: Vec<(String, &str)> = Vec::new();
         for b in groups.iter().flat_map(|g| &g.bindings) {
@@ -341,4 +315,31 @@ fn help_rows_say_what_is_true() {
     assert!(row("⌃K").contains("TurboQuant"), "{}", row("⌃K"));
     assert!(row("⌃K").contains("on/off in Settings"), "{}", row("⌃K"));
     assert!(row("R").contains("launches nothing"), "{}", row("R"));
+}
+
+/// #1615: `/` filter and ⌃S commit are shown only where the screen
+/// handles them, so Help never lists a key that does nothing.
+#[test]
+fn help_hides_filter_where_unhandled() {
+    let shows = |mode: TuiMode, key: &str, label: &str| {
+        shown_for(mode)
+            .iter()
+            .flat_map(|g| &g.bindings)
+            .any(|b| key_tokens(b.key).iter().any(|k| k == key) && b.description == label)
+    };
+    for mode in [TuiMode::Dashboard, TuiMode::Landing, TuiMode::MilestoneView] {
+        assert!(!shows(mode, "/", "filter"), "{mode:?} lists / filter");
+        assert!(!shows(mode, "⌃S", "commit"), "{mode:?} lists ⌃S commit");
+    }
+    assert!(shows(TuiMode::Roadmap, "/", "filter"), "Roadmap: / filter");
+    assert!(
+        !shows(TuiMode::Roadmap, "⌃S", "commit"),
+        "Roadmap: ⌃S commit"
+    );
+    assert!(shows(TuiMode::QueueConfirmation, "⌃S", "commit"));
+    assert!(!shows(TuiMode::QueueConfirmation, "/", "filter"));
+    for mode in [TuiMode::IssueBrowser, TuiMode::Settings] {
+        assert!(shows(mode, "/", "filter"), "{mode:?}: / filter");
+        assert!(shows(mode, "⌃S", "commit"), "{mode:?}: ⌃S commit");
+    }
 }
