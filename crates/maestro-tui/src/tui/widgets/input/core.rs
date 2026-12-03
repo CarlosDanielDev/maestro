@@ -22,8 +22,8 @@ pub struct Input {
     single_line: bool,
     placeholder: String,
     max_len: Option<usize>,
-    clipboard_on: bool,
-    clipboard: InputClipboard,
+    pub(super) clipboard_on: bool,
+    pub(super) clipboard: InputClipboard,
     highlight: Option<HighlightSet>,
 }
 

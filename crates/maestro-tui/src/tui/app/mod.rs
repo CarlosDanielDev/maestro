@@ -19,6 +19,7 @@ mod completion_job;
 mod completion_pipeline;
 mod completion_summary;
 mod context_overflow;
+mod copy_input;
 pub(crate) mod data_handler;
 mod event_handler;
 mod gate_retry;

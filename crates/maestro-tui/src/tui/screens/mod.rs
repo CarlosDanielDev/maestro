@@ -89,6 +89,12 @@ pub trait Screen: KeymapProvider {
     fn footer_hints(&self) -> Vec<(&'static str, &'static str)> {
         Vec::new()
     }
+
+    /// The `Input` the user is on, even in Normal mode, so the ⌃K
+    /// palette's `copy input` (#1648) can copy it. `None`: no field.
+    fn focused_input(&self) -> Option<&crate::tui::widgets::input::Input> {
+        None
+    }
 }
 
 /// Sanitize strings from external sources (GitHub API, git) for safe terminal rendering.

@@ -92,7 +92,6 @@ crates/maestro-tui/src/tui/screens/sanitize.rs # deadline: 2026-12-31, owner: @c
 crates/maestro-core/src/sanitize/types.rs # deadline: 2026-12-31, owner: @carlos, ticket: #TBD, plan: split pattern types from match result types
 crates/maestro-core/src/state/file_claims.rs # deadline: 2026-12-31, owner: @carlos, ticket: #TBD, plan: split claim-state from lock-file handling
 crates/maestro-core/src/updater/checker.rs # deadline: 2026-12-31, owner: @carlos, ticket: #TBD, plan: split version-check from download/install
-crates/maestro-core/src/work/executor.rs # deadline: 2026-12-31, owner: @carlos, ticket: #TBD, plan: split execution loop from retry/backoff
 src/main.rs # deadline: 2026-12-31, owner: @carlos, ticket: #TBD, plan: extract dispatch logic into src/cli/dispatch.rs (keep main.rs minimal — crate entry only)
 
 # --- Milestone v0.15.0 Wizard additions (tui-textarea migration will shrink these) ---

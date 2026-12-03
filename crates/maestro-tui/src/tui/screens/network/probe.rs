@@ -5,7 +5,7 @@
 //! `gh` run to a result, so no test touches the network.
 
 use std::io::Read;
-use std::process::{Command, Stdio};
+use std::process::{Command, ExitStatus, Stdio};
 use std::time::{Duration, Instant};
 
 use super::{Auth, NetworkProbe, ProbeReading, ProbeResult, Reach};
@@ -37,8 +37,8 @@ fn run_gh_api_rate_limit() -> GhRun {
         Err(e) => return GhRun::NotStarted(e.to_string()),
     };
     loop {
-        match child.try_wait() {
-            Ok(Some(status)) => {
+        match poll_step(child.try_wait(), started.elapsed() >= GH_PROBE_TIMEOUT) {
+            Poll::Exited(status) => {
                 let elapsed = started.elapsed();
                 let mut stderr = String::new();
                 if let Some(mut pipe) = child.stderr.take() {
@@ -50,15 +50,32 @@ fn run_gh_api_rate_limit() -> GhRun {
                     elapsed,
                 };
             }
-            Ok(None) if started.elapsed() < GH_PROBE_TIMEOUT => {
-                std::thread::sleep(Duration::from_millis(20));
-            }
-            _ => {
+            Poll::Wait => std::thread::sleep(Duration::from_millis(20)),
+            Poll::Stop(run) => {
                 let _ = child.kill();
                 let _ = child.wait();
-                return GhRun::TimedOut;
+                return run;
             }
         }
+    }
+}
+
+/// What to do after one `try_wait` poll.
+enum Poll {
+    Exited(ExitStatus),
+    Wait,
+    /// Kill the child and report this run.
+    Stop(GhRun),
+}
+
+/// Decides one poll. Pure, so the wait-error path is tested without a
+/// real OS error: a wait error is never a timeout.
+fn poll_step(waited: std::io::Result<Option<ExitStatus>>, past_deadline: bool) -> Poll {
+    match waited {
+        Ok(Some(status)) => Poll::Exited(status),
+        Ok(None) if !past_deadline => Poll::Wait,
+        Ok(None) => Poll::Stop(GhRun::TimedOut),
+        Err(e) => Poll::Stop(GhRun::WaitFailed(e.to_string())),
     }
 }
 
@@ -71,6 +88,8 @@ pub(crate) enum GhRun {
     },
     TimedOut,
     NotStarted(String),
+    /// Waiting on the child failed locally; GitHub was never asked.
+    WaitFailed(String),
 }
 
 /// Maps one `gh` run to what it measured. Only a run that got an answer
@@ -104,6 +123,7 @@ pub(crate) fn reading_from(run: GhRun) -> ProbeResult {
             auth: Auth::Unknown,
         }),
         GhRun::NotStarted(reason) => Err(format!("gh could not start: {reason}")),
+        GhRun::WaitFailed(reason) => Err(format!("gh wait failed: {reason}")),
     }
 }
 
@@ -183,5 +203,32 @@ mod tests {
             reading_from(GhRun::NotStarted("No such file or directory".into())),
             Err("gh could not start: No such file or directory".into())
         );
+    }
+
+    #[test]
+    fn probe_wait_error_is_not_measured() {
+        assert_eq!(
+            reading_from(GhRun::WaitFailed("Interrupted system call".into())),
+            Err("gh wait failed: Interrupted system call".into())
+        );
+    }
+
+    #[test]
+    fn poll_wait_error_stops_as_wait_failed_never_timed_out() {
+        for past_deadline in [false, true] {
+            assert!(matches!(
+                poll_step(Err(std::io::Error::other("Interrupted system call")), past_deadline),
+                Poll::Stop(GhRun::WaitFailed(ref r)) if r == "Interrupted system call"
+            ));
+        }
+    }
+
+    #[test]
+    fn poll_running_waits_until_the_deadline_then_times_out() {
+        assert!(matches!(poll_step(Ok(None), false), Poll::Wait));
+        assert!(matches!(
+            poll_step(Ok(None), true),
+            Poll::Stop(GhRun::TimedOut)
+        ));
     }
 }
