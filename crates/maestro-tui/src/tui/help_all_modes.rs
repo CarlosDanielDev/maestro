@@ -11,7 +11,7 @@ use crate::tui::help::shown_groups;
 use crate::tui::navigation::keymap::{KeyBindingGroup, mode_keymap};
 use crate::tui::screens::ci_error_review::{CiErrorReviewScreen, CiErrorReviewState, FetchPhase};
 use crate::tui::screens::home::{HomeScreen, ProjectInfo};
-use crate::tui::screens::network::{NetworkScreen, NoProbe};
+use crate::tui::screens::network::NetworkScreen;
 use crate::tui::screens::{
     AdaptFollowUpScreen, HollowRetryScreen, InteractionScreen, IssueBrowserScreen,
     IssueWizardScreen, LandingScreen, MilestoneWizardScreen, ProjectStatsScreen, PromptInputScreen,
@@ -208,7 +208,7 @@ fn install_screen(app: &mut App, mode: TuiMode) {
             state.adapt_screen = Some(crate::tui::screens::adapt::AdaptScreen::new());
         }
         TuiMode::ReleaseNotes => state.release_notes_screen = Some(ReleaseNotesScreen::new()),
-        TuiMode::Network => state.network_screen = Some(NetworkScreen::new(&NoProbe)),
+        TuiMode::Network => state.network_screen = Some(NetworkScreen::new()),
         TuiMode::CiErrorReview => {
             state.ci_error_review_screen = Some(CiErrorReviewScreen::new(CiErrorReviewState {
                 pr_number: 1,

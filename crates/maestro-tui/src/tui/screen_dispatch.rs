@@ -874,9 +874,8 @@ pub(crate) fn handle_screen_action(app: &mut app::App, action: ScreenAction) {
                 }
                 app::TuiMode::Network => {
                     app.screen_state.network_screen =
-                        Some(crate::tui::screens::NetworkScreen::new(
-                            &crate::tui::screens::network::NoProbe,
-                        ));
+                        Some(crate::tui::screens::NetworkScreen::new());
+                    app.pending_commands.push(app::TuiCommand::RunNetworkProbe);
                 }
                 app::TuiMode::PromptInput => {
                     app.screen_state.prompt_input_screen =

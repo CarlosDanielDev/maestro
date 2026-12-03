@@ -1070,3 +1070,12 @@ first. One entry per decision.
 - **Differs from the target:** (1) Compact is a one-line strip per provider, not the 2-line budget and quota strip the design names; the budget keeps its own rows, and a 2-line strip would cut the spend list to one row at 80x24. (2) The routing-state line (model and provider routing) is not built. (3) No age is shown for a stale fetch, only the word `stale`, because the data does not carry a fetch time.
 - **Rejected:** a fetch time added to `ProviderWindows` to show the age (a core type change, not needed for this Done-when); a bordered panel on Compact (it costs two rows and cut the spend list to one row at 80x24).
 - **Source:** #1497.
+
+## 2026-12-02 — Network diagnostics runs a real `gh` probe off the UI thread and shows reachability, latency and auth
+
+- **What:** opening `TuiMode::Network` builds the screen in `measuring` and queues `TuiCommand::RunNetworkProbe`. The command runs `NetworkProbe::measure` on the blocking pool; the result comes back as `TuiDataEvent::NetworkProbed` and is set on the screen once. The real probe (`screens/network/probe.rs`, `GhProbe`) runs `gh api rate_limit` with a 10 s limit. Rows: `Reachability` (`reached` / `not reached`), `gh round trip` (`<n> ms`), `Auth` (`signed in` / `not signed in` / `unknown`); a value that was not measured says `not measured`. A probe failure shows `not measured` on every row and a `Why: <first line>` reason. A successful probe also calls `note_gh_auth_ok`.
+- **Why:** #1610: the screen always said `not measured` because the app passed `NoProbe`. The owner's rule is to show only what was measured.
+- **Section:** the flow-map node `start.network` in `docs/design-system/index.html` (palette entry Network diagnostics). The design has no row layout for this screen.
+- **Differs from the target:** the timed value is the whole `gh api` round trip, so it includes starting `gh`; the row is labeled `gh round trip`, not `Latency`, so it does not claim pure network latency. A timeout counts as `not reached`; an auth error says `not signed in` and leaves reachability and latency `not measured`, even when GitHub answered with 401. Rejected: an async trait (the sync trait stays the seam and fakes stay simple); blocking in `NetworkScreen::new` (freezes the UI); a direct HTTP call (`maestro-tui` has no HTTP client and gh already holds the auth).
+- **Source:** #1610.
+
