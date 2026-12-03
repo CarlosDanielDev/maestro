@@ -26,7 +26,7 @@ impl KeymapProvider for PromptInputScreen {
                     ("Ctrl+j", "New line"),
                     ("Ctrl+z", "Undo"),
                     ("Ctrl+v", "Paste from clipboard"),
-                    ("Tab", "Toggle focus (editor/images)"),
+                    ("Tab", "Next: editor → Run settings → images"),
                     ("Up/Down", "Browse prompt history"),
                     ("Esc", "Back"),
                 ],

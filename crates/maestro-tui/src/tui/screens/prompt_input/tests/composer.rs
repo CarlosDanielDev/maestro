@@ -156,3 +156,39 @@ fn prompt_ctrl_z_undoes_last_edit() {
     screen.handle_input(&ctrl_key(KeyCode::Char('z')), InputMode::Insert);
     assert_eq!(screen.editor_text(), "hello");
 }
+
+#[test]
+fn prompt_dialog_mode_header_names_key_and_not_applied() {
+    use ratatui::{Terminal, backend::TestBackend};
+    let mut screen = screen_with_prompt("ship it");
+    screen.handle_input(&ctrl_key(KeyCode::Char('s')), InputMode::Insert);
+    let mut terminal = Terminal::new(TestBackend::new(100, 40)).unwrap();
+    let theme = crate::tui::theme::Theme::dark();
+    terminal.draw(|f| screen.draw(f, f.area(), &theme)).unwrap();
+    let buf = terminal.backend().buffer();
+    let header = (0..buf.area.height)
+        .map(|y| {
+            (0..buf.area.width)
+                .map(|x| buf[(x, y)].symbol())
+                .collect::<String>()
+        })
+        .find(|row| row.contains("MODE"))
+        .expect("MODE header drawn");
+    assert!(header.contains("↑↓ choose"), "key hint kept: {header}");
+    assert!(
+        header.contains("not applied to prompt sessions yet"),
+        "note kept: {header}"
+    );
+}
+
+#[test]
+fn prompt_help_tab_row_follows_focus_order() {
+    use crate::tui::navigation::keymap::KeymapProvider;
+    let tab = mock_screen()
+        .keybindings()
+        .into_iter()
+        .flat_map(|g| g.bindings)
+        .find(|b| b.key == "Tab")
+        .expect("Tab row");
+    assert_eq!(tab.description, "Next: editor → Run settings → images");
+}

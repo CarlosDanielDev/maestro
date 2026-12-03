@@ -159,12 +159,13 @@ fn rows(d: &LaunchDialog, theme: &Theme, width: usize) -> Vec<Row> {
     rows.push(Row::Editor);
     rows.push(Row::Gap);
     let (key, hint) = match d.focus {
-        _ if d.prompt.is_some() => ("", super::PROMPT_MODE_NOT_APPLIED),
-        _ if d.is_multi() => ("", "Autonomous only with 2+ issues"),
-        LaunchFocus::Mode => ("↑↓", "choose"),
-        LaunchFocus::Instructions => ("Tab", "to change"),
+        // Prompt flavour: focus is always Mode; keep the key, add the note.
+        _ if d.prompt.is_some() => ("↑↓", format!("choose · {}", super::PROMPT_MODE_NOT_APPLIED)),
+        _ if d.is_multi() => ("", "Autonomous only with 2+ issues".to_string()),
+        LaunchFocus::Mode => ("↑↓", "choose".to_string()),
+        LaunchFocus::Instructions => ("Tab", "to change".to_string()),
     };
-    rows.push(Row::Text(header("MODE", key, hint, theme)));
+    rows.push(Row::Text(header("MODE", key, &hint, theme)));
     for mode in LaunchMode::ALL {
         rows.push(Row::Text(mode_line(d, mode, theme, width)));
     }
