@@ -103,15 +103,23 @@ fn highlight_mentions_reject_false_positives() {
         "x_@name",
         "run `@carlos` in code",
         "just @ alone",
+        "mail café@host now",
+        "**see `#5` and `@carlos`**",
+        "*see `@carlos`*",
+        "[see `#5`](u)",
     ] {
         for set in [MENTIONS, HighlightSet::ALL] {
             let lines = highlight(text, &t, set);
-            assert!(
-                lines
-                    .iter()
-                    .flat_map(|l| l.spans.iter())
-                    .all(|s| s.style != ident(&t)),
-                "no mention in {text:?} ({set:?}): {lines:?}"
+            // Turning refs and mentions on must change nothing here.
+            let without = HighlightSet {
+                refs: false,
+                mentions: false,
+                ..set
+            };
+            assert_eq!(
+                lines,
+                highlight(text, &t, without),
+                "no ref or mention in {text:?} ({set:?})"
             );
             assert_eq!(joined(&lines[0]), text);
         }

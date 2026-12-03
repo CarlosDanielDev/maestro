@@ -119,20 +119,19 @@ fn inline(text: &str, base: Style, t: &Theme, set: HighlightSet, out: &mut Vec<S
             push(out, &text[i..c], base);
         } else {
             push(out, &text[i..o], muted);
-            match kind {
-                Kind::Code => push(out, &text[o..b], base.fg(t.accent_warning)),
-                Kind::Bold => leaf(&text[o..b], base.add_modifier(Modifier::BOLD), t, set, out),
-                Kind::Italic => leaf(
-                    &text[o..b],
-                    base.add_modifier(Modifier::ITALIC),
-                    t,
-                    set,
-                    out,
-                ),
-                Kind::Link => {
-                    let link = base.fg(t.accent_info).add_modifier(Modifier::UNDERLINED);
-                    leaf(&text[o..b], link, t, set, out);
+            // Bodies go back through `inline`, so a code span nested in bold,
+            // italic or link text stays literal too.
+            let body = match kind {
+                Kind::Code => {
+                    push(out, &text[o..b], base.fg(t.accent_warning));
+                    None
                 }
+                Kind::Bold => Some(base.add_modifier(Modifier::BOLD)),
+                Kind::Italic => Some(base.add_modifier(Modifier::ITALIC)),
+                Kind::Link => Some(base.fg(t.accent_info).add_modifier(Modifier::UNDERLINED)),
+            };
+            if let Some(style) = body {
+                inline(&text[o..b], style, t, set, out);
             }
             push(out, &text[b..c], muted);
         }
@@ -166,7 +165,8 @@ fn leaf(text: &str, base: Style, t: &Theme, set: HighlightSet, out: &mut Vec<Spa
 }
 
 /// `@name` / `@team-core` byte ranges. Rejected like `C#` in `issue_refs`: an
-/// `@` right after a word char, `.`, `-` or `+` (`email@host`, `a.b@host`), a
+/// `@` right after a word char (any script), `.`, `-` or `+` (`email@host`,
+/// `café@host`, `a.b@host`), a
 /// name that does not start alphanumeric, or one followed by `_` or `@`.
 fn mentions(text: &str) -> Vec<(usize, usize)> {
     let b = text.as_bytes();
@@ -181,9 +181,11 @@ fn mentions(text: &str) -> Vec<(usize, usize)> {
         while end > at + 1 && b[end - 1] == b'-' {
             end -= 1;
         }
-        let word =
-            |c: u8| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'.' | b'-' | b'+' | b'@');
-        let prev_ok = at == 0 || !word(b[at - 1]);
+        // A char, not a byte: `café@host` ends its local part in a multi-byte char.
+        let prev_ok = !text[..at]
+            .chars()
+            .next_back()
+            .is_some_and(|c| c.is_alphanumeric() || matches!(c, '_' | '.' | '-' | '+' | '@'));
         let name_ok = end > at + 1 && b[at + 1].is_ascii_alphanumeric();
         let next_ok = end == b.len() || !matches!(b[end], b'_' | b'@');
         if prev_ok && name_ok && next_ok {
