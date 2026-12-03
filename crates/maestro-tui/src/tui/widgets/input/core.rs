@@ -6,9 +6,12 @@
 //! `super::render`; this module is a pure editing engine, unit-testable
 //! without a terminal.
 
-use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
+use crossterm::event::{Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use ratatui::style::Style;
 use ratatui_textarea::{CursorMove, DataCursor, TextArea};
+
+use super::clipboard::{InputClipboard, is_copy_key, is_paste_key};
+use crate::tui::screens::wizard_fields::{collapse_newlines_to_space, sanitize_paste};
 
 /// Builder for an [`Input`]. All fields are optional.
 #[derive(Debug, Clone, Default)]
@@ -16,6 +19,7 @@ pub struct InputConfig {
     placeholder: String,
     max_len: Option<usize>,
     initial: String,
+    clipboard: bool,
 }
 
 impl InputConfig {
@@ -40,6 +44,13 @@ impl InputConfig {
         self.initial = s.into();
         self
     }
+
+    /// Ctrl+V pastes from / Ctrl+C copies the buffer to the system clipboard.
+    /// Off (default): both keys do nothing. `Event::Paste` works either way.
+    pub fn clipboard(mut self, on: bool) -> Self {
+        self.clipboard = on;
+        self
+    }
 }
 
 /// One canonical text input. Single-line or multi-line, backed by a
@@ -49,6 +60,8 @@ pub struct Input {
     single_line: bool,
     placeholder: String,
     max_len: Option<usize>,
+    clipboard_on: bool,
+    clipboard: InputClipboard,
 }
 
 impl Input {
@@ -69,12 +82,20 @@ impl Input {
             single_line,
             placeholder: cfg.placeholder,
             max_len: cfg.max_len,
+            clipboard_on: cfg.clipboard,
+            clipboard: InputClipboard::system(),
         };
         this.area.set_cursor_line_style(Style::default());
         if !cfg.initial.is_empty() {
             this.set_text(&cfg.initial);
         }
         this
+    }
+
+    /// Test seam: swap the system clipboard for fakes.
+    #[cfg(test)]
+    pub(crate) fn set_clipboard(&mut self, clipboard: InputClipboard) {
+        self.clipboard = clipboard;
     }
 
     pub fn is_single_line(&self) -> bool {
@@ -139,21 +160,23 @@ impl Input {
 
     /// Forward an event to the backend. Returns `true` when the content or
     /// cursor changed. Single-line mode swallows `Enter`; the max-length cap
-    /// drops overflowing inserts; single-line paste collapses newlines.
+    /// drops overflowing inserts; pastes are sanitized and single-line paste
+    /// collapses newlines. Ctrl+V / Ctrl+C use the clipboard when
+    /// [`InputConfig::clipboard`] is on; a missing backend is a no-op.
     pub fn input(&mut self, event: Event) -> bool {
         match &event {
-            Event::Paste(text) => {
-                let normalised = if self.single_line {
-                    collapse_newlines_to_space(text)
-                } else {
-                    text.clone()
-                };
-                let to_insert = self.clamp_insert(&normalised);
-                if to_insert.is_empty() {
+            Event::Paste(text) => self.insert_pasted(text),
+            Event::Key(key) if is_paste_key(key) || is_copy_key(key) => {
+                // Off: do nothing, never fall through to the editor's own keys.
+                if !self.clipboard_on || key.kind != KeyEventKind::Press {
                     return false;
                 }
-                self.area.insert_str(&to_insert);
-                true
+                if is_paste_key(key) {
+                    let text = self.clipboard.read_text();
+                    return text.is_some_and(|t| self.insert_pasted(&t));
+                }
+                self.clipboard.write(&self.text());
+                false
             }
             Event::Key(key) => {
                 // Single-line: Enter must never insert a newline.
@@ -171,6 +194,17 @@ impl Input {
             }
             _ => feed(&mut self.area, &event),
         }
+    }
+
+    /// Bracketed paste or Ctrl+V: shared paste sanitizer, then max-length clamp.
+    fn insert_pasted(&mut self, text: &str) -> bool {
+        let sanitized = sanitize_paste(text, self.single_line);
+        let to_insert = self.clamp_insert(&sanitized);
+        if to_insert.is_empty() {
+            return false;
+        }
+        self.area.insert_str(&to_insert);
+        true
     }
 
     /// Truncate `s` so the full content stays within `max_len`.
@@ -202,26 +236,6 @@ fn is_plain_char(key: &KeyEvent) -> bool {
     matches!(key.code, KeyCode::Char(_))
         && !key.modifiers.contains(KeyModifiers::CONTROL)
         && !key.modifiers.contains(KeyModifiers::ALT)
-}
-
-/// Collapse every newline variant (`\r\n`, `\n`, `\r`, U+2028, U+2029) to a
-/// single space, so a multi-line paste flattens into one line.
-pub(crate) fn collapse_newlines_to_space(s: &str) -> String {
-    let mut out = String::with_capacity(s.len());
-    let mut chars = s.chars().peekable();
-    while let Some(c) = chars.next() {
-        match c {
-            '\r' => {
-                out.push(' ');
-                if chars.peek() == Some(&'\n') {
-                    chars.next();
-                }
-            }
-            '\n' | '\u{2028}' | '\u{2029}' => out.push(' '),
-            _ => out.push(c),
-        }
-    }
-    out
 }
 
 /// The one key mapping every maestro editor uses to feed a `TextArea`:
