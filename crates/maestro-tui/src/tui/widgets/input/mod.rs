@@ -11,6 +11,7 @@
 
 mod clipboard;
 mod core;
+pub mod highlight;
 mod render;
 
 // Foundation only: no non-test site consumes these yet, so the re-exports read

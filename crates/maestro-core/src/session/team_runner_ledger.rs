@@ -42,6 +42,14 @@ pub(super) fn record(ledger: &Mutex<RunLedger>, event: LedgerEvent) {
     }
 }
 
+/// Tell `launcher` when the ledger is off, so no later line (a PR's
+/// `merge`) lands in its file (#1637).
+pub(super) fn report_off(ledger: &Mutex<RunLedger>, launcher: &dyn TeamLauncher) {
+    if ledger.lock().is_ok_and(|l| !l.is_enabled()) {
+        launcher.ledger_off();
+    }
+}
+
 /// Map a session's verdict to the ledger: `hollow` is never `success`.
 /// Returns the PR whose `pr` line the ledger now holds while it is still
 /// on, so the caller can announce it (#1612).

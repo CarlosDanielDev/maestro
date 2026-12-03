@@ -22,6 +22,15 @@ first. One entry per decision.
 
 ---
 
+## 2026-12-03 — The Landing `w` Link panel says `not measured` once and the Internet chart draws no shape
+
+- **What:** after `w` (state `Measuring` or `Last`), the Link panel on Home shows two lines: `not measured` and `Home has no link probe`. The `state measuring` / `last sample` and `sample live` / `held` lines and the four `not measured` rows are gone. The Internet chart draws only its midline, in every state; the fixed `UPLOAD` / `DOWNLOAD` sample shapes and their tick shift are removed. Standby is unchanged (`press [w] measure`).
+- **Why:** #1638: after #1609 the panel said `measuring` / `live` next to `not measured`, and the chart moved fixed shapes by tick. The owner's rule is to show only what was measured, and Home has no link probe. The #1632 `gh` probe runs only on the Network diagnostics screen and measures latency and auth, not throughput, so the Landing chart does not use it.
+- **Section:** the flow-map node `start.network` in `docs/design-system/index.html` (Internet panel `w measure`).
+- **Differs from the target:** the target draws upload and download bars in the Internet panel and live rates in Link. Neither has a real source, so the frame stays and the content says `not measured`. This replaces the "Internet wave is unchanged" line of the 2026-12-02 #1609 entry below.
+- **Rejected:** keeping the shapes and hiding them behind a future measured-value type (no probe to feed it yet; speculative); removing the `w` key or the panels (the design keeps the frame, and `w` still gives visible feedback).
+- **Source:** #1638 (W33 judge note on PR #1624).
+
 ## 2026-12-03 — The canonical `Input` has a copy path, but the app never sends it ⌃C; the copy key is open
 
 - **What:** `Input` with `InputConfig::clipboard(true)` copies the whole buffer to the system clipboard on ⌃C and pastes on ⌃V (`widgets/input/clipboard.rs`, unit-tested by calling `Input::input` directly). In the running app ⌃C never reaches it: ⌃C is the global exit chord, handled first in `input_handler.rs` (`handle_exit_chord`, #1260) and pinned by `ctrl_c_does_not_trigger_copy_path`. So a site that turns the flag on gets ⌃V paste, and ⌃C still opens Confirm Exit. No site turns the flag on yet.
@@ -1087,3 +1096,10 @@ first. One entry per decision.
 - **Differs from the target:** the timed value is the whole `gh api` round trip, so it includes starting `gh`; the row is labeled `gh round trip`, not `Latency`, so it does not claim pure network latency. A timeout counts as `not reached`; an auth error says `not signed in` and leaves reachability and latency `not measured`, even when GitHub answered with 401. Rejected: an async trait (the sync trait stays the seam and fakes stay simple); blocking in `NetworkScreen::new` (freezes the UI); a direct HTTP call (`maestro-tui` has no HTTP client and gh already holds the auth).
 - **Source:** #1610.
 
+## 2026-12-03 — Input highlight engine: mentions share the issue-ref token, markers stay visible
+
+- **What:** `widgets::input::highlight` styles input text at render time: `#NNN` and `@name` both in `accent_identifier` + bold; markdown markers (`**`, `*`, `` ` ``, `[`, `](url)`) stay in the text in `text_muted`; bold, italic, code, heading, link and list marker reuse the `markdown.rs` colors (`accent_warning` code, `accent_info` heading and link, `text_secondary` list marker). Code spans are always literal, even with the markdown layer off.
+- **Why:** #964: one reusable engine for every input. The stored text stays raw, so the input must show every character the user typed; hiding markers would move the cursor off the text.
+- **Section:** the Input widget rows of `docs/tui-design-system.md` (Text input). The target design names `#123` in `accent_identifier` (#1231) but has no token for mentions.
+- **Rejected:** a new theme token for mentions (no design asks for one; mentions and refs are both identifiers); a markdown parser (`pulldown-cmark`) for input lines (it drops the markers, so the cursor would not line up).
+- **Source:** #964.

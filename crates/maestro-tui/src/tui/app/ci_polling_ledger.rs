@@ -3,7 +3,7 @@
 
 use crate::work::run_ledger::{LedgerEvent, MergeResult, RunLedger};
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 /// PR number -> ledger path of the team run whose ledger holds that PR's
@@ -18,6 +18,14 @@ impl RunLedgers {
     pub fn note_pr(&self, pr_number: u64, path: PathBuf) {
         if let Ok(mut map) = self.0.lock() {
             map.insert(pr_number, path);
+        }
+    }
+
+    /// The run's ledger at `path` is off: none of its PRs gets a `merge`
+    /// line (#1637).
+    pub fn forget_ledger(&self, path: &Path) {
+        if let Ok(mut map) = self.0.lock() {
+            map.retain(|_, p| p != path);
         }
     }
 
