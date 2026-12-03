@@ -1079,3 +1079,10 @@ first. One entry per decision.
 - **Differs from the target:** the timed value is the whole `gh api` round trip, so it includes starting `gh`; the row is labeled `gh round trip`, not `Latency`, so it does not claim pure network latency. A timeout counts as `not reached`; an auth error says `not signed in` and leaves reachability and latency `not measured`, even when GitHub answered with 401. Rejected: an async trait (the sync trait stays the seam and fakes stay simple); blocking in `NetworkScreen::new` (freezes the UI); a direct HTTP call (`maestro-tui` has no HTTP client and gh already holds the auth).
 - **Source:** #1610.
 
+## 2026-12-03 — Input highlight engine: mentions share the issue-ref token, markers stay visible
+
+- **What:** `widgets::input::highlight` styles input text at render time: `#NNN` and `@name` both in `accent_identifier` + bold; markdown markers (`**`, `*`, `` ` ``, `[`, `](url)`) stay in the text in `text_muted`; bold, italic, code, heading, link and list marker reuse the `markdown.rs` colors (`accent_warning` code, `accent_info` heading and link, `text_secondary` list marker). Code spans are always literal, even with the markdown layer off.
+- **Why:** #964: one reusable engine for every input. The stored text stays raw, so the input must show every character the user typed; hiding markers would move the cursor off the text.
+- **Section:** the Input widget rows of `docs/tui-design-system.md` (Text input). The target design names `#123` in `accent_identifier` (#1231) but has no token for mentions.
+- **Rejected:** a new theme token for mentions (no design asks for one; mentions and refs are both identifiers); a markdown parser (`pulldown-cmark`) for input lines (it drops the markers, so the cursor would not line up).
+- **Source:** #964.
