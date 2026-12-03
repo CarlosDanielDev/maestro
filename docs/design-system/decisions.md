@@ -22,6 +22,15 @@ first. One entry per decision.
 
 ---
 
+## 2026-12-03 — Copy from an `Input` is the ⌃K palette's `copy input`; there is no copy chord
+
+- **What:** the ⌃K palette lists `copy input` only when the active screen's focused `Input` (`Screen::focused_input`, default `None`) has `InputConfig::clipboard(true)`. ⏎ copies the whole buffer through the `Input`'s clipboard writer and shows the copy toast: `copied N chars`, `nothing to copy` for an empty field, or `clipboard unavailable` with no backend (never a panic, and never arboard's own error text). ⌃C stays the global exit chord. This closes the "copy key is open" item of the #966 entry below.
+- **Why:** council 3/3 (#1648): ⌃⇧C and ⌘C are usually eaten by the terminal, ⌥C types `ç` on a default macOS, and ⌃Y means paste in emacs and readline. A palette command needs no new key and keeps #1260.
+- **Section:** §04 `palette` / §06 ⌃K, and the canonical `Input` row of `docs/tui-design-system.md`.
+- **Learned:** ⌃K does not open while a field is in Insert mode (the field keeps ⌃K), so the user leaves the field with Esc first. A screen that opts in (#968–#972) must keep the field as its `focused_input` in Normal mode; a screen that is always in text mode (`PromptInput`) cannot reach `copy input` until that rule changes. No screen opts in yet, so the row shows nowhere today.
+- **Rejected:** a copy chord (see Why); letting a focused `Input` take ⌃C before the exit chord (breaks #1260); opening ⌃K over a typing field (changes the field's own ⌃K, out of scope).
+- **Source:** #1648.
+
 ## 2026-12-03 — The Landing `w` Link panel says `not measured` once and the Internet chart draws no shape
 
 - **What:** after `w` (state `Measuring` or `Last`), the Link panel on Home shows two lines: `not measured` and `Home has no link probe`. The `state measuring` / `last sample` and `sample live` / `held` lines and the four `not measured` rows are gone. The Internet chart draws only its midline, in every state; the fixed `UPLOAD` / `DOWNLOAD` sample shapes and their tick shift are removed. Standby is unchanged (`press [w] measure`).
@@ -36,7 +45,7 @@ first. One entry per decision.
 - **What:** `Input` with `InputConfig::clipboard(true)` copies the whole buffer to the system clipboard on ⌃C and pastes on ⌃V (`widgets/input/clipboard.rs`, unit-tested by calling `Input::input` directly). In the running app ⌃C never reaches it: ⌃C is the global exit chord, handled first in `input_handler.rs` (`handle_exit_chord`, #1260) and pinned by `ctrl_c_does_not_trigger_copy_path`. So a site that turns the flag on gets ⌃V paste, and ⌃C still opens Confirm Exit. No site turns the flag on yet.
 - **Why:** #966 asked for ⌃C copy, but #1260 owns ⌃C for every screen. Changing the global chord, or picking a new copy key, is the owner's call, not this issue's.
 - **Section:** Widgets — canonical `Input` in `docs/tui-design-system.md`.
-- **Rejected:** letting a focused `Input` take ⌃C before the exit chord (breaks #1260 and its test); inventing a new copy key here (owner's call). **Open for the owner:** which key copies from an `Input`; the widget's copy path is ready for it.
+- **Rejected:** letting a focused `Input` take ⌃C before the exit chord (breaks #1260 and its test); inventing a new copy key here (owner's call). ~~**Open for the owner:** which key copies from an `Input`~~ — closed by #1648: no key, the ⌃K palette's `copy input` (entry above).
 - **Source:** #966 (PR #1647 judge).
 
 ## 2026-12-02 — Fleet board: Enter on an external row opens the adopt confirm on every row; `y` adopts

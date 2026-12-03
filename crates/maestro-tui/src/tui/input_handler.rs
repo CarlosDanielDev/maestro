@@ -934,13 +934,14 @@ fn open_palette(app: &mut App) {
     use crate::tui::navigation::registry::{PaletteCommand, registry};
     let review = app.pending_review_report.is_some();
     let agent_graph = app.is_agent_graph_enabled();
-    let list = entries(registry(), app.tui_mode, |run| match run {
+    let mut list = entries(registry(), app.tui_mode, |run| match run {
         Run::Command(PaletteCommand::ReviewConcerns) if !review => Some("no review pending"),
         Run::Command(PaletteCommand::AgentGraph) if !agent_graph => {
             Some("views.agent_graph_enabled is off")
         }
         _ => None,
     });
+    app.palette_keep_copy_input(&mut list);
     app.palette = Some(PaletteState::new(list));
 }
 
@@ -1006,6 +1007,11 @@ async fn handle_palette(app: &mut App, key: &KeyEvent) -> KeyAction {
         Some(Run::Command(PaletteCommand::PrPipeline)) => {
             handle_screen_action(app, screens::ScreenAction::Push(app::TuiMode::Dashboard));
             screens::dashboard::dispatch::select_first_pending_pr(app);
+            KeyAction::Consumed
+        }
+        // #1648: copy the focused field; the copy toast says how it went.
+        Some(Run::Command(PaletteCommand::CopyInput)) => {
+            app.run_copy_input();
             KeyAction::Consumed
         }
     }
