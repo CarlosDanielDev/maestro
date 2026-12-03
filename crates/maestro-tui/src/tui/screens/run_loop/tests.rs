@@ -18,7 +18,7 @@ use crate::work::executor::{ExecutorPhase, QueueExecutor, QueueItemState};
 use crate::work::queue::WorkQueue;
 use crate::work::types::WorkItem;
 
-fn base_app() -> App {
+pub(super) fn base_app() -> App {
     let mut app = crate::tui::make_test_app("run-loop-1287");
     app.show_mascot = false;
     app.no_splash = true;
@@ -29,7 +29,7 @@ fn base_app() -> App {
     app
 }
 
-fn issue(number: u64) -> Issue {
+pub(super) fn issue(number: u64) -> Issue {
     Issue {
         number,
         title: format!("Issue #{number}"),

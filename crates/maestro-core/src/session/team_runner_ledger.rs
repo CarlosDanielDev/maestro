@@ -21,7 +21,7 @@ pub struct SessionFacts {
 }
 
 impl SessionFacts {
-    pub(super) fn ledger_session(&self) -> LedgerSession {
+    pub fn ledger_session(&self) -> LedgerSession {
         LedgerSession {
             id: self.id.to_string(),
             model: self.model.clone(),
@@ -43,8 +43,6 @@ pub(super) fn record(ledger: &Mutex<RunLedger>, event: LedgerEvent) {
 }
 
 /// Map a session's verdict to the ledger: `hollow` is never `success`.
-/// Gates and PR are written only when they exist (#1370), never inferred
-/// from the verdict. Order: terminal, gates, pr.
 pub(super) fn record_finish(
     ledger: &Mutex<RunLedger>,
     issue: IssueNumber,
@@ -56,20 +54,31 @@ pub(super) fn record_finish(
         Err(HOLLOW_REASON) => Outcome::Hollow,
         Err(_) => Outcome::Failed,
     };
-    let session = facts.map(SessionFacts::ledger_session);
-    record(
-        ledger,
-        LedgerEvent::SessionTerminal {
-            issue,
-            outcome,
-            session,
-        },
-    );
+    if let Ok(mut ledger) = ledger.lock() {
+        record_terminal(&mut ledger, issue, outcome, facts);
+    }
+}
+
+/// Write how `issue`'s session ended; the team runner and the queue
+/// executor (#1613) share it. Gates and PR are written only when they
+/// exist (#1370), never inferred from the outcome. Order: terminal,
+/// gates, pr.
+pub fn record_terminal(
+    ledger: &mut RunLedger,
+    issue: IssueNumber,
+    outcome: Outcome,
+    facts: Option<&SessionFacts>,
+) {
+    ledger.record(&LedgerEvent::SessionTerminal {
+        issue,
+        outcome,
+        session: facts.map(SessionFacts::ledger_session),
+    });
     if let Some(passed) = facts.and_then(|f| f.gates) {
-        record(ledger, LedgerEvent::Gates { issue, passed });
+        ledger.record(&LedgerEvent::Gates { issue, passed });
     }
     if let Some(pr_number) = facts.and_then(|f| f.pr_number) {
-        record(ledger, LedgerEvent::Pr { issue, pr_number });
+        ledger.record(&LedgerEvent::Pr { issue, pr_number });
     }
 }
 

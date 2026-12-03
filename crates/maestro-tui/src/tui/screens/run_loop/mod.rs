@@ -16,6 +16,8 @@ mod view;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+mod tests_ledger;
+#[cfg(test)]
 mod tests_safety;
 
 pub use draw::draw;
