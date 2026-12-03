@@ -1,0 +1,11 @@
+# Test timeouts for `cargo nextest run` (local runs and CI).
+#
+# A test that hangs must die on its own instead of eating the machine: on
+# 2026-12-03 two render tests ran a deliberate mutation without a timeout,
+# looped while allocating, and reached 64-74 GB before they were killed by hand.
+#
+# `slow-timeout`: a test is reported SLOW every 10 s and terminated after the
+# third period, so no test runs longer than ~30 s. The slowest test in CI today
+# takes ~16 s (`adapt::prd_fetcher::tests::fetch_existing_github_or_azure_degrades_to_none`).
+[profile.default]
+slow-timeout = { period = "10s", terminate-after = 3 }
