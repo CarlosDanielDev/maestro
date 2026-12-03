@@ -606,6 +606,7 @@ maestro/
 │   │       │   ├── terminator_tests.rs    # Unit tests for the terminator UI lifecycle: idle-success, streaming-deferred, teardown-failure, userquit-before-terminator paths  [Issue #741]
 │   │       │   ├── turn.rs                # Turn lifecycle: `begin_turn`, `handle_quit_modal`; `apply_turn_event` and `push_turn` removed in #950 (pipeline writes turns to `Session.turns`); deferred `drain_queued_terminator` call on `TurnFinished`  [Issue #738, #741, #950]
 │   │       │   ├── input.rs               # Render helpers: locked input pane, greyed Ctrl+P keybar, quit-confirm modal, terminated banner  [Issue #738]
+│   │       │   ├── input_tests.rs         # Composer on the canonical `Input`: streaming lock, paste guards, highlight render  [Issue #970]
 │   │       │   ├── history.rs             # Transcript history rendering helpers  [Issue #738]
 │   │       │   └── tests.rs               # Additional screen-level unit tests  [Issue #738]
 │   │       ├── issue_browser/             # Issue browser screen components
@@ -1276,6 +1277,7 @@ Edges to cut: TUI → `commands::setup` / `commands::agent_provider_map`; CLI �
 | `src/tui/screens/interaction/terminator_tests.rs` | Unit tests for the terminator UI lifecycle: idle-success, streaming-deferred, teardown-failure, userquit-before-terminator paths (Issue #741) |
 | `src/tui/screens/interaction/turn.rs` | Turn lifecycle: `begin_turn`, `handle_quit_modal`, `apply_turn_event`; deferred `drain_queued_terminator` call on `TurnFinished` (Issue #738, #741) |
 | `src/tui/screens/interaction/input.rs` | Render helpers: locked input pane while turn is running, greyed Ctrl+P keybar, quit-confirm modal overlay, terminated banner (Issue #738) |
+| `src/tui/screens/interaction/input_tests.rs` | Tests for the composer on the canonical `Input`: type, streaming lock, paste guards, highlight render (Issue #970) |
 | `src/tui/screens/interaction/history.rs` | Transcript history rendering helpers (Issue #738) |
 | `src/tui/screens/issue_browser/` | Issue browser screen: navigable issue list with multi-select, label/milestone filters, and preview pane |
 | `src/tui/screens/issue_browser/mod.rs` | `IssueBrowserScreen`: multi-select list with label/milestone filters; `set_issues()` delivers async data; `reapply_filters()` honours active filters when new data arrives; `t` keybinding emits `ScreenAction::PushTeamWizard` with issue preselect (Issues #32, #46, #117, #664) |

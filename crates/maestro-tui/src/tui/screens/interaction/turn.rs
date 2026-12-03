@@ -11,8 +11,6 @@ use crate::session::interaction::TurnEvent;
 use crate::session::interaction::TurnRole;
 use crate::tui::screens::ScreenAction;
 use crossterm::event::KeyCode;
-use ratatui::style::Style;
-use ratatui_textarea::TextArea;
 
 impl InteractionScreen {
     /// Inject the global animation tick so the "agent responding" spinner
@@ -46,11 +44,30 @@ impl InteractionScreen {
         let _ = self.begin_turn(prompt);
     }
 
+    /// Current editor contents joined into one string. Seam for #738's
+    /// submit; moved from `mod.rs` for the 400-line cap (#970).
+    pub fn editor_text(&self) -> String {
+        self.editor.text()
+    }
+
     /// Reset the editor to an empty buffer (history untouched).
     pub(super) fn clear_editor(&mut self) {
-        let mut editor = TextArea::default();
-        editor.set_cursor_line_style(Style::default());
-        self.editor = editor;
+        self.editor = super::input::new_editor();
+    }
+
+    /// Bracketed paste (#970): into the composer only when typing would be
+    /// accepted — never under an overlay or modal, mid-teardown, after the
+    /// session ended, or while a turn streams.
+    pub(super) fn handle_paste(&mut self, event: &crossterm::event::Event) -> ScreenAction {
+        let blocked = self.diff_review.is_some()
+            || self.teardown_in_flight
+            || self.quit_modal_open
+            || self.terminated
+            || self.is_streaming();
+        if !blocked {
+            self.editor.input(event.clone());
+        }
+        ScreenAction::None
     }
 
     /// Reset the per-turn chunk/timer counters and return the

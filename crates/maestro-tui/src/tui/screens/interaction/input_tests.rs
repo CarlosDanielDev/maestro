@@ -1,0 +1,111 @@
+//! Tests for the Interaction composer on the canonical `Input` (#970).
+
+use super::layout::INPUT_HEIGHT;
+use super::view_state::InteractionView;
+use super::*;
+use crate::tui::screens::test_helpers::{key_event, key_event_with_modifiers};
+use crate::tui::widgets::input::Input;
+use crate::tui::widgets::input::highlight::HighlightSet;
+use crossterm::event::{KeyCode, KeyModifiers};
+use ratatui::{Terminal, backend::TestBackend};
+
+fn with_state(turn_state: TurnState) -> InteractionScreen {
+    let mut s = InteractionScreen::new();
+    s.set_view(InteractionView {
+        turn_state,
+        ..InteractionView::default()
+    });
+    s
+}
+
+fn type_text(s: &mut InteractionScreen, text: &str) {
+    for c in text.chars() {
+        s.handle_input(&key_event(KeyCode::Char(c)), InputMode::Insert);
+    }
+}
+
+fn paste(text: &str) -> Event {
+    Event::Paste(text.to_string())
+}
+
+#[test]
+fn interaction_editor_is_input() {
+    let s = InteractionScreen::new();
+    let editor: &Input = &s.editor;
+    assert!(!editor.is_single_line(), "the composer keeps newlines");
+    assert!(editor.clipboard_on(), "Ctrl+V and palette copy are on");
+    assert_eq!(editor.placeholder(), "Type a prompt to begin…");
+    // The ⌃K palette's `copy input` reaches the composer (#1648).
+    let focused = s.focused_input().expect("composer is the focused field");
+    assert!(std::ptr::eq(focused, editor));
+}
+
+#[test]
+fn interaction_streaming_lock_kept() {
+    let mut s = with_state(TurnState::Streaming);
+    type_text(&mut s, "hi");
+    s.handle_input(&paste("pasted"), InputMode::Insert);
+    let newline = key_event_with_modifiers(KeyCode::Enter, KeyModifiers::SHIFT);
+    assert_eq!(
+        s.handle_input(&newline, InputMode::Insert),
+        ScreenAction::None
+    );
+    assert_eq!(
+        s.handle_input(&key_event(KeyCode::Enter), InputMode::Insert),
+        ScreenAction::None
+    );
+    assert_eq!(s.editor_text(), "", "nothing types while a turn streams");
+
+    // Back to Idle: typing, newline, paste and Enter-to-send work again.
+    s.set_view(InteractionView::default());
+    type_text(&mut s, "a");
+    s.handle_input(&newline, InputMode::Insert);
+    s.handle_input(&paste("b\nc"), InputMode::Insert);
+    assert_eq!(s.editor_text(), "a\nb\nc");
+    let sent = s.handle_input(&key_event(KeyCode::Enter), InputMode::Insert);
+    assert_eq!(
+        sent,
+        ScreenAction::SendInteractionTurn {
+            issue_number: 0,
+            prompt: "a\nb\nc".to_string(),
+        }
+    );
+    assert_eq!(s.editor_text(), "", "send clears the composer");
+}
+
+#[test]
+fn interaction_paste_ignored_when_blocked() {
+    type Blocker = fn(&mut InteractionScreen);
+    let blockers: [(&str, Blocker); 4] = [
+        ("quit modal", |s| s.quit_modal_open = true),
+        ("diff review", |s| s.open_diff_review("")),
+        ("teardown", |s| s.teardown_in_flight = true),
+        ("terminated", |s| s.force_terminated_userquit_for_test()),
+    ];
+    for (name, block) in blockers {
+        let mut s = InteractionScreen::new();
+        block(&mut s);
+        s.handle_input(&paste("x"), InputMode::Insert);
+        assert_eq!(s.editor_text(), "", "paste must not type under {name}");
+    }
+}
+
+#[test]
+fn interaction_input_highlights() {
+    let mut s = InteractionScreen::new();
+    assert_eq!(s.editor.highlight(), Some(HighlightSet::ALL));
+    type_text(&mut s, "#946 @carlos");
+
+    let (w, h) = (80, 24);
+    let theme = Theme::dark();
+    let mut term = Terminal::new(TestBackend::new(w, h)).expect("test backend");
+    term.draw(|f| s.draw(f, f.area(), &theme)).expect("draw");
+    let buf = term.backend().buffer();
+    // First text row inside the input box (one border row, one border col).
+    let y = h - INPUT_HEIGHT + 1;
+    let row: String = (1..13).map(|x| buf[(x, y)].symbol()).collect();
+    assert_eq!(row, "#946 @carlos");
+    assert_eq!(buf[(1, y)].fg, theme.accent_identifier, "issue ref");
+    assert_eq!(buf[(6, y)].fg, theme.accent_identifier, "mention");
+    assert_eq!(buf[(5, y)].fg, theme.text_primary, "plain gap");
+}
