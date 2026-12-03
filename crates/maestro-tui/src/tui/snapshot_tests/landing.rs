@@ -105,7 +105,7 @@ fn landing_welcome_network_monitor_idle_is_stable_by_tick() {
     );
 }
 
-/// #1638: no link probe exists, so after `w` the Internet chart has no
+/// #1638: Home has no link probe, so after `w` the Internet chart has no
 /// measured value and must not draw a moving shape.
 #[test]
 fn landing_link_unmeasured_has_no_animation() {
