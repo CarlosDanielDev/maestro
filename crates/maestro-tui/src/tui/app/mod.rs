@@ -196,6 +196,9 @@ pub struct App {
     /// The Network diagnostics probe (#1610). Runs on the blocking pool
     /// after `TuiCommand::RunNetworkProbe`; tests get `NoProbe`.
     pub(crate) network_probe: std::sync::Arc<dyn crate::tui::screens::network::NetworkProbe>,
+    /// Id of the last Network probe started. Bumped each time the screen
+    /// opens, so an earlier probe's result can be dropped (#1636).
+    pub(crate) network_probe_seq: u64,
     pub pending_prs: Vec<crate::provider::github::types::PendingPr>,
     pub flags: crate::flags::store::FeatureFlags,
     pub queue_executor: Option<crate::work::executor::QueueExecutor>,
@@ -442,6 +445,7 @@ impl App {
             gh_auth_ok: true,
             gh_auth_probe: gh_auth::default_gh_auth_probe(),
             network_probe: crate::tui::screens::network::default_probe(),
+            network_probe_seq: 0,
             pending_prs: recovered_prs,
             flags: crate::flags::store::FeatureFlags::default(),
             queue_executor: None,
