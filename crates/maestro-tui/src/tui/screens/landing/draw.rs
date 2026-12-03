@@ -473,8 +473,8 @@ fn draw_internet_monitor(
     draw_network_stats(f, chunks[1], theme, mode, state);
 }
 
-/// Draws the Internet frame with its midline only. No throughput probe exists
-/// yet, so there is no measured value to plot (#1638).
+/// Draws the Internet frame with its midline only. Home has no throughput
+/// probe, so there is no measured value to plot (#1638).
 fn draw_network_canvas(f: &mut Frame, area: Rect, theme: &Theme, mode: RenderMode) {
     let mid_color = if mode.styled {
         theme.border_inactive
@@ -547,7 +547,8 @@ fn draw_network_stats(
         return;
     };
 
-    // No link probe exists yet, so nothing was measured: say so once and
+    // Home has no link probe (the `gh` probe lives on the Network screen,
+    // #1632), so nothing was measured here: say so once and
     // claim no state such as `measuring` or `live` (#1609, #1638).
     let lines = if mode.styled {
         vec![
@@ -558,12 +559,15 @@ fn draw_network_stats(
                     .add_modifier(Modifier::BOLD),
             )),
             Line::from(Span::styled(
-                "no link probe yet",
+                "Home has no link probe",
                 Style::default().fg(theme.text_secondary),
             )),
         ]
     } else {
-        vec![Line::from("not measured"), Line::from("no link probe yet")]
+        vec![
+            Line::from("not measured"),
+            Line::from("Home has no link probe"),
+        ]
     };
 
     f.render_widget(

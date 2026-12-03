@@ -1,4 +1,4 @@
-//! #1638: no link probe exists, so after `w` the Link panel has nothing
+//! #1638: Home has no link probe, so after `w` the Link panel has nothing
 //! measured. It must not claim `measuring` / `live`, and says `not measured`
 //! once. The Link panel is drawn only in the Full tier (>= 140x34), so the
 //! Internet + Link monitor is drawn alone into an 80x24 buffer.

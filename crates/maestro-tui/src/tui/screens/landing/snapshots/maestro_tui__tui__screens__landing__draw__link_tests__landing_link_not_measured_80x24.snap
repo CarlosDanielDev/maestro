@@ -4,7 +4,7 @@ expression: "render_monitor_text(NetworkMeasureState::Measuring { tick: 0 })"
 ---
 ┌Internet────────────────────────────────────────────┐┌Link────────────────────┐
 │                                                    ││not measured            │
-│                                                    ││no link probe yet       │
+│                                                    ││Home has no link probe  │
 │                                                    ││                        │
 │                                                    ││                        │
 │                                                    ││                        │
