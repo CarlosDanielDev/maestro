@@ -53,10 +53,15 @@ fn run_gh_api_rate_limit() -> GhRun {
             Ok(None) if started.elapsed() < GH_PROBE_TIMEOUT => {
                 std::thread::sleep(Duration::from_millis(20));
             }
-            _ => {
+            Ok(None) => {
                 let _ = child.kill();
                 let _ = child.wait();
                 return GhRun::TimedOut;
+            }
+            Err(e) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return GhRun::WaitFailed(e.to_string());
             }
         }
     }
@@ -71,6 +76,8 @@ pub(crate) enum GhRun {
     },
     TimedOut,
     NotStarted(String),
+    /// Waiting on the child failed locally; GitHub was never asked.
+    WaitFailed(String),
 }
 
 /// Maps one `gh` run to what it measured. Only a run that got an answer
@@ -104,6 +111,7 @@ pub(crate) fn reading_from(run: GhRun) -> ProbeResult {
             auth: Auth::Unknown,
         }),
         GhRun::NotStarted(reason) => Err(format!("gh could not start: {reason}")),
+        GhRun::WaitFailed(reason) => Err(format!("gh wait failed: {reason}")),
     }
 }
 
@@ -182,6 +190,14 @@ mod tests {
         assert_eq!(
             reading_from(GhRun::NotStarted("No such file or directory".into())),
             Err("gh could not start: No such file or directory".into())
+        );
+    }
+
+    #[test]
+    fn probe_wait_error_is_not_measured() {
+        assert_eq!(
+            reading_from(GhRun::WaitFailed("Interrupted system call".into())),
+            Err("gh wait failed: Interrupted system call".into())
         );
     }
 }
