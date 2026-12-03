@@ -1006,6 +1006,10 @@ async fn event_loop(
                 } => {
                     let tx = app.data_tx.clone();
                     let provider_config = provider_config_from_app(app);
+                    // #1370: each run appends its stages to its own ledger;
+                    // #1612: the CI poller appends each PR's `merge` to it.
+                    let ledger_path = std::path::PathBuf::from(".maestro/runs")
+                        .join(format!("{}.jsonl", uuid::Uuid::new_v4()));
                     let launcher: std::sync::Arc<dyn crate::session::team_runner::TeamLauncher> =
                         std::sync::Arc::new(team_runner_glue::RealTeamLauncher {
                             tx: tx.clone(),
@@ -1014,6 +1018,8 @@ async fn event_loop(
                             prior: std::sync::Mutex::new(team_runner_glue::prior_sessions(
                                 &app.pool.all_sessions(),
                             )),
+                            run_ledgers: app.ci_poller.run_ledgers.clone(),
+                            ledger_path: ledger_path.clone(),
                         });
                     let scheduler = *scheduler;
                     // #1246: Esc on the wizard's Executing step cancels the run.
@@ -1022,11 +1028,7 @@ async fn event_loop(
                         screen.set_run_cancel(cancel.clone());
                     }
                     tokio::spawn(async move {
-                        // #1370: each run appends its stages to its own ledger.
-                        let ledger = crate::work::run_ledger::RunLedger::new(
-                            std::path::PathBuf::from(".maestro/runs")
-                                .join(format!("{}.jsonl", uuid::Uuid::new_v4())),
-                        );
+                        let ledger = crate::work::run_ledger::RunLedger::new(ledger_path);
                         let outcome = crate::session::team_runner::run_team_recorded(
                             launcher,
                             scheduler,

@@ -54,6 +54,11 @@ pub trait TeamLauncher: Send + Sync {
     fn session_facts(&self, _issue: IssueNumber) -> Option<SessionFacts> {
         None
     }
+
+    /// Called once the ledger holds a `pr` line for `pr_number` and is
+    /// still on, so the UI can append that PR's `merge` to the same ledger
+    /// later (#1612).
+    fn pr_recorded(&self, _pr_number: u64) {}
 }
 
 /// Failure reasons the verdict reports. The run ledger matches on these
@@ -269,7 +274,9 @@ pub async fn run_team_recorded(
                         settle_pr(&*launcher, issue, PR_SETTLE_TIMEOUT).await;
                     }
                     let facts = launcher.session_facts(issue);
-                    record_finish(&ledger, issue, &verdict, facts.as_ref());
+                    if let Some(pr) = record_finish(&ledger, issue, &verdict, facts.as_ref()) {
+                        launcher.pr_recorded(pr);
+                    }
                     if let Some(facts) = facts {
                         push_finished(&finished, facts);
                     }

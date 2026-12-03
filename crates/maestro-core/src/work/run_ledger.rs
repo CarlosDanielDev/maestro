@@ -21,6 +21,14 @@ pub enum Outcome {
     Failed,
 }
 
+/// How an auto-merge ended, as the ledger reports it. No error text.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MergeResult {
+    Merged,
+    Failed,
+}
+
 /// One session as the ledger names it: ids, model and branch only.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct LedgerSession {
@@ -47,6 +55,9 @@ pub enum LedgerEvent {
     Gates { issue: IssueNumber, passed: bool },
     /// Only for sessions whose issue opened a PR.
     Pr { issue: IssueNumber, pr_number: u64 },
+    /// Written by the CI poller when auto-merge finishes, usually after
+    /// `run_end`: `run_end` closes the run's own stages, not its merges.
+    Merge { pr_number: u64, result: MergeResult },
     RunEnd {
         succeeded: usize,
         failed: usize,

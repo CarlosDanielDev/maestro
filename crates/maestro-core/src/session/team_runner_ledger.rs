@@ -43,20 +43,23 @@ pub(super) fn record(ledger: &Mutex<RunLedger>, event: LedgerEvent) {
 }
 
 /// Map a session's verdict to the ledger: `hollow` is never `success`.
+/// Returns the PR whose `pr` line the ledger now holds while it is still
+/// on, so the caller can announce it (#1612).
 pub(super) fn record_finish(
     ledger: &Mutex<RunLedger>,
     issue: IssueNumber,
     verdict: &Result<(), String>,
     facts: Option<&SessionFacts>,
-) {
+) -> Option<u64> {
     let outcome = match verdict.as_ref().map_err(String::as_str) {
         Ok(()) => Outcome::Success,
         Err(HOLLOW_REASON) => Outcome::Hollow,
         Err(_) => Outcome::Failed,
     };
-    if let Ok(mut ledger) = ledger.lock() {
-        record_terminal(&mut ledger, issue, outcome, facts);
-    }
+    let mut ledger = ledger.lock().ok()?;
+    record_terminal(&mut ledger, issue, outcome, facts);
+    let pr_number = facts.and_then(|f| f.pr_number)?;
+    ledger.is_enabled().then_some(pr_number)
 }
 
 /// Write how `issue`'s session ended; the team runner and the queue

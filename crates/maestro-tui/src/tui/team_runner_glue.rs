@@ -165,6 +165,10 @@ pub(super) struct RealTeamLauncher {
     /// [`prior_sessions`] at the run's start, plus what the watch shows at
     /// the spawn (a session started during an earlier wave).
     pub prior: Mutex<HashMap<IssueNumber, HashSet<Uuid>>>,
+    /// Shared with the CI poller: each PR this run's ledger records goes
+    /// here, so its auto-merge appends `merge` to `ledger_path` (#1612).
+    pub run_ledgers: app::RunLedgers,
+    pub ledger_path: std::path::PathBuf,
 }
 
 impl RealTeamLauncher {
@@ -239,6 +243,10 @@ impl TeamLauncher for RealTeamLauncher {
             pr_number: m.pr_number,
         })
     }
+
+    fn pr_recorded(&self, pr_number: u64) {
+        (self.run_ledgers).note_pr(pr_number, self.ledger_path.clone());
+    }
 }
 
 #[cfg(test)]
@@ -304,6 +312,8 @@ mod tests {
             provider_config: ProviderConfig::default(),
             sessions: watch_tx.subscribe(),
             prior: Mutex::new(prior_sessions(&[&old])),
+            run_ledgers: Default::default(),
+            ledger_path: Default::default(),
         };
         launcher.note_prior(10);
         publish_sessions(&watch_tx, &[&old]);
@@ -335,6 +345,8 @@ mod tests {
             provider_config: ProviderConfig::default(),
             sessions: watch_tx.subscribe(),
             prior: Mutex::new(HashMap::new()),
+            run_ledgers: Default::default(),
+            ledger_path: Default::default(),
         };
         publish_sessions(&watch_tx, &[&session]);
         let wait = std::time::Duration::from_millis(50);

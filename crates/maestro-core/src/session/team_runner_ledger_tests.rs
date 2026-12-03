@@ -2,7 +2,9 @@
 //! `FakeLauncher` and the scheduler helpers.
 
 use super::*;
-use crate::work::run_ledger::{LedgerEvent, LedgerSession, Outcome, RunLedger, to_line};
+use crate::work::run_ledger::{
+    LedgerEvent, LedgerSession, MergeResult, Outcome, RunLedger, to_line,
+};
 use std::collections::HashMap;
 
 /// Read every JSON line of a ledger file, keeping the `event` names in order.
@@ -111,6 +113,7 @@ fn run_ledger_no_sensitive_fields() {
         "cost_usd",
         "duration_ms",
         "sessions",
+        "result",
     ];
     // Exhaustive match: a new variant will not compile until it is listed here.
     let events = [
@@ -134,6 +137,10 @@ fn run_ledger_no_sensitive_fields() {
             issue: 10,
             pr_number: 100,
         },
+        LedgerEvent::Merge {
+            pr_number: 100,
+            result: MergeResult::Failed,
+        },
         LedgerEvent::RunEnd {
             succeeded: 1,
             failed: 0,
@@ -150,6 +157,7 @@ fn run_ledger_no_sensitive_fields() {
             | LedgerEvent::SessionTerminal { .. }
             | LedgerEvent::Gates { .. }
             | LedgerEvent::Pr { .. }
+            | LedgerEvent::Merge { .. }
             | LedgerEvent::RunEnd { .. } => {}
         }
         let line = to_line(event, 1).expect("serialize");
@@ -306,4 +314,30 @@ async fn run_ledger_pr_only_when_pr_opened() {
         .collect();
     assert_eq!(prs.len(), 1, "ledger: {text}");
     assert!(prs[0].contains(r#""issue":10"#), "ledger: {text}");
+}
+
+/// #1612: the UI learns a PR's ledger only once its `pr` line is written,
+/// and never from a ledger that is off.
+#[tokio::test]
+async fn run_ledger_announces_only_written_prs() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let blocker = dir.path().join("blocker");
+    std::fs::write(&blocker, "not a dir").expect("blocker file");
+    let cases = [
+        (RunLedger::new(dir.path().join("run.jsonl")), vec![100]),
+        (RunLedger::disabled(), vec![]),
+        (RunLedger::new(blocker.join("run.jsonl")), vec![]),
+    ];
+    for (ledger, expected) in cases {
+        let launcher = Arc::new(FakeLauncher::new().with_pr(10, 100));
+        run_team_recorded(
+            Arc::clone(&launcher) as Arc<dyn TeamLauncher>,
+            two_issue_scheduler(),
+            "app-default".to_string(),
+            CancellationToken::new(),
+            ledger,
+        )
+        .await;
+        assert_eq!(*launcher.recorded_prs.lock().unwrap(), expected);
+    }
 }
