@@ -104,7 +104,9 @@ pub fn render(input: &Input, f: &mut Frame, area: Rect, theme: &Theme, focused: 
         return;
     }
 
-    if input.is_empty() && !input.placeholder().is_empty() {
+    // One empty row only: after Ctrl+J on an empty field ("\n") the caret
+    // is on row 2, so the text path must draw it there.
+    if input.lines().len() == 1 && input.is_empty() && !input.placeholder().is_empty() {
         let ph = Paragraph::new(Line::from(input.placeholder().to_string()))
             .style(Style::default().fg(theme.text_muted));
         f.render_widget(ph, area);

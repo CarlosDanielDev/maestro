@@ -48,6 +48,11 @@ fn key_group(title: &'static str, bindings: &[(&'static str, &'static str)]) -> 
     }
 }
 
+/// A bare Enter: the multi-line `Input` turns it into a newline.
+fn bare_enter() -> Event {
+    Event::Key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE))
+}
+
 impl PromptInputScreen {
     /// Build the launch action from the current editor + options (#919).
     /// Returns `ScreenAction::None` when the prompt is empty.
@@ -188,10 +193,10 @@ impl Screen for PromptInputScreen {
                     }
                     // Ctrl+J or Shift+Enter or Alt+Enter → insert newline
                     (KeyCode::Char('j'), m) if m.contains(KeyModifiers::CONTROL) => {
-                        self.editor.insert_newline();
+                        self.editor.input(bare_enter());
                     }
                     (KeyCode::Enter, _) => {
-                        self.editor.insert_newline();
+                        self.editor.input(bare_enter());
                     }
                     // Up → history navigation when cursor is on first line
                     (KeyCode::Up, _) => {
@@ -211,7 +216,7 @@ impl Screen for PromptInputScreen {
                             }
                         } else {
                             // Multi-line: move cursor up
-                            crate::tui::widgets::input::feed(&mut self.editor, event);
+                            self.editor.input(event.clone());
                         }
                     }
                     // Down → history navigation when cursor is on last line
@@ -232,12 +237,12 @@ impl Screen for PromptInputScreen {
                             }
                         } else {
                             // Multi-line: move cursor down
-                            crate::tui::widgets::input::feed(&mut self.editor, event);
+                            self.editor.input(event.clone());
                         }
                     }
-                    // All other keys → delegate to TextArea
+                    // All other keys → delegate to the Input
                     _ => {
-                        crate::tui::widgets::input::feed(&mut self.editor, event);
+                        self.editor.input(event.clone());
                         self.history_cursor = None;
                         self.refresh_detected_refs();
                     }
