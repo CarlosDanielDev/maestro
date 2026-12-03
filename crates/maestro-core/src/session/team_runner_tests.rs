@@ -33,6 +33,11 @@ struct FakeLauncher {
     sessions: HashMap<IssueNumber, (String, Option<String>, f64)>,
     /// PRs the runner announced through `pr_recorded` (#1612).
     recorded_prs: Mutex<Vec<u64>>,
+    /// Ledger file to break (swap for a directory) once a PR is announced,
+    /// so every later write fails (#1637).
+    break_ledger_on_pr: Option<std::path::PathBuf>,
+    /// How often the runner reported its ledger off (#1637).
+    ledger_offs: Mutex<usize>,
 }
 
 impl FakeLauncher {
@@ -47,6 +52,8 @@ impl FakeLauncher {
             prs: HashMap::new(),
             sessions: HashMap::new(),
             recorded_prs: Mutex::new(Vec::new()),
+            break_ledger_on_pr: None,
+            ledger_offs: Mutex::new(0),
         }
     }
 
@@ -143,6 +150,14 @@ impl TeamLauncher for FakeLauncher {
 
     fn pr_recorded(&self, pr_number: u64) {
         self.recorded_prs.lock().unwrap().push(pr_number);
+        if let Some(path) = &self.break_ledger_on_pr {
+            std::fs::remove_file(path).unwrap();
+            std::fs::create_dir(path).unwrap();
+        }
+    }
+
+    fn ledger_off(&self) {
+        *self.ledger_offs.lock().unwrap() += 1;
     }
 }
 

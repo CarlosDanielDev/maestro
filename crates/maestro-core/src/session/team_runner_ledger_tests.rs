@@ -341,3 +341,44 @@ async fn run_ledger_announces_only_written_prs() {
         assert_eq!(*launcher.recorded_prs.lock().unwrap(), expected);
     }
 }
+
+/// #1637: once the ledger turns off after a `pr` line (here every write
+/// after the first PR fails), the runner tells the launcher, so the UI
+/// drops that PR's ledger and writes no `merge` line into it.
+#[tokio::test]
+async fn run_ledger_off_after_pr_is_reported() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let path = dir.path().join("run.jsonl");
+    let mut launcher = FakeLauncher::new().with_pr(10, 100);
+    launcher.break_ledger_on_pr = Some(path.clone());
+    let launcher = Arc::new(launcher);
+    run_team_recorded(
+        Arc::clone(&launcher) as Arc<dyn TeamLauncher>,
+        two_issue_scheduler(),
+        "app-default".to_string(),
+        CancellationToken::new(),
+        RunLedger::new(path),
+    )
+    .await;
+    assert_eq!(*launcher.recorded_prs.lock().unwrap(), [100]);
+    assert!(
+        *launcher.ledger_offs.lock().unwrap() > 0,
+        "ledger off never reported"
+    );
+}
+
+/// #1637: a ledger that stays on is never reported off.
+#[tokio::test]
+async fn run_ledger_on_is_not_reported_off() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let launcher = Arc::new(FakeLauncher::new().with_pr(10, 100));
+    run_team_recorded(
+        Arc::clone(&launcher) as Arc<dyn TeamLauncher>,
+        two_issue_scheduler(),
+        "app-default".to_string(),
+        CancellationToken::new(),
+        RunLedger::new(dir.path().join("run.jsonl")),
+    )
+    .await;
+    assert_eq!(*launcher.ledger_offs.lock().unwrap(), 0);
+}

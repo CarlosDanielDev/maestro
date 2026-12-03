@@ -104,6 +104,26 @@ async fn run_ledger_merge_follows_pr() {
     assert_eq!(lines[1]["result"], "merged");
 }
 
+/// #1637: a run's ledger that turns off after its `pr` line (e.g. its
+/// `run_end` write failed) gets no `merge` line, even if the file is
+/// writable again by then.
+#[tokio::test]
+async fn run_ledger_off_after_pr_skips_merge() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let path = ledger_with_pr(dir.path(), "run.jsonl", PR);
+    let mock = MockGitHubClient::new();
+    let mut app = app_ready_to_merge(&mock, &[(PR, ISSUE)]);
+    let launcher = run_launcher(&app, &path);
+    launcher.pr_recorded(PR);
+    launcher.ledger_off();
+
+    app.poll_ci_status().await;
+
+    assert_eq!(mock.merge_pr_calls().len(), 1, "the PR still merges");
+    let lines = lines(&path);
+    assert_eq!(lines.len(), 1, "no line after the ledger is off: {lines:?}");
+}
+
 #[tokio::test]
 async fn run_ledger_merge_failure_has_no_message() {
     let dir = tempfile::tempdir().expect("tempdir");

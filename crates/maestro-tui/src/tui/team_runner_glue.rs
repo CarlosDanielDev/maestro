@@ -247,6 +247,10 @@ impl TeamLauncher for RealTeamLauncher {
     fn pr_recorded(&self, pr_number: u64) {
         (self.run_ledgers).note_pr(pr_number, self.ledger_path.clone());
     }
+
+    fn ledger_off(&self) {
+        self.run_ledgers.forget_ledger(&self.ledger_path);
+    }
 }
 
 #[cfg(test)]
