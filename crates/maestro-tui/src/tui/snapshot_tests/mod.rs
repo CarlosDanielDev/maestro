@@ -25,6 +25,7 @@ mod interaction;
 mod interaction_diff_review;
 mod interaction_log;
 mod interaction_terminator;
+mod interaction_tools;
 mod issue_browser;
 mod issue_browser_readiness;
 mod issue_wizard;

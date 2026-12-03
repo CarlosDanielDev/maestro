@@ -1294,6 +1294,15 @@ pub(crate) fn handle_screen_action(app: &mut app::App, action: ScreenAction) {
             issue_number,
             prompt,
         } => {
+            // #1293: a message still queued (its turn failed, so it was not
+            // sent) goes out ahead of this one, never silently dropped.
+            let queued = (app.pool.interactive_managed_mut(issue_number))
+                .and_then(|managed| managed.session.queued.take());
+            let prompt = match queued {
+                Some(earlier) if prompt.trim().is_empty() => earlier,
+                Some(earlier) => format!("{earlier}\n\n{prompt}"),
+                None => prompt,
+            };
             let model = app.session_config.default_model.clone();
             app.pending_commands
                 .push(app::TuiCommand::SendInteractionTurn {
@@ -1301,6 +1310,19 @@ pub(crate) fn handle_screen_action(app: &mut app::App, action: ScreenAction) {
                     prompt,
                     model,
                 });
+        }
+        ScreenAction::QueueInteractionTurn {
+            issue_number,
+            prompt,
+        } => {
+            // #1293: one queued message per chat; a second Enter appends.
+            if let Some(managed) = app.pool.interactive_managed_mut(issue_number) {
+                let queued = &mut managed.session.queued;
+                *queued = Some(match queued.take() {
+                    Some(earlier) => format!("{earlier}\n\n{prompt}"),
+                    None => prompt,
+                });
+            }
         }
         ScreenAction::ResumeOrLaunchIssue { issue_number } => {
             // Re-entry (#738 AC): a live session holds this issue, so do not

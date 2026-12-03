@@ -645,6 +645,7 @@ mod tests {
             gates_pending: false,
             turn_state: crate::session::interaction::TurnState::Idle,
             turns: vec![],
+            queued: None,
             produce_pr: false,
             pr_linked: None,
             agent_id: None,

@@ -6,6 +6,8 @@
 
 mod diff_review;
 mod diff_review_draw;
+#[cfg(test)]
+mod end_chat_tests;
 mod history;
 mod input;
 #[cfg(test)]
@@ -75,13 +77,9 @@ pub struct InteractionScreen {
     terminated: bool,
     /// Why the session ended, set when the user confirms `Ctrl+W`.
     close_reason: Option<CloseReason>,
-    /// True while the `Ctrl+W` confirm modal is visible.
-    quit_modal_open: bool,
-    /// Set once the user has seen the "unpushed work will be lost" warning
-    /// on the quit modal (RC4). The first `[y]` on a `produce_pr` session
-    /// with no linked PR flips this and re-shows the modal; the second `[y]`
-    /// confirms the discard. Reset whenever the modal closes.
-    quit_loss_acknowledged: bool,
+    /// The `Ctrl+W` End chat dialog (#1293), open while `Some`. The issue
+    /// number must be typed; it takes every key until confirmed or `Esc`.
+    end_confirm: Option<crate::tui::ds::confirm::TypedConfirm>,
     /// Wall-clock start of the in-flight turn (from `TurnStarted`). Used to
     /// compute the elapsed-ms figure in the per-turn activity-log line.
     stream_started_at: Option<chrono::DateTime<Utc>>,
@@ -154,8 +152,7 @@ impl InteractionScreen {
             },
             terminated: false,
             close_reason: None,
-            quit_modal_open: false,
-            quit_loss_acknowledged: false,
+            end_confirm: None,
             stream_started_at: None,
             stream_chunks: 0,
             turn_count: 0,
@@ -243,9 +240,9 @@ impl InteractionScreen {
         self.produce_pr && self.view.turn_state == TurnState::Idle && !self.terminated
     }
 
-    /// The quit confirm is showing (#1263: the log drawer hides under it).
+    /// The End chat confirm is showing (#1263: the log drawer hides under it).
     pub(crate) fn quit_modal_is_open(&self) -> bool {
-        self.quit_modal_open
+        self.end_confirm.is_some()
     }
 
     /// Open the diff reviewer overlay with the freshly computed diff (#918).
@@ -296,8 +293,8 @@ impl Screen for InteractionScreen {
             return ScreenAction::None;
         }
 
-        if self.quit_modal_open {
-            return self.handle_quit_modal(*code);
+        if self.end_confirm.is_some() {
+            return self.handle_end_chat_key(KeyEvent::new(*code, *modifiers));
         }
 
         match classify(
@@ -341,12 +338,14 @@ impl Screen for InteractionScreen {
             }
             InteractionIntent::SendInput => {
                 let text = self.editor_text();
-                if text.trim().is_empty() {
+                // An empty Enter still sends a message left queued (#1293).
+                if text.trim().is_empty() && self.view.queued.is_none() {
                     return ScreenAction::None;
                 }
                 self.clear_editor();
                 self.begin_turn(text)
             }
+            InteractionIntent::QueueInput => self.queue_input(),
             InteractionIntent::SendPushup => self.begin_turn(pushup_prompt(self.issue_number)),
             InteractionIntent::PushupDisabled => ScreenAction::LogActivity {
                 tag: LOG_TAG.to_string(),
@@ -357,7 +356,7 @@ impl Screen for InteractionScreen {
                 level: LogLevel::Info,
             },
             InteractionIntent::RequestQuit => {
-                self.quit_modal_open = true;
+                self.end_confirm = Some(self.end_chat_confirm());
                 ScreenAction::None
             }
             InteractionIntent::OpenDiffReview => {

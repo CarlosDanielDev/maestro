@@ -35,6 +35,10 @@ mod interaction_pipeline_provider_tests;
 #[cfg(test)]
 #[path = "interaction_pipeline_tests.rs"]
 mod interaction_pipeline_tests;
+mod interaction_turn_fold;
+#[cfg(test)]
+#[path = "interaction_turn_tests.rs"]
+mod interaction_turn_tests;
 mod issue_completion;
 mod kill_confirm;
 pub(crate) mod mission;

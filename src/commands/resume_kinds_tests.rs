@@ -89,6 +89,8 @@ fn chat_and_fixes(pool: &mut SessionPool) -> ([uuid::Uuid; 3], Vec<PathBuf>) {
             content: content.into(),
             started_at: chrono::Utc::now(),
             finished_at: Some(chrono::Utc::now()),
+            tools: Vec::new(),
+            cost_usd: None,
         });
     }
     (ids, kept)

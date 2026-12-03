@@ -381,6 +381,10 @@ pub struct Session {
     /// re-entry survives a restart. Empty for one-shot sessions.
     #[serde(default)]
     pub turns: Vec<super::interaction::TurnRecord>,
+    /// One message typed while a turn streams (#1293). Sent as the next
+    /// turn when this one completes; `serde(default)` for older files.
+    #[serde(default)]
+    pub queued: Option<String>,
     /// Launch-time "Produce PR" choice for Interactive sessions (#948,
     /// was `InteractionSession.produce_pr`). Gates the Ctrl+P pushup
     /// chord on the Interaction screen.
@@ -613,6 +617,7 @@ impl Session {
             gates_pending: false,
             turn_state: super::interaction::TurnState::Idle,
             turns: Vec::new(),
+            queued: None,
             produce_pr: false,
             pr_linked: None,
             agent_id: None,

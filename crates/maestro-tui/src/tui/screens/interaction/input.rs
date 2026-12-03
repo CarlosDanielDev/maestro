@@ -1,11 +1,13 @@
 //! Input pane, keybind footer, and overlays for the Interaction screen.
 //!
-//! Renders the multi-line composer — the canonical `Input` since #970, locked
-//! greyed-out while a turn streams (#738) — a one-line keybind footer with
-//! the `Ctrl+P` chord greyed when `produce_pr` was unchecked, the quit-confirm
-//! modal, and the terminated banner. The `Input` owns the text and cursor.
+//! Renders the multi-line composer — the canonical `Input` since #970,
+//! editable while a turn streams with one queued message (#1293) — a
+//! one-line keybind footer with the `Ctrl+P` chord greyed when `produce_pr`
+//! was unchecked, the End chat dialog rows, and the terminated banner. The
+//! `Input` owns the text and cursor.
 
 use super::view_state::CloseReason;
+use crate::tui::ds::confirm::TypedConfirm;
 use crate::tui::theme::Theme;
 use crate::tui::widgets::input::{self, Input, InputConfig, highlight::HighlightSet};
 use ratatui::{
@@ -13,9 +15,8 @@ use ratatui::{
     layout::{Alignment, Rect},
     style::Style,
     text::{Line, Span},
-    widgets::{Block, BorderType, Borders, Clear, Paragraph, Wrap},
+    widgets::{Block, BorderType, Borders, Paragraph},
 };
-use unicode_width::UnicodeWidthStr;
 
 /// A fresh composer: multi-line, clipboard on (`⌃V`, palette copy), refs,
 /// mentions and markdown highlighted (#970).
@@ -73,38 +74,53 @@ pub(super) fn draw_header(
     f.render_widget(block, area);
 }
 
-/// Render the input editor into `area`. While `locked` (a turn is streaming)
-/// the title flags the lock and the placeholder reflects it.
+/// Render the composer into `area`. It stays editable while a turn streams
+/// (#1293): the title says so and that `⏎` queues. A queued message shows
+/// as a `QUEUED` row above the draft until it is sent.
 pub(super) fn draw_input(
     f: &mut Frame,
     area: Rect,
     theme: &Theme,
     editor: &Input,
-    locked: bool,
-    spinner: char,
-    wave: &str,
+    streaming: bool,
+    queued: Option<&str>,
+    (spinner, wave): (char, &str),
 ) {
-    let title = if locked {
-        format!("Message ({spinner} agent responding…)")
+    let title = if streaming {
+        format!("Message ({spinner} agent responding — ⏎ queues for after this turn)")
     } else {
         "Message".to_string()
     };
     let block = theme.styled_block(&title, true);
-    let inner = block.inner(area);
+    let mut inner = block.inner(area);
     f.render_widget(block, area);
 
-    if locked {
-        f.render_widget(
-            Paragraph::new(Line::from(Span::styled(
-                format!("{wave}  Agent is responding — input locked…"),
-                Style::default().fg(theme.accent_warning),
-            ))),
-            inner,
-        );
-        return;
+    if let Some(text) = queued
+        && inner.height > 1
+    {
+        let first = text.lines().next().unwrap_or_default();
+        let when = if streaming {
+            "sends when this turn ends"
+        } else {
+            "not sent (turn failed) · ⏎ sends it"
+        };
+        let warn = Style::default().fg(theme.accent_warning);
+        let row = Line::from(vec![
+            Span::styled(format!("{wave} QUEUED "), warn),
+            Span::styled(
+                crate::tui::screens::sanitize_for_terminal(first),
+                Style::default().fg(theme.text_primary),
+            ),
+            Span::styled(
+                format!("  · {when}"),
+                Style::default().fg(theme.text_secondary),
+            ),
+        ]);
+        f.render_widget(Paragraph::new(row), Rect { height: 1, ..inner });
+        inner.y += 1;
+        inner.height -= 1;
     }
     // `Input` draws the placeholder, wrap, highlight and the caret (#970).
-    // No caret while locked: input is ignored then.
     input::render(editor, f, inner, theme, true);
 }
 
@@ -136,7 +152,7 @@ pub(super) fn draw_keybar(f: &mut Frame, area: Rect, theme: &Theme, pushup_enabl
         Span::styled("[Ctrl+G]", active),
         Span::raw(" Clear input  "),
         Span::styled("[Ctrl+W]", active),
-        Span::raw(" Quit  "),
+        Span::raw(" End chat  "),
         Span::styled("[Esc]", active),
         Span::raw(" Back  "),
         Span::styled("[Up/Dn/PgUp/PgDn]", active),
@@ -155,85 +171,52 @@ pub(super) fn draw_keybar(f: &mut Frame, area: Rect, theme: &Theme, pushup_enabl
 }
 
 impl super::InteractionScreen {
-    /// Lines of the `Ctrl+W` quit-confirm modal (#1242). The copy keys off
-    /// the same predicate `begin_quit_teardown` uses (a non-empty trusted
-    /// `worktree_root`), so it names the wipe exactly when `y` runs it.
-    pub(super) fn quit_modal_lines(&self) -> Vec<String> {
-        if self.quit_loss_acknowledged {
-            // RC4: this session has unpushed work and no linked PR. Quitting
-            // deletes the worktree branch — say so plainly and require a
-            // deliberate second confirm.
-            return vec![
-                "Unpushed work will be LOST — no PR was created. Press y again to discard, N to keep working."
-                    .to_string(),
-            ];
-        }
+    /// The `Ctrl+W` End chat dialog (#1293): the shared `TypedConfirm` with
+    /// the issue number as the token (the per-session rule of #1261). The
+    /// rows key off the same predicate `begin_quit_teardown` uses (a
+    /// non-empty trusted `worktree_root`), so they name the wipe exactly
+    /// when confirming runs it.
+    pub(super) fn end_chat_confirm(&self) -> TypedConfirm {
+        let mut rows: Vec<(String, String)> = Vec::new();
         if self.worktree_root.as_os_str().is_empty() {
-            return vec![
-                "Quit interaction? No isolated worktree, so nothing is removed.".to_string(),
-                "Press y to quit, N to keep working.".to_string(),
-            ];
+            rows.push((
+                String::new(),
+                "No isolated worktree, so nothing is deleted.".into(),
+            ));
+        } else {
+            // The path gets a row of its own (no label), so most real
+            // paths fit whole; a longer one keeps its `…/issue-N` end.
+            let path = self.worktree_path.display().to_string();
+            // Labels fit the dialog's 6-column label slot ("deleted" does not).
+            rows.push(("lost".into(), "worktree".into()));
+            rows.push((String::new(), fit_tail(&path, ROW_TEXT_COLS)));
+            if !self.branch.is_empty() {
+                rows.push(("lost".into(), format!("local branch {}", self.branch)));
+            }
+            rows.push(("lost".into(), "unpushed commits, uncommitted files".into()));
         }
-        // The path gets its own line so it wraps alone at narrow widths
-        // instead of pushing the branch and the way out off the modal.
-        let mut lines = vec![
-            "Quit interaction? Removes worktree".to_string(),
-            self.worktree_path.display().to_string(),
-        ];
-        if !self.branch.is_empty() {
-            lines.push(format!("and local branch {}.", self.branch));
-        }
-        lines.push("Unpushed commits are lost; any remote branch or PR stays.".to_string());
-        lines.push("Press y to quit, N to keep working.".to_string());
-        lines
+        let kept = match self.view.pr_linked {
+            Some(pr) => format!("PR #{pr} and the remote branch"),
+            None => "any remote branch or PR".to_string(),
+        };
+        rows.push(("kept".into(), kept));
+        TypedConfirm::new("End chat?", self.issue_number.to_string(), "end chat", rows)
     }
 }
 
-/// Rows `text` takes when greedily word-wrapped to `width` columns. Errs on
-/// the tall side for words wider than `width`, so the modal never clips.
-fn wrapped_rows(text: &str, width: usize) -> usize {
-    let width = width.max(1);
-    let (mut rows, mut col) = (1, 0);
-    for word in text.split(' ') {
-        let w = word.width();
-        if col > 0 && col + 1 + w <= width {
-            col += 1 + w;
-            continue;
-        }
-        if col > 0 {
-            rows += 1;
-        }
-        rows += w.div_ceil(width).max(1) - 1;
-        col = w - (w.div_ceil(width).max(1) - 1) * width;
-    }
-    rows
-}
+/// Columns an unlabelled `TypedConfirm` row has: the 64-wide dialog minus
+/// borders and padding.
+const ROW_TEXT_COLS: usize = 64 - 4;
 
-/// Render the `Ctrl+W` quit-confirm modal centered over `area`. Lines wrap
-/// to the modal width, and the height follows the wrapped row count, so
-/// every line stays readable down to the 80x24 floor (#1242).
-pub(super) fn draw_quit_modal(f: &mut Frame, area: Rect, theme: &Theme, lines: &[String]) {
-    let widest = lines.iter().map(|l| l.width()).max().unwrap_or(0) as u16;
-    let width = widest.saturating_add(6).min(area.width);
-    let wrap_width = usize::from(width.saturating_sub(2));
-    let rows: usize = lines.iter().map(|l| wrapped_rows(l, wrap_width)).sum();
-    let modal = centered_rect(area, width, (rows as u16).saturating_add(2));
-    f.render_widget(Clear, modal);
-    let block = theme.styled_block("Confirm", true);
-    let inner = block.inner(modal);
-    f.render_widget(block, modal);
-    let style = Style::default().fg(theme.text_primary);
-    f.render_widget(
-        Paragraph::new(
-            lines
-                .iter()
-                .map(|l| Line::from(Span::styled(l.clone(), style)))
-                .collect::<Vec<_>>(),
-        )
-        .alignment(Alignment::Center)
-        .wrap(Wrap { trim: true }),
-        inner,
-    );
+/// `text` cut from the left to `max` columns, so a long worktree path keeps
+/// its `…/issue-N` end on one dialog row.
+fn fit_tail(text: &str, max: usize) -> String {
+    let chars: Vec<char> = text.chars().collect();
+    if chars.len() <= max {
+        return text.to_string();
+    }
+    let tail: String = chars[chars.len() - (max - 1)..].iter().collect();
+    format!("…{tail}")
 }
 
 /// Render the one-row status banner shown once the session settles (#950):
@@ -299,18 +282,4 @@ pub(super) fn draw_teardown_banner(f: &mut Frame, area: Rect, theme: &Theme, spi
         .alignment(Alignment::Center),
         inner,
     );
-}
-
-/// A centered rectangle of `w` x `h` clamped inside `area`.
-fn centered_rect(area: Rect, w: u16, h: u16) -> Rect {
-    let w = w.min(area.width);
-    let h = h.min(area.height);
-    let x = area.x + (area.width.saturating_sub(w)) / 2;
-    let y = area.y + (area.height.saturating_sub(h)) / 2;
-    Rect {
-        x,
-        y,
-        width: w,
-        height: h,
-    }
 }

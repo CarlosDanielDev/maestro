@@ -12,6 +12,8 @@ fn turn(role: TurnRole, content: &str, streaming: bool) -> TurnRecord {
         content: content.to_string(),
         started_at: at,
         finished_at: if streaming { None } else { Some(at) },
+        tools: Vec::new(),
+        cost_usd: None,
     }
 }
 

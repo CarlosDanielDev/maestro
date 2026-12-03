@@ -9,8 +9,9 @@
 use super::InteractionScreen;
 use crate::session::interaction::TurnEvent;
 use crate::session::interaction::TurnRole;
+use crate::tui::ds::confirm::ConfirmOutcome;
 use crate::tui::screens::ScreenAction;
-use crossterm::event::KeyCode;
+use crossterm::event::KeyEvent;
 
 impl InteractionScreen {
     /// Inject the global animation tick so the "agent responding" spinner
@@ -56,14 +57,14 @@ impl InteractionScreen {
     }
 
     /// Bracketed paste (#970): into the composer only when typing would be
-    /// accepted — never under an overlay or modal, mid-teardown, after the
-    /// session ended, or while a turn streams.
+    /// accepted — never under an overlay or modal, mid-teardown, or after the
+    /// session ended. Mid-turn it is accepted: the composer stays usable and
+    /// `Enter` queues (#1293).
     pub(super) fn handle_paste(&mut self, event: &crossterm::event::Event) -> ScreenAction {
         let blocked = self.diff_review.is_some()
             || self.teardown_in_flight
-            || self.quit_modal_open
-            || self.terminated
-            || self.is_streaming();
+            || self.end_confirm.is_some()
+            || self.terminated;
         if !blocked {
             self.editor.input(event.clone());
         }
@@ -78,43 +79,45 @@ impl InteractionScreen {
     pub(super) fn begin_turn(&mut self, content: String) -> ScreenAction {
         self.stream_started_at = None;
         self.stream_chunks = 0;
-        self.turn_count += 1;
         ScreenAction::SendInteractionTurn {
             issue_number: self.issue_number,
             prompt: content,
         }
     }
 
-    /// Resolve a key while the quit-confirm modal is open: `y`/`Y` quits —
-    /// the app terminates the session and starts the worktree wipe (#949);
-    /// the screen terminates when the teardown result lands. Anything else
-    /// cancels the modal.
-    pub(super) fn handle_quit_modal(&mut self, code: KeyCode) -> ScreenAction {
-        match code {
-            KeyCode::Char('y') | KeyCode::Char('Y') => {
-                // RC4 guard: quitting wipes the worktree AND deletes the
-                // branch. When a PR was intended (`produce_pr`) but none was
-                // ever linked, the work lives only on this local branch
-                // (gates failed → no PR → never pushed). Require a second
-                // `[y]` so that work is never discarded silently. Work
-                // already captured in a linked PR quits on the first `[y]`.
-                if self.produce_pr && self.view.pr_linked.is_none() && !self.quit_loss_acknowledged
-                {
-                    self.quit_loss_acknowledged = true;
-                    // Keep the modal open so the render layer can surface the
-                    // stronger "unpushed work will be lost" warning.
-                    return ScreenAction::None;
-                }
-                self.quit_modal_open = false;
-                self.quit_loss_acknowledged = false;
+    /// `Enter` mid-turn (#1293): hand the draft to the session as the queued
+    /// message. The pipeline sends it when the turn completes.
+    pub(super) fn queue_input(&mut self) -> ScreenAction {
+        let text = self.editor_text();
+        if text.trim().is_empty() {
+            return ScreenAction::None;
+        }
+        self.clear_editor();
+        ScreenAction::QueueInteractionTurn {
+            issue_number: self.issue_number,
+            prompt: text,
+        }
+    }
+
+    /// Route a key to the open End chat dialog (#1293). Only the typed
+    /// issue number and `⏎` end the chat — the app terminates the session
+    /// and starts the worktree wipe (#949); the screen terminates when the
+    /// teardown result lands. `Esc` closes the dialog, not the screen.
+    pub(super) fn handle_end_chat_key(&mut self, key: KeyEvent) -> ScreenAction {
+        let Some(confirm) = self.end_confirm.as_mut() else {
+            return ScreenAction::None;
+        };
+        match confirm.handle_key(key) {
+            ConfirmOutcome::Pending => ScreenAction::None,
+            ConfirmOutcome::Cancelled => {
+                self.end_confirm = None;
+                ScreenAction::None
+            }
+            ConfirmOutcome::Confirmed => {
+                self.end_confirm = None;
                 ScreenAction::QuitInteraction {
                     issue_number: self.issue_number,
                 }
-            }
-            _ => {
-                self.quit_modal_open = false;
-                self.quit_loss_acknowledged = false;
-                ScreenAction::None
             }
         }
     }
@@ -131,6 +134,9 @@ impl InteractionScreen {
                 role: TurnRole::Agent,
                 at,
             } => {
+                // Counted here, not on send: a queued message starts a turn
+                // without a screen send (#1293).
+                self.turn_count += 1;
                 self.stream_started_at = Some(*at);
                 self.stream_chunks = 0;
                 ScreenAction::None

@@ -148,7 +148,7 @@ Settings search (`screens/settings/mod.rs`, #1278): `sidebar_visible_indices()` 
 
 | Option | Where | Status |
 |---|---|---|
-| **`Input`** (canonical) | `widgets/input/` — `Input::single_line(cfg)`, `Input::multi_line(cfg)`, `InputConfig::new().placeholder(..).max_len(n).initial(..).clipboard(bool)`; render with `widgets::input::render`; keys enter through `widgets::input::feed`. Bracketed paste always strips ANSI sequences, then goes through the shared paste sanitizer (`wizard_fields::sanitize_paste`; single-line collapses newlines). `.clipboard(true)` turns on `⌃V` paste from the system clipboard (no backend = silent no-op). Copy has no chord (`⌃C` is the global exit, #1260): the `⌃K` palette lists `copy input` when the screen's `Screen::focused_input()` has the clipboard on, and copies the whole buffer (`Input::copy_all`) with the copy toast as feedback (`copied N chars` / `clipboard unavailable`; #1648, see `docs/design-system/decisions.md`, 2026-12-03) | Adopted (foundation #963): the launch dialog instructions, team wizard fields, `ds::confirm`, the command palette query, and the free-form prompt composer (#969; clipboard off, the screen keeps ⌃V for image paste), and the Interaction composer (#970: multi-line, clipboard on, `HighlightSet::ALL`; bracketed paste only when typing is accepted; implements `focused_input`, but `copy input` is not reachable yet: the screen is always Insert, so `⌃K` never opens the palette there). **Use this for new fields.** |
+| **`Input`** (canonical) | `widgets/input/` — `Input::single_line(cfg)`, `Input::multi_line(cfg)`, `InputConfig::new().placeholder(..).max_len(n).initial(..).clipboard(bool)`; render with `widgets::input::render`; keys enter through `widgets::input::feed`. Bracketed paste always strips ANSI sequences, then goes through the shared paste sanitizer (`wizard_fields::sanitize_paste`; single-line collapses newlines). `.clipboard(true)` turns on `⌃V` paste from the system clipboard (no backend = silent no-op). Copy has no chord (`⌃C` is the global exit, #1260): the `⌃K` palette lists `copy input` when the screen's `Screen::focused_input()` has the clipboard on, and copies the whole buffer (`Input::copy_all`) with the copy toast as feedback (`copied N chars` / `clipboard unavailable`; #1648, see `docs/design-system/decisions.md`, 2026-12-03) | Adopted (foundation #963): the launch dialog instructions, team wizard fields, `ds::confirm`, the command palette query, and the free-form prompt composer (#969; clipboard off, the screen keeps ⌃V for image paste), and the Interaction composer (#970: multi-line, clipboard on, `HighlightSet::ALL`; bracketed paste only when typing is accepted, also mid-turn since #1293; implements `focused_input`, but `copy input` is not reachable yet: the screen is always Insert, so `⌃K` never opens the palette there). **Use this for new fields.** |
 | `wizard_fields::TextAreaField` + `WizardFields` | `crates/maestro-tui/src/tui/screens/wizard_fields.rs` | Used by wizards (focus cycle, `insert_sanitized`); keys enter through `widgets::input::feed` |
 | Raw `ratatui_textarea::TextArea` + `screens::wrap` | none left: the prompt (#969) and Interaction (#970) composers moved to `Input` | Do not add new sites; use `Input` |
 
@@ -446,7 +446,7 @@ Implements the Activity log row of "Shell rules" in `docs/design-system/index.ht
 |---|---|
 | `ActivityLog::take_alerts()` | WARN/ERR entries since the last call. `ui::draw` turns them into toasts (`App::push_toast`) when neither the pane nor the drawer is visible, and drops them when one is. Screens never call it |
 | `ActivityLog::drawer_open` | The drawer state. `Ctrl+L` opens it (`handle_global_shortcuts`). While shown it is modal: `handle_key` swallows every key except `Ctrl+L` / `Esc` (close) and the quit chords before it (`Ctrl+C`, `Ctrl+X`, `ConfirmExit`); the footer shows only `Esc Close log  ⌃L close` |
-| `ui::log_drawer_blocked(app)` / `ui::log_drawer_shown(app)` | Under the help overlay or a modal (`ConfirmExit`, `ConfirmKill`, `BudgetPreSpawn`, `QueueExecution`, `QueueConfirmation`, `CompletionSummary`, `ContinuousPause`, `HollowRetry`, `AdaptFollowUp`, `CiErrorReview`, `SessionSwitcher`, `BypassWarning`) or a confirm inside a screen (Settings discard, Interaction quit, Adopt picker / Fleet board live confirm) the drawer is hidden but stays open, and `Ctrl+L` / `Esc` go to the modal. It comes back when the modal closes |
+| `ui::log_drawer_blocked(app)` / `ui::log_drawer_shown(app)` | Under the help overlay or a modal (`ConfirmExit`, `ConfirmKill`, `BudgetPreSpawn`, `QueueExecution`, `QueueConfirmation`, `CompletionSummary`, `ContinuousPause`, `HollowRetry`, `AdaptFollowUp`, `CiErrorReview`, `SessionSwitcher`, `BypassWarning`) or a confirm inside a screen (Settings discard, Interaction End chat, Adopt picker / Fleet board live confirm) the drawer is hidden but stays open, and `Ctrl+L` / `Esc` go to the modal. It comes back when the modal closes |
 | `ds::log_drawer::draw(f, area, rows, &log, theme, nerd_font)` | Rounded `Focus::Overlay` box on `surface_overlay`, the last `rows` rows of `area` (clamped), local time. `ui::draw` passes the main area and `tui.layout.activity_log_height` (same rows as the pane) |
 | `ActivityLog::draw_block_in_zone(.., block, ..)` | The log lines inside a caller's block (the drawer's overlay panel) |
 
@@ -766,6 +766,23 @@ Implements part of `§02.7 Milestone review` of `docs/design-system/index.html` 
 | `HealthStep::Changes { changes, cursor, armed: ArmedEnter, .. }` + `changes::{changes_for, write_description}` | Replaces Patch + Confirm: `[■] always` layout row, `[✓]`/`[ ]` per change (Space), the diff, and an `ArmedBar` naming the count. Blocked when the patch changes nothing |
 
 Rules: the only write is `TuiCommand::PatchMilestoneDescription { expected, .. }`, run through `write_if_unchanged`. Esc in Changes disarms, then goes back to Findings from cache. Labels say "Milestone review". Tests: `milestone_health::patch` (`patch_with_accepted_subset`), `milestone_health::write` (`milestone_review_stale_guard`), `state/tests/review.rs` (`milestone_review_armed_write`), `snapshot_tests/milestone_review.rs` (`milestone_review_{findings,changes}`).
+
+### Interaction chat: tool rows, turn cost, queued message, End chat (`screens/interaction/`, #1293)
+
+Implements part of §02.21 of `docs/design-system/index.html`. The rounded
+per-turn cards stay (see `docs/design-system/decisions.md`, 2026-12-03).
+
+| Item | For |
+|---|---|
+| `TurnRecord::tools` / `ToolCall { name, arg, status }` / `ToolStatus` | One row per tool call inside the agent card, after its text: `✓` ok, `✗` error, the live spinner frame while it runs, `·` + `(no result)` when the turn ended first. `arg` is the command preview, file path or subagent name. Filled by `interaction_turn_fold::fold_tool_event` from `StreamEvent::ToolUse` / `ToolResult` |
+| `TurnRecord::cost_usd` | The cost the provider reported on `Completed`, drawn on the card's bottom border (`╰─ $0.42 ──╯`). `None` when the provider reported 0 or nothing: no cost is shown, never an estimate |
+| `Session::queued` / `ScreenAction::QueueInteractionTurn` | The composer stays editable while a turn streams. `⏎` mid-turn queues the draft on the session (a second `⏎` appends to it); a `QUEUED` row above the draft shows it. `Completed` sends it as the next turn (`App::send_queued_turn`). After a failed turn it stays queued and goes out ahead of the next message you send (an empty `⏎` sends it alone). `⌃P` is still off mid-turn |
+| `InteractionScreen::end_chat_confirm` | `Ctrl+W` End chat: the shared `TypedConfirm` with the issue number as the token, in every mode (replaces the `y/N` modal and the RC4 double `y`). Rows: `lost` worktree, its path, local branch, unpushed and uncommitted work; `kept` the remote branch and PR. No trusted worktree: "nothing is deleted". Drawn by the screen over itself |
+
+Rules: `TurnRecord` and `Session` fields are `serde(default)`, so older
+state files load. Bracketed paste and typing work mid-turn; they are still
+ignored under the End chat dialog, the diff overlay, a teardown, or after
+the session ended.
 
 ## 3. Screens — `crates/maestro-tui/src/tui/screens/`
 

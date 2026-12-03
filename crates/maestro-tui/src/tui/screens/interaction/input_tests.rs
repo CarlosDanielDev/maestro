@@ -42,20 +42,26 @@ fn interaction_editor_is_input() {
 }
 
 #[test]
-fn interaction_streaming_lock_kept() {
+fn interaction_streaming_composer_usable() {
+    // #1293 replaced the #970 lock: mid-turn, typing, newline and paste go
+    // into the composer, and Enter queues the draft instead of sending it.
     let mut s = with_state(TurnState::Streaming);
     type_text(&mut s, "hi");
-    s.handle_input(&paste("pasted"), InputMode::Insert);
+    s.handle_input(&paste(" pasted"), InputMode::Insert);
     let newline = key_event_with_modifiers(KeyCode::Enter, KeyModifiers::SHIFT);
     assert_eq!(
         s.handle_input(&newline, InputMode::Insert),
         ScreenAction::None
     );
+    type_text(&mut s, "x");
     assert_eq!(
         s.handle_input(&key_event(KeyCode::Enter), InputMode::Insert),
-        ScreenAction::None
+        ScreenAction::QueueInteractionTurn {
+            issue_number: 0,
+            prompt: "hi pasted\nx".to_string(),
+        }
     );
-    assert_eq!(s.editor_text(), "", "nothing types while a turn streams");
+    assert_eq!(s.editor_text(), "", "queueing clears the composer");
 
     // Back to Idle: typing, newline, paste and Enter-to-send work again.
     s.set_view(InteractionView::default());
@@ -78,7 +84,9 @@ fn interaction_streaming_lock_kept() {
 fn interaction_paste_ignored_when_blocked() {
     type Blocker = fn(&mut InteractionScreen);
     let blockers: [(&str, Blocker); 4] = [
-        ("quit modal", |s| s.quit_modal_open = true),
+        ("end chat dialog", |s| {
+            s.end_confirm = Some(s.end_chat_confirm())
+        }),
         ("diff review", |s| s.open_diff_review("")),
         ("teardown", |s| s.teardown_in_flight = true),
         ("terminated", |s| s.force_terminated_userquit_for_test()),

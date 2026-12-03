@@ -54,12 +54,16 @@ impl App {
             content: prompt.clone(),
             started_at: now,
             finished_at: Some(now),
+            tools: Vec::new(),
+            cost_usd: None,
         });
         managed.session.turns.push(TurnRecord {
             role: TurnRole::Agent,
             content: String::new(),
             started_at: now,
             finished_at: None,
+            tools: Vec::new(),
+            cost_usd: None,
         });
         managed.session.turn_state = TurnState::Streaming;
 
@@ -146,6 +150,7 @@ impl App {
             return;
         };
 
+        let mut queued = None;
         let turn_event = match event {
             StreamEvent::AssistantMessage { text } => {
                 if let Some(turn) = streaming_agent_turn(&mut managed.session.turns) {
@@ -153,12 +158,20 @@ impl App {
                 }
                 Some(TurnEvent::Chunk(text.clone()))
             }
-            StreamEvent::Completed { .. } => {
+            // #1293: tool calls show in the chat, one row each.
+            StreamEvent::ToolUse { .. } | StreamEvent::ToolResult { .. } => {
+                super::interaction_turn_fold::fold_tool_event(&mut managed.session.turns, event);
+                None
+            }
+            StreamEvent::Completed { cost_usd } => {
                 let at = Utc::now();
                 if let Some(turn) = streaming_agent_turn(&mut managed.session.turns) {
                     turn.finished_at = Some(at);
+                    // 0 = not reported (`handle_event`'s rule too).
+                    turn.cost_usd = (cost_usd.is_finite() && *cost_usd > 0.0).then_some(*cost_usd);
                 }
                 managed.session.turn_state = TurnState::Idle;
+                queued = managed.session.queued.take();
                 Some(TurnEvent::TurnFinished { at })
             }
             StreamEvent::Error { message } => {
@@ -171,6 +184,8 @@ impl App {
                     content: message.clone(),
                     started_at: at,
                     finished_at: Some(at),
+                    tools: Vec::new(),
+                    cost_usd: None,
                 });
                 managed.session.turn_state = TurnState::Idle;
                 Some(TurnEvent::Error(message.clone()))
@@ -187,6 +202,9 @@ impl App {
         if let Some(pr_number) = deferred_pr {
             self.apply_pr_linked_announcement(issue_number, pr_number);
         }
+        if let Some(prompt) = queued {
+            self.send_queued_turn(issue_number, prompt);
+        }
     }
 
     /// Post the "PR #N created" announcement (#949, spec §4.4): a `System`
@@ -201,6 +219,8 @@ impl App {
                 content: format!("PR #{pr_number} created — session stays open (Ctrl+W to quit)"),
                 started_at: at,
                 finished_at: Some(at),
+                tools: Vec::new(),
+                cost_usd: None,
             });
         }
         let action = self
@@ -241,6 +261,8 @@ impl App {
                 content: message.clone(),
                 started_at: at,
                 finished_at: Some(at),
+                tools: Vec::new(),
+                cost_usd: None,
             });
             managed.session.turn_state = TurnState::Idle;
         }
@@ -296,7 +318,7 @@ impl App {
 }
 
 /// The in-flight agent record (last `Agent` turn not yet finished).
-fn streaming_agent_turn(turns: &mut [TurnRecord]) -> Option<&mut TurnRecord> {
+pub(super) fn streaming_agent_turn(turns: &mut [TurnRecord]) -> Option<&mut TurnRecord> {
     turns
         .last_mut()
         .filter(|t| t.role == TurnRole::Agent && t.finished_at.is_none())

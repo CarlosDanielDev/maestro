@@ -229,6 +229,10 @@ pub enum ScreenAction {
     /// Interaction screen. `prompt` is the resolved text; `issue_number`
     /// keys the `InteractionSession` in the pool (#738).
     SendInteractionTurn { issue_number: u64, prompt: String },
+    /// Enter while a turn streams (#1293): keep `prompt` on the session as
+    /// the one queued message (appended to any already queued). The
+    /// pipeline sends it when the turn completes.
+    QueueInteractionTurn { issue_number: u64, prompt: String },
     /// User confirmed `Ctrl+Q`: terminate the interaction session
     /// (UserQuit), keep the worktree, and navigate back to Issues (#738).
     QuitInteraction { issue_number: u64 },

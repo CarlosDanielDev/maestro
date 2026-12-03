@@ -79,10 +79,13 @@ fn pr_linked_keeps_chat_open() {
             content: "PR #7 created — session stays open (Ctrl+W to quit)".to_string(),
             started_at: now,
             finished_at: Some(now),
+            tools: Vec::new(),
+            cost_usd: None,
         }],
         turn_state: TurnState::Idle,
         settled_from: None,
         pr_linked: Some(7),
+        queued: None,
     });
 
     let terminal = render(&mut screen);

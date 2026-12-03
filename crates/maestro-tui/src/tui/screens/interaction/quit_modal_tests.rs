@@ -1,8 +1,9 @@
-//! Quit-confirm modal copy and layout on `InteractionScreen` (#1242).
+//! End chat dialog copy and layout on `InteractionScreen` (#1242, #1293).
 //!
-//! The modal must say what `y` does (it used to promise the worktree was
-//! kept while the teardown wiped it) and stay readable at the 80x24 floor
-//! with real-length worktree paths. Tests draw the screen and read the
+//! The dialog must say what confirming does (the #1242 modal used to
+//! promise the worktree was kept while the teardown wiped it) and stay
+//! readable at the 80x24 floor with real-length worktree paths. Since #1293
+//! it is the shared `TypedConfirm`. Tests draw the screen and read the
 //! buffer; `FakeClock` keeps them off real time, and no git or disk is
 //! touched.
 
@@ -10,11 +11,11 @@ use super::InteractionScreen;
 use super::lifecycle::FakeClock;
 use std::path::PathBuf;
 
-/// Draw `screen` with the quit modal open on a `w`x`h` terminal and return
-/// the rendered buffer as one string.
+/// Draw `screen` with the End chat dialog open on a `w`x`h` terminal and
+/// return the rendered buffer as one string.
 fn draw_quit_modal_text(screen: &mut InteractionScreen, w: u16, h: u16) -> String {
     use ratatui::{Terminal, backend::TestBackend};
-    screen.quit_modal_open = true;
+    screen.end_confirm = Some(screen.end_chat_confirm());
     let mut terminal = Terminal::new(TestBackend::new(w, h)).unwrap();
     let theme = crate::tui::theme::Theme::dark();
     terminal
@@ -23,8 +24,9 @@ fn draw_quit_modal_text(screen: &mut InteractionScreen, w: u16, h: u16) -> Strin
     format!("{:?}", terminal.backend())
 }
 
-// #1242: the modal must say what `y` does. It used to promise the worktree
-// was "kept for manual inspection" while `begin_quit_teardown` wiped it.
+// #1242: the dialog must say what confirming does. It used to promise the
+// worktree was "kept for manual inspection" while `begin_quit_teardown`
+// wiped it.
 #[test]
 fn quit_modal_text_matches_teardown() {
     let trusted = InteractionScreen::with_ports(
@@ -49,26 +51,26 @@ fn quit_modal_text_matches_teardown() {
 
         assert!(
             !drawn.contains("kept for manual inspection"),
-            "the modal must not promise the worktree is kept:\n{drawn}"
+            "the dialog must not promise the worktree is kept:\n{drawn}"
         );
         assert_eq!(
-            drawn.contains("Removes worktree"),
+            drawn.contains("lost   worktree"),
             wipes,
-            "modal names the removal iff teardown will run (wipes={wipes}):\n{drawn}"
+            "dialog names the removal iff teardown will run (wipes={wipes}):\n{drawn}"
         );
         if wipes {
             assert!(drawn.contains("/tmp/maestro/issue-42"), "{drawn}");
             assert!(drawn.contains("local branch feat/issue-42"), "{drawn}");
-            assert!(drawn.contains("any remote branch or PR stays"), "{drawn}");
-            assert!(drawn.contains("Unpushed commits are lost"), "{drawn}");
+            assert!(drawn.contains("any remote branch or PR"), "{drawn}");
+            assert!(drawn.contains("unpushed commits"), "{drawn}");
         } else {
-            assert!(drawn.contains("nothing is removed"), "{drawn}");
+            assert!(drawn.contains("nothing is deleted"), "{drawn}");
         }
     }
 }
 
 // #1242 judge: at the 80x24 floor, with a real-length worktree path, every
-// fact must still be on screen — nothing cut at the modal edge.
+// fact must still be on screen — nothing cut at the dialog edge.
 #[test]
 fn quit_modal_fits_80x24_with_long_path() {
     let path = "/Users/x/projects/maestro/.maestro/worktrees/issue-1242";
@@ -87,14 +89,15 @@ fn quit_modal_fits_80x24_with_long_path() {
         drawn.contains("local branch maestro/issue-1242"),
         "branch:\n{drawn}"
     );
-    assert!(drawn.contains("any remote branch or PR stays"), "{drawn}");
-    assert!(drawn.contains("N to keep working"), "{drawn}");
+    assert!(drawn.contains("any remote branch or PR"), "{drawn}");
+    assert!(drawn.contains("Type 1242 to confirm"), "{drawn}");
+    assert!(drawn.contains("Esc"), "the way out:\n{drawn}");
 }
 
-// A path wider than the 80-col modal wraps onto more rows instead of being
-// cut, and the rows below it still show. So does the RC4 warning line.
+// A path wider than the dialog row keeps its end (`…/issue-N`) instead of
+// being cut at the right edge, and the rows below it still show.
 #[test]
-fn quit_modal_wraps_path_wider_than_80_cols() {
+fn quit_modal_keeps_path_tail_wider_than_80_cols() {
     let root =
         "/Users/someone-with-a-long-name/projects/a-very-long-project-directory/.maestro/worktrees";
     let mut screen = InteractionScreen::with_ports(
@@ -107,15 +110,8 @@ fn quit_modal_wraps_path_wider_than_80_cols() {
 
     let drawn = draw_quit_modal_text(&mut screen, 80, 24);
     assert!(
-        drawn.contains("worktrees/issue-1242"),
+        drawn.contains("…") && drawn.contains("worktrees/issue-1242"),
         "path tail cut:\n{drawn}"
     );
-    assert!(drawn.contains("N to keep working"), "{drawn}");
-
-    screen.quit_loss_acknowledged = true;
-    let drawn = draw_quit_modal_text(&mut screen, 80, 24);
-    assert!(
-        drawn.contains("discard, N to") && drawn.contains("keep working."),
-        "RC4 line cut:\n{drawn}"
-    );
+    assert!(drawn.contains("Type 1242 to confirm"), "{drawn}");
 }

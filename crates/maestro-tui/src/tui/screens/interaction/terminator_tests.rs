@@ -143,49 +143,34 @@ fn quit_teardown_wipes_once_and_terminates_userquit() {
     assert!(sys[1].content.contains("branch feat/issue-42 deleted"));
 }
 
-// ── RC4 (2026-06-14): quit must not silently discard unpushed work ────────────
-// When a PR was intended (`produce_pr`) but none was ever linked, the work
-// lives only on the local worktree branch (gates failed → no PR → never
-// pushed). The first [y] must WARN and keep the modal open; only a second
-// [y] confirms the discard. A session whose work is already captured in a
-// linked PR quits on the first [y] as before.
+// ── RC4 (2026-06-14) → #1293: quit must not silently discard unpushed work ──
+// RC4 asked for a second [y] when a PR was intended but none was linked.
+// #1293 replaces both one-key answers with the End chat TypedConfirm: the
+// issue number must be typed in every mode, with or without a linked PR.
 
 #[test]
-fn quit_with_unsaved_pr_work_requires_double_confirm() {
-    let mut screen = wired_screen(Rc::new(MockTeardown::ok()), FakeClock::new());
-    screen.produce_pr = true; // a PR was intended …
-    screen.view.pr_linked = None; // … but none was ever created → uncaptured work
-    screen.quit_modal_open = true;
+fn quit_needs_typed_issue_number_with_or_without_pr() {
+    for pr_linked in [None, Some(7)] {
+        let mut screen = wired_screen(Rc::new(MockTeardown::ok()), FakeClock::new());
+        screen.produce_pr = true;
+        screen.view.pr_linked = pr_linked;
+        screen.end_confirm = Some(screen.end_chat_confirm());
 
-    let first = screen.handle_quit_modal(KeyCode::Char('y'));
-    assert!(
-        matches!(first, ScreenAction::None),
-        "first [y] with unsaved PR work must warn, not quit"
-    );
-    assert!(
-        screen.quit_modal_open,
-        "modal stays open to surface the data-loss warning"
-    );
-
-    let second = screen.handle_quit_modal(KeyCode::Char('y'));
-    assert!(
-        matches!(second, ScreenAction::QuitInteraction { .. }),
-        "second [y] confirms the discard"
-    );
-}
-
-#[test]
-fn quit_with_linked_pr_confirms_immediately() {
-    let mut screen = wired_screen(Rc::new(MockTeardown::ok()), FakeClock::new());
-    screen.produce_pr = true;
-    screen.view.pr_linked = Some(7); // work captured in a PR → safe to wipe
-    screen.quit_modal_open = true;
-
-    let action = screen.handle_quit_modal(KeyCode::Char('y'));
-    assert!(
-        matches!(action, ScreenAction::QuitInteraction { .. }),
-        "a linked PR means no unsaved work; quit needs no second confirm"
-    );
+        let key = |c| crossterm::event::KeyEvent::from(KeyCode::Char(c));
+        assert!(
+            matches!(screen.handle_end_chat_key(key('y')), ScreenAction::None),
+            "[y] alone never quits (pr_linked={pr_linked:?})"
+        );
+        // Clear the stray `y`, then type the issue number.
+        screen.end_confirm = Some(screen.end_chat_confirm());
+        screen.handle_end_chat_key(key('4'));
+        screen.handle_end_chat_key(key('2'));
+        let action = screen.handle_end_chat_key(KeyCode::Enter.into());
+        assert!(
+            matches!(action, ScreenAction::QuitInteraction { issue_number: 42 }),
+            "typed 42 + Enter quits (pr_linked={pr_linked:?})"
+        );
+    }
 }
 
 #[test]

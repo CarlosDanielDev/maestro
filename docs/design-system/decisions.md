@@ -22,6 +22,15 @@ first. One entry per decision.
 
 ---
 
+## 2026-12-03 — Interaction: tool rows and turn cost inside the cards, one queued message on ⏎, End chat is a TypedConfirm on ⌃W
+
+- **What:** each agent card lists its tool calls, one row each (`✓` ok, `✗` error, spinner while running, `·` `(no result)` if the turn ended first), and a finished turn shows the cost the provider reported on its bottom border. While a turn streams the composer stays editable: `⏎` queues the draft on `Session::queued` (a second `⏎` appends), a `QUEUED` row shows it, and `Completed` sends it as the next turn. `⌃W` opens End chat, the shared `TypedConfirm` with the issue number, in every mode; `y`/`N` and the RC4 double `y` are gone. This replaces the "streaming lock stays" part of the #970 entry below.
+- **Why:** #1293. The ADR: queue one message instead of interrupting the turn, because interrupting loses work and one queued message is predictable. Cost: only real data, so a provider that reports 0 shows no cost (not an estimate).
+- **Section:** `§02.21 Interaction` (transcript, composer, End chat dialog).
+- **Differs from the target:** the rounded per-turn cards stay (the target moves to the Session Output row format, folds finished turns into one `▸ n tool calls` row, and adds a cost rule with time, tools and ctx%); keys stay `⏎` send / `⌃W` End chat (the target uses `⌃S` send, `X` End chat from a transcript focus, `⌃Z` unqueue); no `▲` wrote-outside or `⊘` denied rows (the stream has no signal for either yet); the End chat rows come from the worktree path and branch, not from git (`EndPreview` is still proposed), so the issue number is asked even when everything is pushed; End chat rows use `lost` / `kept` because the dialog's label slot is 6 columns and `deleted` does not fit. Whether Claude's `Completed` cost on `--resume` is per turn or for the whole chat is not verified; the turn shows what was reported.
+- **Rejected:** interrupting the running turn on `⏎` (loses work); a queue of many messages (a burst of paid turns); keeping the queue on the screen only (lost on `Esc`, and the issue puts it on the session); widening `TypedConfirm` labels (changes the kill and bypass dialogs).
+- **Source:** #1293.
+
 ## 2026-12-03 — Copy from an `Input` is the ⌃K palette's `copy input`; there is no copy chord
 
 - **What:** the ⌃K palette lists `copy input` only when the active screen's focused `Input` (`Screen::focused_input`, default `None`) has `InputConfig::clipboard(true)`. ⏎ copies the whole buffer through the `Input`'s clipboard writer and shows the copy toast: `copied N chars`, `nothing to copy` for an empty field, or `clipboard unavailable` with no backend (never a panic, and never arboard's own error text). ⌃C stays the global exit chord. This closes the "copy key is open" item of the #966 entry below.
