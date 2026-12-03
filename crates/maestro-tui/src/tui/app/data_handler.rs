@@ -459,12 +459,15 @@ impl App {
                     }
                 }
             }
-            TuiDataEvent::NetworkProbed(result) => {
+            TuiDataEvent::NetworkProbed(probe_id, result) => {
                 if matches!(&result, Ok(r) if r.auth == crate::tui::screens::network::Auth::SignedIn)
                 {
                     self.note_gh_auth_ok();
                 }
-                if let Some(ref mut screen) = self.screen_state.network_screen {
+                // A result from an earlier screen's probe is stale (#1636).
+                if let Some(ref mut screen) = self.screen_state.network_screen
+                    && screen.probe_id() == probe_id
+                {
                     screen.set_result(result);
                 }
             }

@@ -605,13 +605,14 @@ async fn event_loop(
 
                     app.pending_session_launches.push(session);
                 }
-                app::TuiCommand::RunNetworkProbe => {
+                app::TuiCommand::RunNetworkProbe(probe_id) => {
                     // The probe blocks on a `gh` child, so it runs on the
                     // blocking pool; the result comes back as a data event.
                     let tx = app.data_tx.clone();
                     let probe = std::sync::Arc::clone(&app.network_probe);
                     tokio::task::spawn_blocking(move || {
-                        let _ = tx.send(app::TuiDataEvent::NetworkProbed(probe.measure()));
+                        let _ =
+                            tx.send(app::TuiDataEvent::NetworkProbed(probe_id, probe.measure()));
                     });
                 }
                 app::TuiCommand::FetchOpenPrs => {

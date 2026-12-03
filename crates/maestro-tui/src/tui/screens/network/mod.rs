@@ -61,6 +61,8 @@ impl NetworkProbe for NoProbe {
 pub struct NetworkScreen {
     /// `None` while the probe runs. Set once by `set_result`.
     result: Option<ProbeResult>,
+    /// The id of the probe this screen started. Other results are stale.
+    probe_id: u64,
 }
 
 impl Default for NetworkScreen {
@@ -72,7 +74,19 @@ impl Default for NetworkScreen {
 impl NetworkScreen {
     /// The screen opens measuring; the probe result arrives later.
     pub fn new() -> Self {
-        Self { result: None }
+        Self::with_probe_id(0)
+    }
+
+    /// A screen that accepts only the result of probe `probe_id` (#1636).
+    pub fn with_probe_id(probe_id: u64) -> Self {
+        Self {
+            result: None,
+            probe_id,
+        }
+    }
+
+    pub fn probe_id(&self) -> u64 {
+        self.probe_id
     }
 
     pub fn set_result(&mut self, result: ProbeResult) {
