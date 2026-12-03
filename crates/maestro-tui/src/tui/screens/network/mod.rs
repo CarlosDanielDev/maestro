@@ -58,9 +58,15 @@ impl NetworkProbe for NoProbe {
     }
 }
 
+/// Hands each opened screen its own probe id, so a result from an earlier
+/// screen's probe can be told apart and dropped (#1636).
+static NEXT_PROBE_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+
 pub struct NetworkScreen {
     /// `None` while the probe runs. Set once by `set_result`.
     result: Option<ProbeResult>,
+    /// The id of the probe this screen started. Other results are stale.
+    probe_id: u64,
 }
 
 impl Default for NetworkScreen {
@@ -72,7 +78,15 @@ impl Default for NetworkScreen {
 impl NetworkScreen {
     /// The screen opens measuring; the probe result arrives later.
     pub fn new() -> Self {
-        Self { result: None }
+        let probe_id = NEXT_PROBE_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        Self {
+            result: None,
+            probe_id,
+        }
+    }
+
+    pub fn probe_id(&self) -> u64 {
+        self.probe_id
     }
 
     pub fn set_result(&mut self, result: ProbeResult) {
