@@ -22,6 +22,15 @@ first. One entry per decision.
 
 ---
 
+## 2026-12-03 — ⌃K opens the palette from a focused `Input`; the field loses ⌃K kill-to-end-of-line
+
+- **What:** when the active screen's focused field is the canonical `Input` (`Screen::focused_input` is `Some`), ⌃K opens the palette even in Insert mode, so `copy input` is reachable. Today that is only the Interaction composer. Text fields that are not the canonical `Input` (the prompt screen, wizards, filters, typed confirms) keep their own ⌃K. Only ⌃K changes: letters such as `q` still type into the field, and the global chords stay as they are. Inside such an `Input`, ⌃K no longer deletes to the end of the line. `ratatui-textarea` 0.9.4 has no other key for it (⌃J deletes to the start of the line), so kill-to-end-of-line is gone there; there is no replacement key in this change.
+- **Why:** owner decision (2026-12-03, #1657): the #1648 and #970 entries record that `copy input` could not be reached, because the composer is always Insert and the field kept ⌃K. Reaching the palette from the field is worth more than a readline shortcut most users do not know.
+- **Section:** §04 `palette` / §06 ⌃K, and the canonical `Input` row of `docs/tui-design-system.md`.
+- **Learned:** this replaces the "Learned" line of the #1648 entry below: a screen does not need to leave Insert mode to offer `copy input`; returning the field from `focused_input` is enough. The prompt screen (#969) keeps `clipboard(false)` and no `focused_input`, so ⌃K there still goes to the field; turning it on is a later issue.
+- **Rejected:** a new kill-to-end key in `Input` (no issue asked for one, and every free chord is taken or eaten by the terminal); opening ⌃K over every text field (would also take ⌃K from fields that are not `Input` and have no `copy input`).
+- **Source:** #1657.
+
 ## 2026-12-03 — Copy from an `Input` is the ⌃K palette's `copy input`; there is no copy chord
 
 - **What:** the ⌃K palette lists `copy input` only when the active screen's focused `Input` (`Screen::focused_input`, default `None`) has `InputConfig::clipboard(true)`. ⏎ copies the whole buffer through the `Input`'s clipboard writer and shows the copy toast: `copied N chars`, `nothing to copy` for an empty field, or `clipboard unavailable` with no backend (never a panic, and never arboard's own error text). ⌃C stays the global exit chord. This closes the "copy key is open" item of the #966 entry below.

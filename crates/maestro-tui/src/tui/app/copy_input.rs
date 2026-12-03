@@ -44,7 +44,7 @@ fn copy_input(target: Option<&Input>) -> (CopyToastKind, String) {
 
 impl App {
     /// The field the active screen is on, if any (`Screen::focused_input`).
-    fn focused_input(&self) -> Option<&Input> {
+    pub(crate) fn focused_input(&self) -> Option<&Input> {
         crate::tui::ui::active_screen(self).and_then(|s| s.focused_input())
     }
 
