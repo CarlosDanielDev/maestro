@@ -343,7 +343,7 @@ async fn run_ledger_announces_only_written_prs() {
 }
 
 /// #1637: once the ledger turns off after a `pr` line (here every write
-/// after the first PR fails), the runner tells the launcher, so the UI
+/// after the first PR fails), the runner tells the launcher right away, so the UI
 /// drops that PR's ledger and writes no `merge` line into it.
 #[tokio::test]
 async fn run_ledger_off_after_pr_is_reported() {
@@ -361,9 +361,12 @@ async fn run_ledger_off_after_pr_is_reported() {
     )
     .await;
     assert_eq!(*launcher.recorded_prs.lock().unwrap(), [100]);
-    assert!(
-        *launcher.ledger_offs.lock().unwrap() > 0,
-        "ledger off never reported"
+    // Two reports: one from issue 11's task (its `launch` write fails),
+    // before `run_end`, since a PR can merge mid-run; one after `run_end`.
+    assert_eq!(
+        *launcher.ledger_offs.lock().unwrap(),
+        2,
+        "ledger off must be reported in the task and after run_end"
     );
 }
 
