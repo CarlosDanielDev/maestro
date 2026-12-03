@@ -1,16 +1,62 @@
 use crate::config::Config;
 use crate::gates::types::CompletionGate;
 use crate::session::types::Session;
-use crate::tui::screens::PromptInputScreen;
+use crate::tui::screens::{PromptInputScreen, PromptSessionConfig};
 
-pub(crate) fn create_prompt_input_screen(
-    history: &crate::state::prompt_history::PromptHistoryStore,
-    launch_defaults: (bool, bool),
-) -> PromptInputScreen {
+/// Open Run prompt with the history and `[behavior.launch]` defaults. The
+/// draft kept on `Esc` (#1271) is taken and restored, with a status line
+/// that says so.
+pub(crate) fn create_prompt_input_screen(app: &mut crate::tui::app::App) -> PromptInputScreen {
+    let launch_defaults = app
+        .config
+        .as_ref()
+        .map(|c| c.launch_defaults())
+        .unwrap_or((true, false));
+    let draft = std::mem::take(&mut app.prompt_draft);
     let mut screen = PromptInputScreen::new().with_launch_defaults(launch_defaults);
-    let prompts: Vec<String> = history.entries().iter().map(|e| e.prompt.clone()).collect();
+    let prompts: Vec<String> = app
+        .prompt_history
+        .entries()
+        .iter()
+        .map(|e| e.prompt.clone())
+        .collect();
     screen.set_history(prompts);
+    if !draft.is_empty() {
+        screen.set_editor_text(&draft);
+        screen.refresh_detected_refs();
+        screen.status_message = Some("Draft restored".to_string());
+    }
     screen
+}
+
+/// The session a Run prompt launch starts: the agent's model, the default
+/// session mode, and the attached images as image paths (#1271), so the
+/// pool copies them into the worktree.
+pub(crate) fn build_prompt_session(
+    app: &crate::tui::app::App,
+    config: PromptSessionConfig,
+) -> Session {
+    let agent_id = config
+        .agent_id
+        .clone()
+        .unwrap_or_else(|| app.selected_agent_id());
+    let model = app
+        .config
+        .as_ref()
+        .and_then(|c| c.resolve_agent(Some(&agent_id)).ok())
+        .and_then(|resolved| resolved.config.model)
+        .unwrap_or_else(|| app.session_config.default_model.clone());
+    let mode = app.session_config.default_mode.clone();
+    let mode_config = crate::modes::resolve_session_mode_config(&mode, app.config.as_ref());
+    let images = config
+        .image_paths
+        .iter()
+        .map(std::path::PathBuf::from)
+        .collect();
+    Session::new(config.prompt, model, mode, None, None)
+        .with_mode_config(mode_config)
+        .with_agent_id(Some(agent_id))
+        .with_image_paths(images)
 }
 
 pub(crate) fn session_label(session: &Session) -> String {

@@ -3,12 +3,15 @@ mod draw;
 mod tests;
 mod types;
 
-pub use types::{ClipboardContent, ClipboardProvider, PromptInputScreen, SystemClipboard};
+pub use types::{
+    ClipboardContent, ClipboardProvider, IssueLink, PromptInputScreen, SettingsRow, SystemClipboard,
+};
 
 use super::{PromptSessionConfig, Screen, ScreenAction};
 use crate::tui::navigation::InputMode;
 use crate::tui::navigation::keymap::{KeyBinding, KeyBindingGroup, KeymapProvider};
 use crate::tui::theme::Theme;
+use crate::tui::widgets::launch_dialog::{LaunchAction, LaunchDialog, PromptFlavour};
 use crossterm::event::{Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use ratatui::{Frame, layout::Rect};
 
@@ -18,8 +21,10 @@ impl KeymapProvider for PromptInputScreen {
             key_group(
                 "Prompt Editor",
                 &[
-                    ("Enter", "Submit prompt"),
+                    ("Ctrl+s", "Review & run (launch dialog)"),
+                    ("Enter", "New line"),
                     ("Ctrl+j", "New line"),
+                    ("Ctrl+z", "Undo"),
                     ("Ctrl+v", "Paste from clipboard"),
                     ("Tab", "Toggle focus (editor/images)"),
                     ("Up/Down", "Browse prompt history"),
@@ -33,6 +38,11 @@ impl KeymapProvider for PromptInputScreen {
                     ("d", "Delete selected image"),
                     ("j/k", "Navigate images"),
                 ],
+            ),
+            key_group(
+                "Run settings",
+                // ↑/↓ pick the row here; Help lists them once, as history.
+                &[("Left/Right/Space", "Change Issue or Mode (Up/Down pick)")],
             ),
         ]
     }
@@ -54,15 +64,109 @@ fn bare_enter() -> Event {
 }
 
 impl PromptInputScreen {
-    /// Build the launch action from the current editor + options (#919).
+    const STATUS_EMPTY: &'static str = "Type a prompt first";
+
+    /// `⌃S` (#1271): open the shared launch dialog, prompt flavour. An empty
+    /// prompt opens nothing; the status line says why.
+    fn open_launch_dialog(&mut self) {
+        let text = self.editor_text();
+        if text.trim().is_empty() {
+            self.status_message = Some(Self::STATUS_EMPTY.to_string());
+            self.focus_ring.set(Self::PROMPT_EDITOR_PANE);
+            return;
+        }
+        let mut dialog = LaunchDialog::for_prompt(
+            &text,
+            self.mode,
+            PromptFlavour {
+                what: self.link_words(),
+                branch: self.launch_branch(),
+            },
+        );
+        dialog.set_budget(self.launch_budget.clone());
+        self.launch_dialog = Some(dialog);
+    }
+
+    /// Keys while the dialog is open: it owns them all.
+    fn handle_dialog(&mut self, event: &Event) -> ScreenAction {
+        let Some(dialog) = self.launch_dialog.as_mut() else {
+            return ScreenAction::None;
+        };
+        match dialog.handle_input(event) {
+            LaunchAction::Cancel => {
+                self.launch_dialog = None;
+                ScreenAction::None
+            }
+            LaunchAction::Confirm(_) => {
+                self.mode = dialog.mode;
+                self.launch_dialog = None;
+                self.submit()
+            }
+            LaunchAction::OpenBudgetFix => ScreenAction::OpenBudgetSettings,
+            LaunchAction::None => ScreenAction::None,
+        }
+    }
+
+    /// Keys on the Run settings stop: `↑/↓` pick a row, `←/→`/Space change
+    /// it. `⏎` does nothing here (#1271).
+    fn handle_settings(&mut self, code: KeyCode) {
+        let forward = match code {
+            KeyCode::Up | KeyCode::Char('k') => {
+                self.settings_row = SettingsRow::Issue;
+                return;
+            }
+            KeyCode::Down | KeyCode::Char('j') => {
+                self.settings_row = SettingsRow::Mode;
+                return;
+            }
+            KeyCode::Right | KeyCode::Char(' ') => true,
+            KeyCode::Left => false,
+            _ => return,
+        };
+        match self.settings_row {
+            SettingsRow::Mode => self.mode = self.mode.step(forward),
+            SettingsRow::Issue if self.detected_issue_numbers.len() >= 2 => {
+                self.link = match self.link {
+                    IssueLink::MentionOnly => IssueLink::OnePr,
+                    IssueLink::OnePr => IssueLink::MentionOnly,
+                };
+            }
+            SettingsRow::Issue => {}
+        }
+    }
+
+    /// The Issue row in words, shared by the strip and the dialog.
+    pub(crate) fn link_words(&self) -> String {
+        match (self.detected_issue_numbers.len(), self.link) {
+            (0, _) => "no issue linked".to_string(),
+            (_, IssueLink::OnePr) => self.one_pr_words(),
+            _ => format!("mentions {} (text only)", self.refs_words()),
+        }
+    }
+
+    /// `one PR closes #1 #2`: the `OnePr` choice, also drawn when unpicked.
+    pub(crate) fn one_pr_words(&self) -> String {
+        format!("one PR closes {}", self.refs_words())
+    }
+
+    fn refs_words(&self) -> String {
+        let refs: Vec<String> = self
+            .detected_issue_numbers
+            .iter()
+            .map(|n| format!("#{n}"))
+            .collect();
+        refs.join(" ")
+    }
+
+    /// Build the launch action from the current editor + settings.
     /// Returns `ScreenAction::None` when the prompt is empty.
     fn submit(&self) -> ScreenAction {
         let text = self.editor_text();
         if text.trim().is_empty() {
             return ScreenAction::None;
         }
-        // Unified PR: launch as unified session if toggled
-        if self.unified_pr && self.detected_issue_numbers.len() >= 2 {
+        let (produce_pr, interaction) = self.mode.flags();
+        if self.link == IssueLink::OnePr && self.detected_issue_numbers.len() >= 2 {
             let issues: Vec<(u64, String)> = self
                 .detected_issue_numbers
                 .iter()
@@ -72,22 +176,25 @@ impl PromptInputScreen {
                 issues,
                 custom_prompt: Some(text),
                 agent_id: None,
-                produce_pr: self.produce_pr,
-                interaction: self.interaction,
+                produce_pr,
+                interaction,
             });
         }
         ScreenAction::LaunchPromptSession(PromptSessionConfig {
             prompt: text,
             image_paths: self.image_paths.clone(),
             agent_id: None,
-            produce_pr: self.produce_pr,
-            interaction: self.interaction,
+            produce_pr,
+            interaction,
         })
     }
 }
 
 impl Screen for PromptInputScreen {
     fn handle_input(&mut self, event: &Event, _mode: InputMode) -> ScreenAction {
+        if self.launch_dialog.is_some() {
+            return self.handle_dialog(event);
+        }
         if let Event::Paste(text) = event {
             self.paste_text(text);
             return ScreenAction::None;
@@ -105,10 +212,8 @@ impl Screen for PromptInputScreen {
                 return ScreenAction::None;
             }
 
-            if *modifiers == KeyModifiers::CONTROL && *code == KeyCode::Char('u') {
-                if self.detected_issue_numbers.len() >= 2 {
-                    self.unified_pr = !self.unified_pr;
-                }
+            if *modifiers == KeyModifiers::CONTROL && *code == KeyCode::Char('s') {
+                self.open_launch_dialog();
                 return ScreenAction::None;
             }
 
@@ -130,21 +235,9 @@ impl Screen for PromptInputScreen {
                 return ScreenAction::None;
             }
 
-            // Launch-option stops (#919): Space toggles, Enter launches —
-            // identical to the issue launch dialog keymap (#733).
-            if self.is_produce_pr_focused() || self.is_interaction_focused() {
-                match code {
-                    KeyCode::Char(' ') => {
-                        if self.is_produce_pr_focused() {
-                            self.produce_pr = !self.produce_pr;
-                        } else {
-                            self.interaction = !self.interaction;
-                        }
-                        return ScreenAction::None;
-                    }
-                    KeyCode::Enter => return self.submit(),
-                    _ => return ScreenAction::None,
-                }
+            if self.is_settings_focused() {
+                self.handle_settings(*code);
+                return ScreenAction::None;
             }
 
             // Route input based on focus and editing state
@@ -184,19 +277,21 @@ impl Screen for PromptInputScreen {
 
             if self.is_prompt_editor_focused() {
                 match (code, modifiers) {
-                    // Enter alone → submit prompt
-                    (KeyCode::Enter, m) if *m == KeyModifiers::NONE => {
-                        let action = self.submit();
-                        if !matches!(action, ScreenAction::None) {
-                            return action;
-                        }
-                    }
-                    // Ctrl+J or Shift+Enter or Alt+Enter → insert newline
+                    // ⏎ (any modifier) and the Ctrl+J alias insert a newline;
+                    // only ⌃S leads to a launch (#1271).
                     (KeyCode::Char('j'), m) if m.contains(KeyModifiers::CONTROL) => {
                         self.editor.input(bare_enter());
                     }
                     (KeyCode::Enter, _) => {
                         self.editor.input(bare_enter());
+                    }
+                    // ⌃Z undo (§02.10): the editor's undo key is ⌃U.
+                    (KeyCode::Char('z'), m) if *m == KeyModifiers::CONTROL => {
+                        self.editor.input(Event::Key(KeyEvent::new(
+                            KeyCode::Char('u'),
+                            KeyModifiers::CONTROL,
+                        )));
+                        self.refresh_detected_refs();
                     }
                     // Up → history navigation when cursor is on first line
                     (KeyCode::Up, _) => {
@@ -285,7 +380,7 @@ impl Screen for PromptInputScreen {
     }
 
     fn desired_input_mode(&self) -> Option<InputMode> {
-        if self.is_prompt_editor_focused() {
+        if self.is_prompt_editor_focused() && self.launch_dialog.is_none() {
             Some(InputMode::Insert)
         } else {
             Some(InputMode::Normal)

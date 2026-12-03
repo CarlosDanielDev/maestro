@@ -1,6 +1,7 @@
 use crate::tui::navigation::focus::{FocusId, FocusRing};
 use crate::tui::widgets::input::highlight::HighlightSet;
 use crate::tui::widgets::input::{Input, InputConfig};
+use crate::tui::widgets::launch_dialog::{LaunchBudget, LaunchDialog, LaunchMode};
 use crossterm::event::Event;
 use std::path::PathBuf;
 
@@ -70,6 +71,24 @@ fn save_clipboard_image(img: &arboard::ImageData) -> Option<PathBuf> {
     Some(path)
 }
 
+/// How the issues the prompt names (`#n`) take part in the launch (#1271).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum IssueLink {
+    /// The refs stay plain text in a prompt session.
+    #[default]
+    MentionOnly,
+    /// Two or more refs: one unified session whose PR closes them all.
+    OnePr,
+}
+
+/// The Run settings row the strip's `▌` marks; `←/→` changes it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum SettingsRow {
+    #[default]
+    Issue,
+    Mode,
+}
+
 pub struct PromptInputScreen {
     pub(crate) editor: Input,
     pub(crate) image_paths: Vec<String>,
@@ -89,14 +108,19 @@ pub struct PromptInputScreen {
     pub(crate) history_cursor: Option<usize>,
     /// Stashed user input when browsing history.
     pub(crate) draft_prompt: String,
-    /// Whether unified PR mode is enabled (user toggled Ctrl+U).
-    pub(crate) unified_pr: bool,
+    /// How the `#n` refs launch (#1271). `OnePr` needs two or more.
+    pub(crate) link: IssueLink,
     /// Detected issue numbers from the current editor text (cached).
     pub(crate) detected_issue_numbers: Vec<u64>,
-    /// "Produce PR" launch option (#919). Defaults from `[behavior.launch]`.
-    pub(crate) produce_pr: bool,
-    /// "Interaction" launch option (#919). Defaults from `[behavior.launch]`.
-    pub(crate) interaction: bool,
+    /// How the session runs (#1271). Defaults from `[behavior.launch]`.
+    pub(crate) mode: LaunchMode,
+    pub(crate) settings_row: SettingsRow,
+    /// The shared launch dialog, prompt flavour; `⌃S` opens it.
+    pub(crate) launch_dialog: Option<LaunchDialog>,
+    /// Fed each frame from `budget_prespawn::launch_budget`.
+    pub(crate) launch_budget: LaunchBudget,
+    /// The agent the launch uses, for the Run settings strip.
+    pub(crate) agent: String,
 }
 
 impl PromptInputScreen {
@@ -132,8 +156,7 @@ impl PromptInputScreen {
 
     pub const PROMPT_EDITOR_PANE: FocusId = FocusId("prompt:editor");
     pub const IMAGE_LIST_PANE: FocusId = FocusId("prompt:images");
-    pub const PRODUCE_PR_PANE: FocusId = FocusId("prompt:produce-pr");
-    pub const INTERACTION_PANE: FocusId = FocusId("prompt:interaction");
+    pub const SETTINGS_PANE: FocusId = FocusId("prompt:settings");
 
     pub fn with_clipboard(clipboard: Box<dyn ClipboardProvider>) -> Self {
         // Clipboard off: Ctrl+V stays with the screen (`paste_from_clipboard`)
@@ -149,8 +172,7 @@ impl PromptInputScreen {
             focus_ring: FocusRing::new(vec![
                 Self::PROMPT_EDITOR_PANE,
                 Self::IMAGE_LIST_PANE,
-                Self::PRODUCE_PR_PANE,
-                Self::INTERACTION_PANE,
+                Self::SETTINGS_PANE,
             ]),
             image_path_input: String::new(),
             editing_image_path: false,
@@ -161,20 +183,31 @@ impl PromptInputScreen {
             history: Vec::new(),
             history_cursor: None,
             draft_prompt: String::new(),
-            unified_pr: false,
+            link: IssueLink::MentionOnly,
             detected_issue_numbers: Vec::new(),
-            produce_pr: true,
-            interaction: false,
+            mode: LaunchMode::Autonomous,
+            settings_row: SettingsRow::Issue,
+            launch_dialog: None,
+            launch_budget: LaunchBudget::default(),
+            agent: String::new(),
         }
     }
 
-    /// Seed the launch checkboxes from `[behavior.launch]`
-    /// (`default_produce_pr`, `default_interaction`) — same source as the
-    /// issue launch dialog (#733/#919).
+    /// Seed the mode from `[behavior.launch]` (`default_produce_pr`,
+    /// `default_interaction`) — same source as the issue launch dialog.
     pub fn with_launch_defaults(mut self, defaults: (bool, bool)) -> Self {
-        self.produce_pr = defaults.0;
-        self.interaction = defaults.1;
+        self.mode = LaunchMode::from_defaults(defaults);
         self
+    }
+
+    /// What the Run settings strip and the dialog state, read from App each
+    /// frame: the budget (model included) and the agent id.
+    pub fn set_run_context(&mut self, budget: LaunchBudget, agent: String) {
+        if let Some(dialog) = self.launch_dialog.as_mut() {
+            dialog.set_budget(budget.clone());
+        }
+        self.launch_budget = budget;
+        self.agent = agent;
     }
 
     /// Inject prompt history from the App.
@@ -188,9 +221,9 @@ impl PromptInputScreen {
     pub(crate) fn refresh_detected_refs(&mut self) {
         let text = self.editor_text();
         self.detected_issue_numbers = crate::tui::issue_refs::extract_issue_numbers(&text);
-        // Auto-hide toggle if fewer than 2 distinct refs
+        // One PR needs two or more distinct refs.
         if self.detected_issue_numbers.len() < 2 {
-            self.unified_pr = false;
+            self.link = IssueLink::MentionOnly;
         }
     }
 
@@ -202,12 +235,18 @@ impl PromptInputScreen {
         self.focus_ring.is_focused(Self::IMAGE_LIST_PANE)
     }
 
-    pub(crate) fn is_produce_pr_focused(&self) -> bool {
-        self.focus_ring.is_focused(Self::PRODUCE_PR_PANE)
+    pub(crate) fn is_settings_focused(&self) -> bool {
+        self.focus_ring.is_focused(Self::SETTINGS_PANE)
     }
 
-    pub(crate) fn is_interaction_focused(&self) -> bool {
-        self.focus_ring.is_focused(Self::INTERACTION_PANE)
+    /// The branch the launch will use: a unified one for `OnePr`, else the
+    /// `session-…` slug `session_slug` gives a prompt session at spawn.
+    pub(crate) fn launch_branch(&self) -> String {
+        if self.link == IssueLink::OnePr {
+            crate::provider::github::pr::unified_branch_name(&self.detected_issue_numbers)
+        } else {
+            "maestro/session-…".to_string()
+        }
     }
 
     pub(crate) fn paste_from_clipboard(&mut self) {

@@ -408,13 +408,8 @@ fn handle_completion_summary(app: &mut App, key: &KeyEvent) -> KeyAction {
             app.navigate_to(app::TuiMode::IssueBrowser);
         }
         (KeyCode::Char('r'), _) => {
-            app.screen_state.prompt_input_screen = Some(app::helpers::create_prompt_input_screen(
-                &app.prompt_history,
-                app.config
-                    .as_ref()
-                    .map(|c| c.launch_defaults())
-                    .unwrap_or((true, false)),
-            ));
+            app.screen_state.prompt_input_screen =
+                Some(app::helpers::create_prompt_input_screen(app));
             app.navigate_to(app::TuiMode::PromptInput);
         }
         (KeyCode::Char('d'), _) => {

@@ -563,36 +563,8 @@ async fn event_loop(
                     });
                 }
                 app::TuiCommand::LaunchPromptSession(config) => {
-                    let agent_id = config
-                        .agent_id
-                        .clone()
-                        .unwrap_or_else(|| app.selected_agent_id());
-                    let model = app
-                        .config
-                        .as_ref()
-                        .and_then(|c| c.resolve_agent(Some(&agent_id)).ok())
-                        .and_then(|resolved| resolved.config.model)
-                        .unwrap_or_else(|| app.session_config.default_model.clone());
-                    let mode = app.session_config.default_mode.clone();
-                    let mode_config =
-                        crate::modes::resolve_session_mode_config(&mode, app.config.as_ref());
-
                     let original_prompt = config.prompt.clone();
-                    let prompt = if config.image_paths.is_empty() {
-                        config.prompt
-                    } else {
-                        let image_refs: String = config
-                            .image_paths
-                            .iter()
-                            .map(|p| format!("\n[Attached image: {}]", p))
-                            .collect();
-                        format!("{}{}", config.prompt, image_refs)
-                    };
-
-                    let session =
-                        crate::session::types::Session::new(prompt, model, mode, None, None)
-                            .with_mode_config(mode_config)
-                            .with_agent_id(Some(agent_id));
+                    let session = app::helpers::build_prompt_session(app, config);
 
                     // Record in prompt history
                     app.prompt_history

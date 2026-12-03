@@ -320,7 +320,10 @@ pub fn draw(f: &mut Frame, app: &mut App) {
             }
         }
         TuiMode::PromptInput => {
+            let budget = crate::tui::budget_prespawn::launch_budget(app);
+            let agent = app.selected_agent_id();
             if let Some(ref mut screen) = app.screen_state.prompt_input_screen {
+                screen.set_run_context(budget, agent);
                 screen.draw(f, chunks[1], &app.theme);
             }
         }

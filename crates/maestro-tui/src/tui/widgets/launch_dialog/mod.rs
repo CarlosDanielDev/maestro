@@ -3,11 +3,12 @@
 //! and the worktree before any agent starts, and folds in the pre-spawn
 //! budget gate: a projected `Block` disables `Enter` and names the reason.
 //!
-//! Issues is the first caller; Milestones, Run prompt and Dashboard adopt it
-//! in their own issues.
+//! Issues is the first caller; Run prompt uses the prompt flavour
+//! ([`LaunchDialog::for_prompt`], §02.10, #1271); Milestones and Dashboard
+//! adopt it in their own issues.
 
 mod draw;
-mod sections;
+pub(crate) mod sections;
 #[cfg(test)]
 mod tests;
 
@@ -71,7 +72,7 @@ impl LaunchMode {
         }
     }
 
-    fn step(self, forward: bool) -> Self {
+    pub(crate) fn step(self, forward: bool) -> Self {
         let i = Self::ALL.iter().position(|m| *m == self).unwrap_or(0);
         let n = Self::ALL.len();
         Self::ALL[if forward {
@@ -145,6 +146,15 @@ pub struct LaunchReadiness {
     pub dor: Option<(usize, usize)>,
 }
 
+/// The prompt flavour (§02.10): what the launch is, in words, and the branch
+/// it will use. The prompt itself is shown read-only.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PromptFlavour {
+    /// e.g. `no issue linked`, `one PR closes #1 #2`.
+    pub what: String,
+    pub branch: String,
+}
+
 /// The dialog state. Built from a list of issues; the caller owns it.
 pub struct LaunchDialog {
     /// Optional instructions, added to the prompt.
@@ -158,6 +168,8 @@ pub struct LaunchDialog {
     pub(crate) budget: LaunchBudget,
     /// Single-issue dialogs only; `None` draws no readiness line.
     pub(crate) readiness: Option<LaunchReadiness>,
+    /// Prompt flavour (Run prompt): no issues, the prompt read-only.
+    pub(crate) prompt: Option<PromptFlavour>,
 }
 
 impl LaunchDialog {
@@ -177,7 +189,19 @@ impl LaunchDialog {
             mode,
             budget: LaunchBudget::default(),
             readiness: None,
+            prompt: None,
         }
+    }
+
+    /// The prompt flavour (#1271): the prompt sits read-only in the
+    /// Instructions box and focus starts (and stays) on Mode, so `⏎`
+    /// launches and `Esc` goes back to edit.
+    pub fn for_prompt(prompt: &str, mode: LaunchMode, flavour: PromptFlavour) -> Self {
+        let mut dialog = Self::new(Vec::new(), mode);
+        dialog.editor.set_text(prompt);
+        dialog.focus = LaunchFocus::Mode;
+        dialog.prompt = Some(flavour);
+        dialog
     }
 
     pub fn set_budget(&mut self, budget: LaunchBudget) {
@@ -216,6 +240,10 @@ impl LaunchDialog {
         }
         if locked && !instructions {
             hints.push(("b", "Fix budget"));
+        }
+        if self.prompt.is_some() {
+            hints.extend([("↑/↓", "Mode"), ("Esc", "Back to edit")]);
+            return hints;
         }
         hints.push(("Tab", "Instructions/Mode"));
         if !self.is_multi() {
@@ -311,6 +339,8 @@ impl LaunchDialog {
             }
             KeyCode::Enter if self.block_reason().is_some() => LaunchAction::None,
             KeyCode::Enter => self.launch(),
+            // The prompt flavour has no field to edit: focus stays on Mode.
+            KeyCode::Tab | KeyCode::BackTab if self.prompt.is_some() => LaunchAction::None,
             KeyCode::Tab | KeyCode::BackTab => {
                 self.focus = if instructions {
                     LaunchFocus::Mode

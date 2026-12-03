@@ -882,13 +882,7 @@ pub(crate) fn handle_screen_action(app: &mut app::App, action: ScreenAction) {
                 }
                 app::TuiMode::PromptInput => {
                     app.screen_state.prompt_input_screen =
-                        Some(app::helpers::create_prompt_input_screen(
-                            &app.prompt_history,
-                            app.config
-                                .as_ref()
-                                .map(|c| c.launch_defaults())
-                                .unwrap_or((true, false)),
-                        ));
+                        Some(app::helpers::create_prompt_input_screen(app));
                 }
                 app::TuiMode::Interaction => {
                     app.screen_state
@@ -980,8 +974,14 @@ pub(crate) fn handle_screen_action(app: &mut app::App, action: ScreenAction) {
                 app::TuiMode::MilestoneView => {
                     app.screen_state.milestone_screen = None;
                 }
+                // Esc keeps the draft for the next visit (#1271).
                 app::TuiMode::PromptInput => {
-                    app.screen_state.prompt_input_screen = None;
+                    app.prompt_draft = app
+                        .screen_state
+                        .prompt_input_screen
+                        .take()
+                        .map(|s| s.editor_text())
+                        .unwrap_or_default();
                 }
                 app::TuiMode::Interaction => {
                     app.screen_state.interaction_screen = None;

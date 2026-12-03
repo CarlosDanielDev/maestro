@@ -204,6 +204,9 @@ pub struct App {
     pub queue_executor: Option<crate::work::executor::QueueExecutor>,
     pub queue_launch_configs: Option<Vec<crate::tui::screens::SessionConfig>>,
     pub prompt_history: crate::state::prompt_history::PromptHistoryStore,
+    /// Run prompt text kept when the screen is left with `Esc` (#1271);
+    /// the next visit restores it.
+    pub(crate) prompt_draft: String,
     pub tool_start_times: std::collections::HashMap<uuid::Uuid, (String, Instant)>,
     pub no_splash: bool,
     /// No saved state when maestro started (#1279): Home shows the logo.
@@ -454,6 +457,7 @@ impl App {
                 crate::state::prompt_history::PromptHistoryStore::default_path(),
                 crate::config::default_max_prompt_history(),
             ),
+            prompt_draft: String::new(),
             no_splash: false,
             first_run: false,
             whats_new: crate::tui::screens::home::mission::WhatsNew::installed(),

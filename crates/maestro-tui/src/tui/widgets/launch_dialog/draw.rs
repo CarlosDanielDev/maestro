@@ -50,7 +50,9 @@ pub fn draw(f: &mut Frame, area: Rect, dialog: &LaunchDialog, theme: &Theme) {
     };
     f.render_widget(Clear, rect);
     let n = dialog.selected_issues.len();
-    let title = if dialog.sessions() > 1 {
+    let title = if dialog.prompt.is_some() {
+        "Launch prompt session".to_string()
+    } else if dialog.sessions() > 1 {
         format!("Launch {n} agents")
     } else if dialog.is_multi() {
         format!("Launch 1 agent on {n} issues")
@@ -90,7 +92,9 @@ pub fn draw(f: &mut Frame, area: Rect, dialog: &LaunchDialog, theme: &Theme) {
                 y += 1;
             }
             Row::Editor => {
-                let label = if dialog.is_multi() {
+                let label = if dialog.prompt.is_some() {
+                    "Prompt (read-only · Esc to edit)"
+                } else if dialog.is_multi() {
                     "Shared instructions (optional)"
                 } else {
                     "Instructions (optional)"
@@ -205,6 +209,16 @@ fn rows(d: &LaunchDialog, theme: &Theme, width: usize) -> Vec<Row> {
 fn what_rows(d: &LaunchDialog, theme: &Theme, width: usize, rows: &mut Vec<Row>) {
     let id = Style::default().fg(theme.accent_identifier);
     let text = Style::default().fg(theme.text_primary);
+    if let Some(p) = &d.prompt {
+        rows.push(Row::Text(Line::from(vec![
+            Span::styled("Prompt session", text.add_modifier(Modifier::BOLD)),
+            Span::styled(
+                format!(" · {}", truncate(&p.what, width.saturating_sub(17))),
+                muted(theme),
+            ),
+        ])));
+        return;
+    }
     if !d.is_multi() {
         let (n, title) = &d.selected_issues[0];
         let title = truncate(&sanitize_for_terminal(title), width.saturating_sub(8));
