@@ -10,8 +10,8 @@ use crossterm::event::{Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use ratatui::style::Style;
 use ratatui_textarea::{CursorMove, DataCursor, TextArea};
 
-use super::clipboard::{InputClipboard, is_copy_key, is_paste_key};
-use crate::tui::screens::wizard_fields::{collapse_newlines_to_space, sanitize_paste};
+use super::clipboard::{InputClipboard, clean_paste, is_copy_key, is_paste_key};
+use crate::tui::screens::wizard_fields::collapse_newlines_to_space;
 
 /// Builder for an [`Input`]. All fields are optional.
 #[derive(Debug, Clone, Default)]
@@ -196,9 +196,9 @@ impl Input {
         }
     }
 
-    /// Bracketed paste or Ctrl+V: shared paste sanitizer, then max-length clamp.
+    /// Bracketed paste or Ctrl+V: `clean_paste`, then the max-length clamp.
     fn insert_pasted(&mut self, text: &str) -> bool {
-        let sanitized = sanitize_paste(text, self.single_line);
+        let sanitized = clean_paste(text, self.single_line);
         let to_insert = self.clamp_insert(&sanitized);
         if to_insert.is_empty() {
             return false;

@@ -22,6 +22,14 @@ first. One entry per decision.
 
 ---
 
+## 2026-12-03 — The canonical `Input` has a copy path, but the app never sends it ⌃C; the copy key is open
+
+- **What:** `Input` with `InputConfig::clipboard(true)` copies the whole buffer to the system clipboard on ⌃C and pastes on ⌃V (`widgets/input/clipboard.rs`, unit-tested by calling `Input::input` directly). In the running app ⌃C never reaches it: ⌃C is the global exit chord, handled first in `input_handler.rs` (`handle_exit_chord`, #1260) and pinned by `ctrl_c_does_not_trigger_copy_path`. So a site that turns the flag on gets ⌃V paste, and ⌃C still opens Confirm Exit. No site turns the flag on yet.
+- **Why:** #966 asked for ⌃C copy, but #1260 owns ⌃C for every screen. Changing the global chord, or picking a new copy key, is the owner's call, not this issue's.
+- **Section:** Widgets — canonical `Input` in `docs/tui-design-system.md`.
+- **Rejected:** letting a focused `Input` take ⌃C before the exit chord (breaks #1260 and its test); inventing a new copy key here (owner's call). **Open for the owner:** which key copies from an `Input`; the widget's copy path is ready for it.
+- **Source:** #966 (PR #1647 judge).
+
 ## 2026-12-02 — Fleet board: Enter on an external row opens the adopt confirm on every row; `y` adopts
 
 - **What:** Enter on an external (transcript) row never adopts, stale or live. It opens the adopt confirm, the same one the Adopt picker uses. Only `y`/`Y` adopts; any other key cancels. The live warning shows only inside the quiet period. The footer shows `y Adopt` / `Esc Cancel` while the confirm is open. The flow map's as-built entry (`fleet_board` to `adopt_session`) now reads `⏎ then y`.

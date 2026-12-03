@@ -8,6 +8,7 @@
 
 use crate::tui::clipboard::{self, Clipboard};
 use crate::tui::screens::prompt_input::{self, ClipboardContent, ClipboardProvider};
+use crate::tui::screens::wizard_fields::{collapse_newlines_to_space, sanitize_paste};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 /// The clipboard pair an `Input` uses for Ctrl+V / Ctrl+C.
@@ -31,7 +32,10 @@ impl InputClipboard {
     }
 
     /// Clipboard text, or `None` for an image, an empty clipboard, or no
-    /// backend.
+    /// backend. The read adapter has no text-only read: it tries the image
+    /// first and saves an image to a temp PNG before returning it, so Ctrl+V
+    /// on an image clipboard leaves that file behind and inserts nothing.
+    /// No site turns the flag on yet; a text-only read is a follow-up.
     pub(crate) fn read_text(&self) -> Option<String> {
         match self.reader.read() {
             ClipboardContent::Text(text) => Some(text),
@@ -50,6 +54,21 @@ impl InputClipboard {
         }
         let _ = self.writer.write(text);
     }
+}
+
+/// Clean pasted text (bracketed paste or Ctrl+V) before it reaches the
+/// buffer: strip ANSI escape sequences whole (`\x1b[31mred` -> `red`), then
+/// the shared wizard paste sanitizer. `strip_ansi` also drops TAB and CR, so
+/// single-line newlines collapse first (a bare CR still becomes a space) and
+/// tabs are kept by stripping each tab-separated piece on its own.
+pub(crate) fn clean_paste(text: &str, single_line: bool) -> String {
+    let collapsed = if single_line {
+        collapse_newlines_to_space(text)
+    } else {
+        text.to_string()
+    };
+    let stripped: Vec<String> = collapsed.split('\t').map(clipboard::strip_ansi).collect();
+    sanitize_paste(&stripped.join("\t"), single_line)
 }
 
 /// Ctrl+V, exactly — no Shift/Alt.
@@ -115,8 +134,9 @@ mod tests {
             "a\x1b[31mb\u{202E}c\r\nd\x00e\u{FEFF}f".to_string(),
         ));
         assert!(changed);
-        // ESC, bidi override, NUL and BOM dropped; CRLF collapses to one space.
-        assert_eq!(input.text(), "a[31mbc def");
+        // ANSI sequence stripped whole; bidi override, NUL and BOM dropped;
+        // CRLF collapses to one space.
+        assert_eq!(input.text(), "abc def");
         assert_eq!(input.lines().len(), 1);
     }
 
@@ -125,6 +145,20 @@ mod tests {
         let mut input = Input::multi_line(InputConfig::new());
         input.input(Event::Paste("a\x07b\nc".to_string()));
         assert_eq!(input.text(), "ab\nc");
+    }
+
+    #[test]
+    fn input_paste_strips_ansi_and_keeps_tabs_multi_line() {
+        let mut input = Input::multi_line(InputConfig::new());
+        input.input(Event::Paste("\x1b[31mred\x1b[0m\tx\ny".to_string()));
+        assert_eq!(input.text(), "red\tx\ny");
+    }
+
+    #[test]
+    fn input_paste_single_line_bare_cr_becomes_space() {
+        let mut input = Input::single_line(InputConfig::new());
+        input.input(Event::Paste("a\rb".to_string()));
+        assert_eq!(input.text(), "a b");
     }
 
     #[test]
