@@ -235,21 +235,21 @@ impl PromptInputScreen {
     /// and never become `KeyCode::Enter` submit events. Shared by the
     /// `Ctrl+V` clipboard path and the bracketed-paste event arm.
     ///
-    /// Unicode control chars (C0 + C1 + DEL) are stripped before insert —
-    /// only `\n` and `\t` are preserved — so ANSI colour codes in a pasted
-    /// terminal dump don't survive into the textarea or the prompt payload
-    /// shipped to the model.
+    /// The editor path is cleaned by the `Input` itself (ANSI sequences
+    /// stripped whole, then the shared paste sanitizer; `\n` and `\t`
+    /// kept). An image path drops every control char.
     pub fn paste_text(&mut self, text: &str) {
-        let sanitized = Self::sanitize_paste(text);
-        if sanitized.is_empty() {
-            return;
-        }
         if self.is_prompt_editor_focused() {
-            self.editor.input(Event::Paste(sanitized));
-            self.status_message = Some(Self::STATUS_PASTED_TEXT.to_string());
-            self.history_cursor = None;
-            self.refresh_detected_refs();
+            if self.editor.input(Event::Paste(text.to_string())) {
+                self.status_message = Some(Self::STATUS_PASTED_TEXT.to_string());
+                self.history_cursor = None;
+                self.refresh_detected_refs();
+            }
         } else if self.is_image_list_focused() {
+            let sanitized = Self::sanitize_path(text);
+            if sanitized.is_empty() {
+                return;
+            }
             self.status_message = Some(format!("Pasted path: {}", sanitized));
             self.image_paths.push(sanitized);
         }
@@ -257,7 +257,7 @@ impl PromptInputScreen {
 
     const STATUS_PASTED_TEXT: &'static str = "Pasted text into prompt";
 
-    fn sanitize_paste(text: &str) -> String {
+    fn sanitize_path(text: &str) -> String {
         text.chars()
             .filter(|&c| c == '\n' || c == '\t' || !c.is_control())
             .collect()

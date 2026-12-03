@@ -125,7 +125,9 @@ fn paste_text_strips_ansi_escape_codes() {
 
     screen.paste_text(payload);
 
-    assert_eq!(screen.prompt_text(), "[32mgreen[0m and [1;31mred[0m text");
+    // #969: the Input's `clean_paste` strips each sequence whole; the old
+    // screen sanitizer dropped only the ESC byte and left `[32m` behind.
+    assert_eq!(screen.prompt_text(), "green and red text");
 }
 
 #[test]
@@ -135,9 +137,11 @@ fn paste_text_strips_c0_control_bytes_except_newline_and_tab() {
 
     screen.paste_text(payload);
 
+    // #969: `\x1be` reads as a two-byte escape sequence to the Input's
+    // `clean_paste`, so the `e` after ESC goes with it.
     assert_eq!(
         screen.prompt_text(),
-        "keep\nnewline\tand\ttab butdropbellescapedelete"
+        "keep\nnewline\tand\ttab butdropbellscapedelete"
     );
 }
 

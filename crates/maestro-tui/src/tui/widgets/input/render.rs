@@ -262,6 +262,25 @@ mod tests {
     }
 
     #[test]
+    fn input_placeholder_only_on_one_empty_row() {
+        let mut input = Input::multi_line(InputConfig::new().placeholder("type"));
+        let (buf, cursor) = draw(&input, 10, 3);
+        assert_eq!(row_text(&buf, 0).trim_end(), "type");
+        assert_eq!(cursor, (0, 0));
+        // Enter on an empty field: "\n", caret on row 2. No placeholder.
+        input.input(crossterm::event::Event::Key(
+            crossterm::event::KeyEvent::new(
+                crossterm::event::KeyCode::Enter,
+                crossterm::event::KeyModifiers::NONE,
+            ),
+        ));
+        assert_eq!(input.lines().len(), 2);
+        let (buf, cursor) = draw(&input, 10, 3);
+        assert_eq!(row_text(&buf, 0).trim_end(), "");
+        assert_eq!(cursor, (0, 1));
+    }
+
+    #[test]
     fn input_plain_config_render_parity() {
         let theme = Theme::dark();
         let mut input = Input::multi_line(InputConfig::new());
