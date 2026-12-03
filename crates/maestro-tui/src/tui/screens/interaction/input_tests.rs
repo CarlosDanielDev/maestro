@@ -110,3 +110,28 @@ fn interaction_input_highlights() {
     assert_eq!(buf[(6, y)].fg, theme.accent_identifier, "mention");
     assert_eq!(buf[(5, y)].fg, theme.text_primary, "plain gap");
 }
+
+#[test]
+fn interaction_placeholder_only_on_one_empty_row() {
+    let theme = Theme::dark();
+    let (w, h) = (80, 24);
+    let y = h - INPUT_HEIGHT + 1;
+    let draw = |s: &mut InteractionScreen| {
+        let mut term = Terminal::new(TestBackend::new(w, h)).expect("test backend");
+        term.draw(|f| s.draw(f, f.area(), &theme)).expect("draw");
+        let row: String = (1..24)
+            .map(|x| term.backend().buffer()[(x, y)].symbol().to_string())
+            .collect();
+        let cursor = term.get_cursor_position().expect("cursor");
+        (row, (cursor.x, cursor.y))
+    };
+    let mut s = InteractionScreen::new();
+    assert_eq!(
+        draw(&mut s),
+        ("Type a prompt to begin…".to_string(), (1, y))
+    );
+    // Shift+Enter on an empty composer: no hint, caret on the second row.
+    let newline = key_event_with_modifiers(KeyCode::Enter, KeyModifiers::SHIFT);
+    s.handle_input(&newline, InputMode::Insert);
+    assert_eq!(draw(&mut s), (" ".repeat(23), (1, y + 1)));
+}

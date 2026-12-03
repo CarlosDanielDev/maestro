@@ -409,8 +409,9 @@ pub enum TuiCommand {
     RunAdaptScaffold(AdaptConfig, ProjectProfile, AdaptReport, AdaptPlan),
     RunAdaptMaterialize(AdaptPlan, AdaptReport),
     FetchOpenPrs,
-    /// Run the Network diagnostics probe off the UI thread (#1610).
-    RunNetworkProbe,
+    /// Run the Network diagnostics probe off the UI thread (#1610). The id
+    /// is the opening screen's probe id (#1636).
+    RunNetworkProbe(u64),
     SubmitPrReview {
         pr_number: u64,
         event: crate::provider::types::ReviewEvent,
@@ -547,8 +548,9 @@ pub enum TuiDataEvent {
     AdaptMaterializeResult(anyhow::Result<MaterializeResult>),
     UnifiedIssues(anyhow::Result<Vec<Issue>>, Option<String>, Option<String>),
     PullRequests(anyhow::Result<Vec<crate::provider::types::PullRequest>>),
-    /// Result of `RunNetworkProbe` for the Network diagnostics screen.
-    NetworkProbed(crate::tui::screens::network::ProbeResult),
+    /// Result of `RunNetworkProbe` for the Network diagnostics screen,
+    /// tagged with the probe id the command carried (#1636).
+    NetworkProbed(u64, crate::tui::screens::network::ProbeResult),
     PrReviewSubmitted(anyhow::Result<()>),
     /// Result of a merge or re-run started from the PR screen. `label` names
     /// the write for the activity log.

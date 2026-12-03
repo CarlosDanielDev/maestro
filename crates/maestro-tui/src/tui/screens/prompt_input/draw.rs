@@ -1,9 +1,8 @@
-use super::super::wrap::{scroll_offset_for_cursor, wrap_lines};
 use super::PromptInputScreen;
 use crate::tui::theme::Theme;
 use ratatui::{
     Frame,
-    layout::{Constraint, Direction, Layout, Position, Rect},
+    layout::{Constraint, Direction, Layout, Rect},
     style::{Modifier, Style},
     text::{Line, Span},
     widgets::Paragraph,
@@ -49,61 +48,22 @@ impl PromptInputScreen {
             ])
             .split(area);
 
-        // Prompt editor — custom wrapped rendering
+        // Prompt editor — the canonical Input renders, highlights and places
+        // the cursor (#969).
         let editor_title = match self.history_indicator() {
             Some(ref indicator) => format!("Compose Prompt [history {}]", indicator),
             None => "Compose Prompt".to_string(),
         };
         let editor_block = theme.styled_block(&editor_title, self.is_prompt_editor_focused());
         let inner = editor_block.inner(chunks[0]);
-
-        // Read logical lines and cursor from the editing backend
-        let logical_lines: Vec<String> = self.editor.lines().to_vec();
-        let ratatui_textarea::DataCursor(cursor_row, cursor_col) = self.editor.cursor();
-
-        // Compute wrapped lines and visual cursor position
-        let wrap_result = wrap_lines(&logical_lines, (cursor_row, cursor_col), inner.width);
-        let scroll = scroll_offset_for_cursor(wrap_result.cursor.0 as usize, inner.height as usize);
-
-        // Build styled visual lines with issue reference highlighting
-        let visual_lines: Vec<Line> = wrap_result
-            .lines
-            .iter()
-            .map(|s| {
-                Line::from(crate::tui::issue_refs::highlight_issue_refs(
-                    s.as_str(),
-                    theme.accent_identifier,
-                    theme.text_primary,
-                ))
-            })
-            .collect();
-
-        // Render placeholder when empty
-        let paragraph = if logical_lines.len() == 1 && logical_lines[0].is_empty() {
-            Paragraph::new(vec![Line::from(Span::styled(
-                "Type your prompt here...",
-                Style::default().fg(theme.text_secondary),
-            ))])
-        } else {
-            Paragraph::new(visual_lines)
-        };
-
-        f.render_widget(
-            paragraph.block(editor_block).scroll((scroll as u16, 0)),
-            chunks[0],
+        f.render_widget(editor_block, chunks[0]);
+        crate::tui::widgets::input::render(
+            &self.editor,
+            f,
+            inner,
+            theme,
+            self.is_prompt_editor_focused(),
         );
-
-        // Place cursor manually
-        if self.is_prompt_editor_focused() {
-            let cursor_visual_row = wrap_result.cursor.0 as usize;
-            let cursor_visual_col = wrap_result.cursor.1;
-            if cursor_visual_row >= scroll && (cursor_visual_row - scroll) < inner.height as usize {
-                f.set_cursor_position(Position::new(
-                    inner.x + cursor_visual_col,
-                    inner.y + (cursor_visual_row - scroll) as u16,
-                ));
-            }
-        }
 
         // Image list
         let image_title = format!("Attachments ({})", self.image_paths.len());

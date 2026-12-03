@@ -78,5 +78,6 @@ fn screen_with_images(paths: &[&str]) -> PromptInputScreen {
 mod clipboard;
 mod core;
 mod history_unified;
+mod input;
 mod launch_options;
 mod paste;

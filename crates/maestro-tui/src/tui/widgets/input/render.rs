@@ -104,7 +104,9 @@ pub fn render(input: &Input, f: &mut Frame, area: Rect, theme: &Theme, focused: 
         return;
     }
 
-    if input.is_empty() && !input.placeholder().is_empty() {
+    // One empty row only: after Ctrl+J on an empty field ("\n") the caret
+    // is on row 2, so the text path must draw it there.
+    if input.lines().len() == 1 && input.is_empty() && !input.placeholder().is_empty() {
         let ph = Paragraph::new(Line::from(input.placeholder().to_string()))
             .style(Style::default().fg(theme.text_muted));
         f.render_widget(ph, area);
@@ -257,6 +259,25 @@ mod tests {
         // The caret sits on the `e`, inside the bold span, on the wrapped row.
         assert_eq!(cursor, (1, 1));
         assert_eq!(visible(&input, 10, 3).1, (cursor.1, cursor.0));
+    }
+
+    #[test]
+    fn input_placeholder_only_on_one_empty_row() {
+        let mut input = Input::multi_line(InputConfig::new().placeholder("type"));
+        let (buf, cursor) = draw(&input, 10, 3);
+        assert_eq!(row_text(&buf, 0).trim_end(), "type");
+        assert_eq!(cursor, (0, 0));
+        // Enter on an empty field: "\n", caret on row 2. No placeholder.
+        input.input(crossterm::event::Event::Key(
+            crossterm::event::KeyEvent::new(
+                crossterm::event::KeyCode::Enter,
+                crossterm::event::KeyModifiers::NONE,
+            ),
+        ));
+        assert_eq!(input.lines().len(), 2);
+        let (buf, cursor) = draw(&input, 10, 3);
+        assert_eq!(row_text(&buf, 0).trim_end(), "");
+        assert_eq!(cursor, (0, 1));
     }
 
     #[test]
