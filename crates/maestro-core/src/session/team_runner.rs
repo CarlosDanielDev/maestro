@@ -29,7 +29,7 @@ use uuid::Uuid;
 
 #[path = "team_runner_ledger.rs"]
 mod ledger;
-use ledger::{PR_SETTLE_TIMEOUT, push_finished, record, record_finish, settle_pr};
+use ledger::{PR_SETTLE_TIMEOUT, push_finished, record, record_finish, report_off, settle_pr};
 pub use ledger::{SessionFacts, record_terminal};
 
 #[async_trait]
@@ -59,6 +59,10 @@ pub trait TeamLauncher: Send + Sync {
     /// still on, so the UI can append that PR's `merge` to the same ledger
     /// later (#1612).
     fn pr_recorded(&self, _pr_number: u64) {}
+
+    /// Called when the run's ledger is off, so the UI writes no later
+    /// line (a PR's `merge`) into its file (#1637). May come more than once.
+    fn ledger_off(&self) {}
 }
 
 /// Failure reasons the verdict reports. The run ledger matches on these
@@ -277,6 +281,7 @@ pub async fn run_team_recorded(
                     if let Some(pr) = record_finish(&ledger, issue, &verdict, facts.as_ref()) {
                         launcher.pr_recorded(pr);
                     }
+                    report_off(&ledger, &*launcher);
                     if let Some(facts) = facts {
                         push_finished(&finished, facts);
                     }
@@ -364,6 +369,7 @@ pub async fn run_team_recorded(
             sessions: finished.iter().map(SessionFacts::ledger_session).collect(),
         },
     );
+    report_off(&ledger, &*launcher);
     outcome
 }
 
