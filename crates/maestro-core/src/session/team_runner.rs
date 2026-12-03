@@ -29,8 +29,8 @@ use uuid::Uuid;
 
 #[path = "team_runner_ledger.rs"]
 mod ledger;
-pub use ledger::SessionFacts;
 use ledger::{PR_SETTLE_TIMEOUT, push_finished, record, record_finish, settle_pr};
+pub use ledger::{SessionFacts, record_terminal};
 
 #[async_trait]
 pub trait TeamLauncher: Send + Sync {

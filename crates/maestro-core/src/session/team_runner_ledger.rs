@@ -21,7 +21,7 @@ pub struct SessionFacts {
 }
 
 impl SessionFacts {
-    pub(super) fn ledger_session(&self) -> LedgerSession {
+    pub fn ledger_session(&self) -> LedgerSession {
         LedgerSession {
             id: self.id.to_string(),
             model: self.model.clone(),
@@ -43,9 +43,8 @@ pub(super) fn record(ledger: &Mutex<RunLedger>, event: LedgerEvent) {
 }
 
 /// Map a session's verdict to the ledger: `hollow` is never `success`.
-/// Gates and PR are written only when they exist (#1370), never inferred
-/// from the verdict. Order: terminal, gates, pr. Returns the PR whose
-/// `pr` line the ledger now holds, if any (#1612).
+/// Returns the PR whose `pr` line the ledger now holds while it is still
+/// on, so the caller can announce it (#1612).
 pub(super) fn record_finish(
     ledger: &Mutex<RunLedger>,
     issue: IssueNumber,
@@ -57,22 +56,33 @@ pub(super) fn record_finish(
         Err(HOLLOW_REASON) => Outcome::Hollow,
         Err(_) => Outcome::Failed,
     };
-    let session = facts.map(SessionFacts::ledger_session);
-    record(
-        ledger,
-        LedgerEvent::SessionTerminal {
-            issue,
-            outcome,
-            session,
-        },
-    );
-    if let Some(passed) = facts.and_then(|f| f.gates) {
-        record(ledger, LedgerEvent::Gates { issue, passed });
-    }
+    let mut ledger = ledger.lock().ok()?;
+    record_terminal(&mut ledger, issue, outcome, facts);
     let pr_number = facts.and_then(|f| f.pr_number)?;
-    record(ledger, LedgerEvent::Pr { issue, pr_number });
-    let written = ledger.lock().is_ok_and(|l| l.is_enabled());
-    written.then_some(pr_number)
+    ledger.is_enabled().then_some(pr_number)
+}
+
+/// Write how `issue`'s session ended; the team runner and the queue
+/// executor (#1613) share it. Gates and PR are written only when they
+/// exist (#1370), never inferred from the outcome. Order: terminal,
+/// gates, pr.
+pub fn record_terminal(
+    ledger: &mut RunLedger,
+    issue: IssueNumber,
+    outcome: Outcome,
+    facts: Option<&SessionFacts>,
+) {
+    ledger.record(&LedgerEvent::SessionTerminal {
+        issue,
+        outcome,
+        session: facts.map(SessionFacts::ledger_session),
+    });
+    if let Some(passed) = facts.and_then(|f| f.gates) {
+        ledger.record(&LedgerEvent::Gates { issue, passed });
+    }
+    if let Some(pr_number) = facts.and_then(|f| f.pr_number) {
+        ledger.record(&LedgerEvent::Pr { issue, pr_number });
+    }
 }
 
 /// How long the runner waits for a finished session's PR step before it

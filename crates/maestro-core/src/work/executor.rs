@@ -1,5 +1,8 @@
 #![allow(dead_code)] // Reason: work executor for session orchestration — to be wired into main pipeline
 use super::queue::{QueuedItem, WorkQueue};
+use super::queue_ledger::QueueLedger;
+use crate::session::team_runner::SessionFacts;
+use crate::work::run_ledger::{Outcome, RunLedger};
 use anyhow::{Result, bail};
 
 /// Execution state of a single queue item.
@@ -51,6 +54,8 @@ pub struct QueueExecutor {
     /// `S` on the run loop (#1287): the run ends once the running item
     /// does. Items not started stay `Pending`.
     stopped: bool,
+    /// #1613: the run ledger; disabled unless `with_ledger`.
+    ledger: QueueLedger,
 }
 
 impl QueueExecutor {
@@ -72,7 +77,15 @@ impl QueueExecutor {
             phase: ExecutorPhase::Idle,
             held: false,
             stopped: false,
+            ledger: QueueLedger::disabled(),
         }
+    }
+
+    /// Write this run's stages to `ledger` (#1613), launching as
+    /// `agent_id`. Writes `plan` now.
+    pub fn with_ledger(mut self, ledger: RunLedger, agent_id: impl Into<String>) -> Self {
+        self.ledger = QueueLedger::open(ledger, agent_id.into(), &self.items);
+        self
     }
 
     /// Hold (`true`) or resume (`false`) the queue (#1287). A held queue
@@ -92,6 +105,7 @@ impl QueueExecutor {
         if !matches!(self.phase, ExecutorPhase::Running { .. }) {
             self.phase = ExecutorPhase::Finished;
         }
+        self.end_if_finished();
     }
 
     pub fn is_stopped(&self) -> bool {
@@ -139,10 +153,12 @@ impl QueueExecutor {
             Some(idx) => {
                 self.items[idx].state = QueueItemState::Running;
                 self.phase = ExecutorPhase::Running { current_index: idx };
+                self.ledger.launch(self.items[idx].queued.issue_number);
                 Ok(Some(&self.items[idx].queued))
             }
             None => {
                 self.phase = ExecutorPhase::Finished;
+                self.end_if_finished();
                 Ok(None)
             }
         }
@@ -185,20 +201,31 @@ impl QueueExecutor {
 
     /// Notify the executor that the current session completed successfully.
     pub fn mark_success(&mut self) {
-        if let ExecutorPhase::Running { current_index } = self.phase {
+        self.settle(Outcome::Success, None);
+    }
+
+    /// Notify the executor that the current session failed. A stopped run
+    /// asks nothing: it is finished.
+    pub fn mark_failure(&mut self) {
+        self.settle(Outcome::Failed, None);
+    }
+
+    /// Settle the running item with `outcome` and its session's `facts`
+    /// (#1613: written to the ledger). Anything but `Success` fails it.
+    pub fn settle(&mut self, outcome: Outcome, facts: Option<SessionFacts>) {
+        let ExecutorPhase::Running { current_index } = self.phase else {
+            return;
+        };
+        let issue = self.items[current_index].queued.issue_number;
+        self.ledger.terminal(issue, outcome, facts);
+        if outcome == Outcome::Success {
             self.items[current_index].state = QueueItemState::Succeeded;
             self.phase = if self.has_remaining() {
                 ExecutorPhase::Idle
             } else {
                 ExecutorPhase::Finished
             };
-        }
-    }
-
-    /// Notify the executor that the current session failed. A stopped run
-    /// asks nothing: it is finished.
-    pub fn mark_failure(&mut self) {
-        if let ExecutorPhase::Running { current_index } = self.phase {
+        } else {
             self.items[current_index].state = QueueItemState::Failed;
             self.phase = if self.stopped {
                 ExecutorPhase::Finished
@@ -208,6 +235,7 @@ impl QueueExecutor {
                 }
             };
         }
+        self.end_if_finished();
     }
 
     /// Apply a user decision on the failed item.
@@ -231,12 +259,20 @@ impl QueueExecutor {
                     self.phase = ExecutorPhase::Finished;
                 }
             }
+            self.end_if_finished();
         }
     }
 
     /// Whether all items are Succeeded/Skipped (or aborted).
     pub fn is_finished(&self) -> bool {
         self.phase == ExecutorPhase::Finished
+    }
+
+    /// #1613: a finished run writes `run_end` (once).
+    fn end_if_finished(&mut self) {
+        if self.is_finished() {
+            self.ledger.run_end(&self.items);
+        }
     }
 
     /// Returns true if there are still Pending items the run will start.
