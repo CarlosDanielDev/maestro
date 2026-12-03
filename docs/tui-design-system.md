@@ -177,6 +177,10 @@ Tokens: `#NNN` (via `issue_refs::extract_issue_refs`) and `@name` in
 list marker in `text_secondary`; `[text](url)` text in `accent_info` +
 underline; markers in `text_muted`. Code spans are literal: no refs or
 mentions inside, even with markdown off. Render-only — no site uses it yet.
+On an `Input`, opt in with `InputConfig::new().highlight(HighlightSet::ALL)`
+(#967): `widgets::input::render` styles the buffer, cuts the styled spans where
+the plain wrap cuts, and keeps the cursor from the plain wrap. Not set = plain
+text, the same render as before.
 
 ### Display widgets
 

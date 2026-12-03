@@ -6,10 +6,12 @@
 //! This is the foundation only — no site is migrated here; migrations land in
 //! #968–#972.
 //!
-//! - [`Input`] / [`InputConfig`] — the widget and its builder ([`core`]).
-//! - [`render`] — wrap + manual cursor placement ([`render`]).
+//! - [`Input`] / [`InputConfig`] — the widget ([`core`]) and its builder
+//!   ([`config`]).
+//! - [`render`] — highlight, wrap + manual cursor placement ([`render`]).
 
 mod clipboard;
+mod config;
 mod core;
 pub mod highlight;
 mod render;
@@ -18,6 +20,8 @@ mod render;
 // as unused imports until the #968–#972 migrations land. `-A dead_code` in CI
 // covers the types themselves but not the `pub use`, so allow it here.
 #[allow(unused_imports)]
-pub use core::{Input, InputConfig, feed};
+pub use config::InputConfig;
+#[allow(unused_imports)]
+pub use core::{Input, feed};
 #[allow(unused_imports)]
 pub use render::render;
