@@ -167,6 +167,17 @@ caught, so review still applies.
 Reuse with text input: `clipboard.rs` (copy/paste, image attach),
 `issue_refs.rs` (`#NNN` coloring).
 
+Highlight engine (#964): `widgets::input::highlight::highlight(text, theme, HighlightSet)`
+returns styled `Vec<Line<'static>>`, one per `\n` line, and keeps every
+character (markers stay visible). Layers toggle on their own:
+`HighlightSet { refs, mentions, markdown }` (`HighlightSet::ALL` = all on).
+Tokens: `#NNN` (via `issue_refs::extract_issue_refs`) and `@name` in
+`accent_identifier` + bold; `**bold**`, `*italic*`; `` `code` `` in
+`accent_warning`; `# heading` line in `accent_info` + bold; `- ` / `* ` / `+ `
+list marker in `text_secondary`; `[text](url)` text in `accent_info` +
+underline; markers in `text_muted`. Code spans are literal: no refs or
+mentions inside, even with markdown off. Render-only — no site uses it yet.
+
 ### Display widgets
 
 | Widget / fn | For |
