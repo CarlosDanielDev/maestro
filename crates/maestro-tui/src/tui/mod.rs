@@ -563,19 +563,7 @@ async fn event_loop(
                     });
                 }
                 app::TuiCommand::LaunchPromptSession(config) => {
-                    let original_prompt = config.prompt.clone();
-                    let session = app::helpers::build_prompt_session(app, config);
-
-                    // Record in prompt history
-                    app.prompt_history
-                        .push(crate::state::prompt_history::PromptHistoryEntry {
-                            prompt: original_prompt,
-                            timestamp: chrono::Utc::now(),
-                            session_id: Some(session.id),
-                            outcome: crate::state::prompt_history::PromptOutcome::Unknown,
-                        });
-
-                    app.pending_session_launches.push(session);
+                    app::helpers::launch_prompt_session(app, config);
                 }
                 app::TuiCommand::RunNetworkProbe(probe_id) => {
                     // The probe blocks on a `gh` child, so it runs on the

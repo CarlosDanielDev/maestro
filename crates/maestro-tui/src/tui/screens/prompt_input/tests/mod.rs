@@ -74,7 +74,7 @@ fn launch(screen: &mut PromptInputScreen) -> ScreenAction {
 
 fn screen_in_image_list_focus() -> PromptInputScreen {
     let mut s = mock_screen();
-    s.handle_input(&key_event(KeyCode::Tab), InputMode::Normal);
+    s.focus_ring.set(PromptInputScreen::IMAGE_LIST_PANE);
     s
 }
 

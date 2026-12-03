@@ -159,6 +159,7 @@ fn rows(d: &LaunchDialog, theme: &Theme, width: usize) -> Vec<Row> {
     rows.push(Row::Editor);
     rows.push(Row::Gap);
     let (key, hint) = match d.focus {
+        _ if d.prompt.is_some() => ("", super::PROMPT_MODE_NOT_APPLIED),
         _ if d.is_multi() => ("", "Autonomous only with 2+ issues"),
         LaunchFocus::Mode => ("↑↓", "choose"),
         LaunchFocus::Instructions => ("Tab", "to change"),

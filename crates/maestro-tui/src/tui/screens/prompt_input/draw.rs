@@ -142,8 +142,9 @@ impl PromptInputScreen {
         }
     }
 
-    /// Run settings (#1271, §02.10): exactly what `⌃S` will launch. Issue
-    /// and Mode change here; Agent, Where and Cost are stated.
+    /// Run settings (#1271, §02.10): what `⌃S` will launch. Issue and Mode
+    /// change here; Agent, Where and Cost are stated. Mode says it is not
+    /// applied to prompt sessions yet (`PROMPT_MODE_NOT_APPLIED`).
     fn draw_run_settings(&self, f: &mut Frame, area: Rect, theme: &Theme) {
         let focused = self.is_settings_focused();
         let block = theme.styled_block("Run settings", focused);
@@ -202,7 +203,10 @@ impl PromptInputScreen {
                         format!("{:<18}", mode.label()),
                         text.add_modifier(Modifier::BOLD),
                     ),
-                    Span::styled(mode.consequence(), muted),
+                    Span::styled(
+                        launch_dialog::PROMPT_MODE_NOT_APPLIED,
+                        Style::default().fg(theme.accent_warning),
+                    ),
                 ],
             ),
             row(

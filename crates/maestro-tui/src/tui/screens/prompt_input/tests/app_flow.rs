@@ -1,7 +1,7 @@
 //! App-level prompt flow (#1271): the draft survives leaving the screen,
 //! and a launch hands images to the session as image paths.
 
-use crate::tui::app::{self, helpers::build_prompt_session};
+use crate::tui::app::{self, helpers::launch_prompt_session};
 use crate::tui::screen_dispatch::handle_screen_action;
 use crate::tui::screens::{PromptSessionConfig, ScreenAction};
 use std::path::PathBuf;
@@ -63,9 +63,17 @@ fn prompt_draft_is_gone_after_launch() {
 
 #[test]
 fn prompt_launch_passes_image_paths() {
-    let app = crate::tui::make_test_app("maestro-1271-images");
-    let session = build_prompt_session(
-        &app,
+    // Goes through `launch_prompt_session`, the whole body of the
+    // `TuiCommand::LaunchPromptSession` arm, so the queued session is the
+    // one the pool spawns.
+    let mut app = crate::tui::make_test_app("maestro-1271-images");
+    // The launch records history; keep that write in a temp dir.
+    let dir = tempfile::TempDir::new().unwrap();
+    app.prompt_history =
+        crate::state::prompt_history::PromptHistoryStore::new(dir.path().join("history.json"), 10);
+    app.pending_session_launches.clear();
+    launch_prompt_session(
+        &mut app,
         PromptSessionConfig {
             prompt: "look at this".into(),
             image_paths: vec!["/tmp/a.png".into(), "/tmp/b.jpg".into()],
@@ -74,9 +82,15 @@ fn prompt_launch_passes_image_paths() {
             interaction: false,
         },
     );
+    let session = app
+        .pending_session_launches
+        .last()
+        .expect("the launch queues a session");
     assert_eq!(
         session.image_paths,
         vec![PathBuf::from("/tmp/a.png"), PathBuf::from("/tmp/b.jpg")]
     );
     assert_eq!(session.prompt, "look at this", "no [Attached image] text");
+    let recorded = app.prompt_history.entries().last().expect("history entry");
+    assert_eq!(recorded.session_id, Some(session.id));
 }

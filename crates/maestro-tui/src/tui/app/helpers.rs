@@ -29,13 +29,25 @@ pub(crate) fn create_prompt_input_screen(app: &mut crate::tui::app::App) -> Prom
     screen
 }
 
+/// The whole `TuiCommand::LaunchPromptSession` arm (#1271): build the
+/// session, record the prompt in history, queue the spawn.
+pub(crate) fn launch_prompt_session(app: &mut crate::tui::app::App, config: PromptSessionConfig) {
+    let original_prompt = config.prompt.clone();
+    let session = build_prompt_session(app, config);
+    app.prompt_history
+        .push(crate::state::prompt_history::PromptHistoryEntry {
+            prompt: original_prompt,
+            timestamp: chrono::Utc::now(),
+            session_id: Some(session.id),
+            outcome: crate::state::prompt_history::PromptOutcome::Unknown,
+        });
+    app.pending_session_launches.push(session);
+}
+
 /// The session a Run prompt launch starts: the agent's model, the default
 /// session mode, and the attached images as image paths (#1271), so the
 /// pool copies them into the worktree.
-pub(crate) fn build_prompt_session(
-    app: &crate::tui::app::App,
-    config: PromptSessionConfig,
-) -> Session {
+fn build_prompt_session(app: &crate::tui::app::App, config: PromptSessionConfig) -> Session {
     let agent_id = config
         .agent_id
         .clone()

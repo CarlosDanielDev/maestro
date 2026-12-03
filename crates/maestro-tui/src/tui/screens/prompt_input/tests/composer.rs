@@ -9,7 +9,6 @@ use crate::tui::widgets::launch_dialog::{LaunchFocus, LaunchMode};
 fn settings_focused(text: &str) -> PromptInputScreen {
     let mut s = screen_with_prompt(text);
     s.refresh_detected_refs();
-    s.handle_input(&key_event(KeyCode::Tab), InputMode::Normal); // images
     s.handle_input(&key_event(KeyCode::Tab), InputMode::Normal); // settings
     assert!(s.is_settings_focused());
     s

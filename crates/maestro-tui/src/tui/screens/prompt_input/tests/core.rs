@@ -164,26 +164,23 @@ fn prompt_input_esc_in_image_list_focus_returns_pop() {
 // --- Group 5: Tab (focus toggle) ---
 
 #[test]
-fn prompt_input_tab_switches_focus_to_image_list() {
+fn prompt_input_tab_switches_focus_to_run_settings() {
+    // §02.10: Composer → Run settings → Attachments (#1271).
     let mut screen = mock_screen();
     let action = screen.handle_input(&key_event(KeyCode::Tab), InputMode::Normal);
-    assert!(
-        screen
-            .focus_ring
-            .is_focused(PromptInputScreen::IMAGE_LIST_PANE)
-    );
+    assert!(screen.is_settings_focused());
     assert_eq!(action, ScreenAction::None);
 }
 
 #[test]
 fn prompt_input_tab_toggles_back_to_prompt_editor() {
-    // #1271: the two checkbox stops became one Run settings stop:
-    // editor → images → settings → editor.
+    // #1271, §02.10: the two checkbox stops became one Run settings stop,
+    // right after the composer: editor → settings → images → editor.
     let mut screen = mock_screen();
     screen.handle_input(&key_event(KeyCode::Tab), InputMode::Normal);
-    assert!(screen.is_image_list_focused());
-    screen.handle_input(&key_event(KeyCode::Tab), InputMode::Normal);
     assert!(screen.is_settings_focused());
+    screen.handle_input(&key_event(KeyCode::Tab), InputMode::Normal);
+    assert!(screen.is_image_list_focused());
     screen.handle_input(&key_event(KeyCode::Tab), InputMode::Normal);
     assert!(
         screen

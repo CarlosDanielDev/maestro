@@ -171,8 +171,9 @@ impl PromptInputScreen {
             image_paths: Vec::new(),
             focus_ring: FocusRing::new(vec![
                 Self::PROMPT_EDITOR_PANE,
-                Self::IMAGE_LIST_PANE,
+                // §02.10: Composer → Run settings → Attachments (#1271).
                 Self::SETTINGS_PANE,
+                Self::IMAGE_LIST_PANE,
             ]),
             image_path_input: String::new(),
             editing_image_path: false,
