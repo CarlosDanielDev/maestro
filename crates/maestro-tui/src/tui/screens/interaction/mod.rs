@@ -393,6 +393,6 @@ impl Screen for InteractionScreen {
     }
 
     fn focused_input(&self) -> Option<&Input> {
-        Some(&self.editor)
+        (!self.composer_blocked()).then_some(&self.editor)
     }
 }

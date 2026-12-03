@@ -143,3 +143,26 @@ fn interaction_placeholder_only_on_one_empty_row() {
     s.handle_input(&newline, InputMode::Insert);
     assert_eq!(draw(&mut s), (" ".repeat(23), (1, y + 1)));
 }
+
+#[test]
+fn interaction_focused_input_none_when_blocked() {
+    // #1657 opens the ⌃K palette whenever `focused_input` is Some: the
+    // composer must not be offered under a dialog, overlay, teardown or
+    // after the end. A streaming turn keeps it (typing works mid-turn).
+    type Blocker = fn(&mut InteractionScreen);
+    let blockers: [(&str, Blocker); 4] = [
+        ("end chat dialog", |s| {
+            s.end_confirm = Some(s.end_chat_confirm())
+        }),
+        ("diff review", |s| s.open_diff_review("")),
+        ("teardown", |s| s.teardown_in_flight = true),
+        ("terminated", |s| s.force_terminated_userquit_for_test()),
+    ];
+    for (name, block) in blockers {
+        let mut s = InteractionScreen::new();
+        block(&mut s);
+        assert!(s.focused_input().is_none(), "composer offered under {name}");
+    }
+    assert!(with_state(TurnState::Streaming).focused_input().is_some());
+    assert!(InteractionScreen::new().focused_input().is_some());
+}

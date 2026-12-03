@@ -56,16 +56,23 @@ impl InteractionScreen {
         self.editor = super::input::new_editor();
     }
 
+    /// The composer is out of reach: under the End chat dialog or the diff
+    /// overlay, mid-teardown, or after the session ended. Paste is ignored
+    /// then, and `focused_input` returns `None` so the ⌃K palette cannot
+    /// act on it (#1657). A streaming turn does not block it (#1293).
+    pub(super) fn composer_blocked(&self) -> bool {
+        self.diff_review.is_some()
+            || self.teardown_in_flight
+            || self.end_confirm.is_some()
+            || self.terminated
+    }
+
     /// Bracketed paste (#970): into the composer only when typing would be
     /// accepted — never under an overlay or modal, mid-teardown, or after the
     /// session ended. Mid-turn it is accepted: the composer stays usable and
     /// `Enter` queues (#1293).
     pub(super) fn handle_paste(&mut self, event: &crossterm::event::Event) -> ScreenAction {
-        let blocked = self.diff_review.is_some()
-            || self.teardown_in_flight
-            || self.end_confirm.is_some()
-            || self.terminated;
-        if !blocked {
+        if !self.composer_blocked() {
             self.editor.input(event.clone());
         }
         ScreenAction::None
