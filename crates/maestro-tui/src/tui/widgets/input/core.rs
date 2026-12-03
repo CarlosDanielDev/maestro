@@ -11,47 +11,9 @@ use ratatui::style::Style;
 use ratatui_textarea::{CursorMove, DataCursor, TextArea};
 
 use super::clipboard::{InputClipboard, clean_paste, is_copy_key, is_paste_key};
+use super::config::InputConfig;
+use super::highlight::HighlightSet;
 use crate::tui::screens::wizard_fields::collapse_newlines_to_space;
-
-/// Builder for an [`Input`]. All fields are optional.
-#[derive(Debug, Clone, Default)]
-pub struct InputConfig {
-    placeholder: String,
-    max_len: Option<usize>,
-    initial: String,
-    clipboard: bool,
-}
-
-impl InputConfig {
-    pub fn new() -> Self {
-        Self::default()
-    }
-
-    /// Hint text shown when the input is empty.
-    pub fn placeholder(mut self, p: impl Into<String>) -> Self {
-        self.placeholder = p.into();
-        self
-    }
-
-    /// Cap the total character count. Inserts past the cap are dropped.
-    pub fn max_len(mut self, n: usize) -> Self {
-        self.max_len = Some(n);
-        self
-    }
-
-    /// Seed the input with starting text (normalised the same as `set_text`).
-    pub fn initial(mut self, s: impl Into<String>) -> Self {
-        self.initial = s.into();
-        self
-    }
-
-    /// Ctrl+V pastes from / Ctrl+C copies the buffer to the system clipboard.
-    /// Off (default): both keys do nothing. `Event::Paste` works either way.
-    pub fn clipboard(mut self, on: bool) -> Self {
-        self.clipboard = on;
-        self
-    }
-}
 
 /// One canonical text input. Single-line or multi-line, backed by a
 /// `TextArea` so cursor movement, word-jump, and deletion come for free.
@@ -62,6 +24,7 @@ pub struct Input {
     max_len: Option<usize>,
     pub(super) clipboard_on: bool,
     pub(super) clipboard: InputClipboard,
+    highlight: Option<HighlightSet>,
 }
 
 impl Input {
@@ -84,6 +47,7 @@ impl Input {
             max_len: cfg.max_len,
             clipboard_on: cfg.clipboard,
             clipboard: InputClipboard::system(),
+            highlight: cfg.highlight,
         };
         this.area.set_cursor_line_style(Style::default());
         if !cfg.initial.is_empty() {
@@ -104,6 +68,11 @@ impl Input {
 
     pub fn placeholder(&self) -> &str {
         &self.placeholder
+    }
+
+    /// The render-time highlight layers; `None` renders plain text.
+    pub fn highlight(&self) -> Option<HighlightSet> {
+        self.highlight
     }
 
     /// Full content, logical lines joined with `\n`.
