@@ -469,36 +469,13 @@ fn draw_internet_monitor(
         .constraints([Constraint::Percentage(68), Constraint::Percentage(32)])
         .split(area);
 
-    draw_network_canvas(f, chunks[0], theme, mode, state);
+    draw_network_canvas(f, chunks[0], theme, mode);
     draw_network_stats(f, chunks[1], theme, mode, state);
 }
 
-fn draw_network_canvas(
-    f: &mut Frame,
-    area: Rect,
-    theme: &Theme,
-    mode: RenderMode,
-    state: NetworkMeasureState,
-) {
-    const UPLOAD: [f64; 36] = [
-        5.5, 6.8, 5.9, 4.4, 3.2, 4.9, 6.1, 5.0, 3.8, 2.4, 1.8, 3.5, 5.4, 7.0, 6.2, 4.7, 3.1, 2.0,
-        3.4, 5.8, 7.8, 8.6, 6.5, 4.2, 3.0, 4.8, 6.9, 8.2, 7.1, 5.5, 3.6, 2.6, 4.0, 5.2, 6.3, 4.9,
-    ];
-    const DOWNLOAD: [f64; 36] = [
-        2.0, 2.6, 3.4, 5.8, 8.2, 6.9, 4.2, 2.2, 1.8, 2.6, 3.0, 4.5, 5.2, 3.8, 2.4, 2.0, 3.6, 6.8,
-        9.1, 7.0, 4.6, 2.7, 2.1, 3.5, 5.9, 8.8, 9.8, 7.4, 5.1, 2.5, 1.9, 2.8, 4.1, 6.0, 7.2, 4.4,
-    ];
-
-    let up_color = if mode.styled {
-        theme.accent_info
-    } else {
-        Color::Reset
-    };
-    let down_color = if mode.styled {
-        theme.accent_warning
-    } else {
-        Color::Reset
-    };
+/// Draws the Internet frame with its midline only. No throughput probe exists
+/// yet, so there is no measured value to plot (#1638).
+fn draw_network_canvas(f: &mut Frame, area: Rect, theme: &Theme, mode: RenderMode) {
     let mid_color = if mode.styled {
         theme.border_inactive
     } else {
@@ -508,48 +485,18 @@ fn draw_network_canvas(
     let canvas = Canvas::default()
         .block(chart_block("Internet", theme, mode))
         .marker(Marker::Braille)
-        .x_bounds([0.0, (UPLOAD.len() - 1) as f64])
+        .x_bounds([0.0, 1.0])
         .y_bounds([-10.0, 10.0])
         .paint(move |ctx| {
             ctx.draw(&CanvasLine {
                 x1: 0.0,
                 y1: 0.0,
-                x2: (UPLOAD.len() - 1) as f64,
+                x2: 1.0,
                 y2: 0.0,
                 color: mid_color,
             });
-            if let Some(tick) = network_sample_tick(state) {
-                for idx in 0..UPLOAD.len() {
-                    let value = shifted_sample(&UPLOAD, idx, tick, 0.45);
-                    let x = idx as f64;
-                    ctx.draw(&CanvasLine {
-                        x1: x,
-                        y1: 0.0,
-                        x2: x,
-                        y2: value,
-                        color: up_color,
-                    });
-                }
-                for idx in 0..DOWNLOAD.len() {
-                    let value = shifted_sample(&DOWNLOAD, idx, tick + 9, 0.35);
-                    let x = idx as f64;
-                    ctx.draw(&CanvasLine {
-                        x1: x,
-                        y1: 0.0,
-                        x2: x,
-                        y2: -value,
-                        color: down_color,
-                    });
-                }
-            }
         });
     f.render_widget(canvas, area);
-}
-
-fn shifted_sample(samples: &[f64], idx: usize, tick: usize, pulse: f64) -> f64 {
-    let source = samples[(idx + tick / 2) % samples.len()];
-    let phase = ((idx + tick) % 6) as f64;
-    (source + phase * pulse).min(10.0)
 }
 
 fn draw_network_stats(
@@ -600,72 +547,23 @@ fn draw_network_stats(
         return;
     };
 
-    // No link probe exists yet, so no numbers: the same words as the Network screen (#1609).
-    let down_label = "not measured";
-    let up_label = "not measured";
-    let top_down_label = "not measured";
-    let top_up_label = "not measured";
-    let state_label = match state {
-        NetworkMeasureState::Measuring { .. } => "measuring",
-        NetworkMeasureState::Last { .. } => "last sample",
-        NetworkMeasureState::Standby => "standby",
-    };
-    let sample_label = match state {
-        NetworkMeasureState::Measuring { .. } => "live",
-        NetworkMeasureState::Last { .. } => "held",
-        NetworkMeasureState::Standby => "paused",
-    };
+    // No link probe exists yet, so nothing was measured: say so once and
+    // claim no state such as `measuring` or `live` (#1609, #1638).
     let lines = if mode.styled {
         vec![
-            Line::from(vec![
-                Span::styled("state ", Style::default().fg(theme.text_secondary)),
-                Span::styled(
-                    state_label,
-                    Style::default()
-                        .fg(theme.text_primary)
-                        .add_modifier(Modifier::BOLD),
-                ),
-            ]),
-            Line::from(vec![
-                Span::styled("▼ down ", Style::default().fg(theme.accent_info)),
-                Span::styled(
-                    down_label,
-                    Style::default()
-                        .fg(theme.text_primary)
-                        .add_modifier(Modifier::BOLD),
-                ),
-            ]),
-            Line::from(vec![
-                Span::styled("  top  ", Style::default().fg(theme.text_secondary)),
-                Span::styled(top_down_label, Style::default().fg(theme.text_primary)),
-            ]),
-            Line::from(vec![
-                Span::styled("▲ up   ", Style::default().fg(theme.accent_warning)),
-                Span::styled(
-                    up_label,
-                    Style::default()
-                        .fg(theme.text_primary)
-                        .add_modifier(Modifier::BOLD),
-                ),
-            ]),
-            Line::from(vec![
-                Span::styled("  top  ", Style::default().fg(theme.text_secondary)),
-                Span::styled(top_up_label, Style::default().fg(theme.text_primary)),
-            ]),
-            Line::from(vec![
-                Span::styled("sample ", Style::default().fg(theme.text_secondary)),
-                Span::styled(sample_label, Style::default().fg(theme.text_primary)),
-            ]),
+            Line::from(Span::styled(
+                "not measured",
+                Style::default()
+                    .fg(theme.text_primary)
+                    .add_modifier(Modifier::BOLD),
+            )),
+            Line::from(Span::styled(
+                "no link probe yet",
+                Style::default().fg(theme.text_secondary),
+            )),
         ]
     } else {
-        vec![
-            Line::from(format!("state {state_label}")),
-            Line::from(format!("v down {down_label}")),
-            Line::from(format!("  top  {top_down_label}")),
-            Line::from(format!("^ up   {up_label}")),
-            Line::from(format!("  top  {top_up_label}")),
-            Line::from(format!("sample {sample_label}")),
-        ]
+        vec![Line::from("not measured"), Line::from("no link probe yet")]
     };
 
     f.render_widget(
@@ -1065,3 +963,7 @@ pub(crate) fn ellipsize(text: &str, max_width: usize) -> String {
 #[cfg(test)]
 #[path = "draw_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "link_tests.rs"]
+mod link_tests;

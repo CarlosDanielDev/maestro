@@ -105,14 +105,16 @@ fn landing_welcome_network_monitor_idle_is_stable_by_tick() {
     );
 }
 
+/// #1638: no link probe exists, so after `w` the Internet chart has no
+/// measured value and must not draw a moving shape.
 #[test]
-fn landing_welcome_network_monitor_measurement_animates_by_tick() {
+fn landing_link_unmeasured_has_no_animation() {
     let tick_0 = render_landing_measuring(180, 48, true, true, 0);
     let tick_8 = render_landing_measuring(180, 48, true, true, 8);
-    assert_ne!(
+    assert_eq!(
         format!("{:?}", tick_0.backend()),
         format!("{:?}", tick_8.backend()),
-        "active welcome network measurement should change when animation tick changes"
+        "an unmeasured Internet chart must not change with the animation tick"
     );
 }
 

@@ -22,6 +22,15 @@ first. One entry per decision.
 
 ---
 
+## 2026-12-03 — The Landing `w` Link panel says `not measured` once and the Internet chart draws no shape
+
+- **What:** after `w` (state `Measuring` or `Last`), the Link panel on Home shows two lines: `not measured` and `no link probe yet`. The `state measuring` / `last sample` and `sample live` / `held` lines and the four `not measured` rows are gone. The Internet chart draws only its midline, in every state; the fixed `UPLOAD` / `DOWNLOAD` sample shapes and their tick shift are removed. Standby is unchanged (`press [w] measure`).
+- **Why:** #1638: after #1609 the panel said `measuring` / `live` next to `not measured`, and the chart moved fixed shapes by tick. The owner's rule is to show only what was measured, and no link probe exists.
+- **Section:** the flow-map node `start.network` in `docs/design-system/index.html` (Internet panel `w measure`).
+- **Differs from the target:** the target draws upload and download bars in the Internet panel and live rates in Link. Neither has a real source, so the frame stays and the content says `not measured`. This replaces the "Internet wave is unchanged" line of the 2026-12-02 #1609 entry below.
+- **Rejected:** keeping the shapes and hiding them behind a future measured-value type (no probe to feed it yet; speculative); removing the `w` key or the panels (the design keeps the frame, and `w` still gives visible feedback).
+- **Source:** #1638 (W33 judge note on PR #1624).
+
 ## 2026-12-02 — Fleet board: Enter on an external row opens the adopt confirm on every row; `y` adopts
 
 - **What:** Enter on an external (transcript) row never adopts, stale or live. It opens the adopt confirm, the same one the Adopt picker uses. Only `y`/`Y` adopts; any other key cancels. The live warning shows only inside the quiet period. The footer shows `y Adopt` / `Esc Cancel` while the confirm is open. The flow map's as-built entry (`fleet_board` to `adopt_session`) now reads `⏎ then y`.
