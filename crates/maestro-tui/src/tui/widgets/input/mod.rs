@@ -9,6 +9,7 @@
 //! - [`Input`] / [`InputConfig`] — the widget and its builder ([`core`]).
 //! - [`render`] — wrap + manual cursor placement ([`render`]).
 
+mod clipboard;
 mod core;
 pub mod highlight;
 mod render;
