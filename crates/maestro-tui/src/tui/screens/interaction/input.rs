@@ -1,21 +1,32 @@
 //! Input pane, keybind footer, and overlays for the Interaction screen.
 //!
-//! Renders the multi-line `ratatui-textarea` editor (locked greyed-out while a
-//! turn streams, #738), a one-line keybind footer with the `Ctrl+P` chord
-//! greyed when `produce_pr` was unchecked, the quit-confirm modal, and the
-//! terminated banner. The editor owns the text buffer and cursor logic.
+//! Renders the multi-line composer — the canonical `Input` since #970, locked
+//! greyed-out while a turn streams (#738) — a one-line keybind footer with
+//! the `Ctrl+P` chord greyed when `produce_pr` was unchecked, the quit-confirm
+//! modal, and the terminated banner. The `Input` owns the text and cursor.
 
 use super::view_state::CloseReason;
 use crate::tui::theme::Theme;
+use crate::tui::widgets::input::{self, Input, InputConfig, highlight::HighlightSet};
 use ratatui::{
     Frame,
-    layout::{Alignment, Position, Rect},
+    layout::{Alignment, Rect},
     style::Style,
     text::{Line, Span},
     widgets::{Block, BorderType, Borders, Clear, Paragraph, Wrap},
 };
-use ratatui_textarea::TextArea;
 use unicode_width::UnicodeWidthStr;
+
+/// A fresh composer: multi-line, clipboard on (`⌃V`, palette copy), refs,
+/// mentions and markdown highlighted (#970).
+pub(super) fn new_editor() -> Input {
+    Input::multi_line(
+        InputConfig::new()
+            .placeholder("Type a prompt to begin…")
+            .clipboard(true)
+            .highlight(HighlightSet::ALL),
+    )
+}
 
 /// Render the header naming the agent/CLI, model, and issue the chat is bound
 /// to, so the user always knows who they are talking to (#738 QA). The text
@@ -68,7 +79,7 @@ pub(super) fn draw_input(
     f: &mut Frame,
     area: Rect,
     theme: &Theme,
-    editor: &TextArea<'static>,
+    editor: &Input,
     locked: bool,
     spinner: char,
     wave: &str,
@@ -82,41 +93,19 @@ pub(super) fn draw_input(
     let inner = block.inner(area);
     f.render_widget(block, area);
 
-    let lines = editor.lines();
-    let is_empty = lines.len() == 1 && lines[0].is_empty();
-    let paragraph = if locked {
-        Paragraph::new(Line::from(Span::styled(
-            format!("{wave}  Agent is responding — input locked…"),
-            Style::default().fg(theme.accent_warning),
-        )))
-    } else if is_empty {
-        Paragraph::new(Line::from(Span::styled(
-            "Type a prompt to begin…",
-            Style::default().fg(theme.text_secondary),
-        )))
-    } else {
-        let rendered: Vec<Line> = lines
-            .iter()
-            .map(|l| {
-                Line::from(Span::styled(
-                    l.clone(),
-                    Style::default().fg(theme.text_primary),
-                ))
-            })
-            .collect();
-        Paragraph::new(rendered)
-    };
-    f.render_widget(paragraph, inner);
-
-    // Place the real terminal cursor at the editor caret so the user can see
-    // where they are typing. Skipped while locked (input is ignored anyway).
-    // `cursor()` is a (row, col) char index; clamp into the inner viewport.
-    if !locked && inner.width > 0 && inner.height > 0 {
-        let ratatui_textarea::DataCursor(row, col) = editor.cursor();
-        let x = inner.x + (col as u16).min(inner.width - 1);
-        let y = inner.y + (row as u16).min(inner.height - 1);
-        f.set_cursor_position(Position::new(x, y));
+    if locked {
+        f.render_widget(
+            Paragraph::new(Line::from(Span::styled(
+                format!("{wave}  Agent is responding — input locked…"),
+                Style::default().fg(theme.accent_warning),
+            ))),
+            inner,
+        );
+        return;
     }
+    // `Input` draws the placeholder, wrap, highlight and the caret (#970).
+    // No caret while locked: input is ignored then.
+    input::render(editor, f, inner, theme, true);
 }
 
 /// One-line keybind footer rendered as a titled border line (#987 QA): the

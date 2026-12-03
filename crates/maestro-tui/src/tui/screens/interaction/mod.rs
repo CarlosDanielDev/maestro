@@ -8,6 +8,8 @@ mod diff_review;
 mod diff_review_draw;
 mod history;
 mod input;
+#[cfg(test)]
+mod input_tests;
 mod keymap;
 #[cfg(test)]
 mod keymap_tests;
@@ -29,13 +31,13 @@ use crate::session::interaction::{TurnRecord, TurnState};
 use crate::tui::activity_log::LogLevel;
 use crate::tui::navigation::InputMode;
 use crate::tui::theme::Theme;
+use crate::tui::widgets::input::Input;
 use chrono::Utc;
-use crossterm::event::{Event, KeyEvent, KeyEventKind};
+use crossterm::event::{Event, KeyCode, KeyEvent, KeyEventKind};
 use keymap::{InteractionIntent, classify, pushup_prompt};
 use layout::{HEADER_HEIGHT, INPUT_HEIGHT, effective_offset, inset_x};
 use lifecycle::{Clock, RealClock};
-use ratatui::{Frame, layout::Rect, style::Style};
-use ratatui_textarea::TextArea;
+use ratatui::{Frame, layout::Rect};
 use std::path::PathBuf;
 use std::time::Instant;
 use view_state::{CloseReason, InteractionView};
@@ -96,7 +98,7 @@ pub struct InteractionScreen {
     /// Issue title shown in the header so the frame names the work, like the
     /// sessions view does (#738 QA).
     issue_title: String,
-    editor: TextArea<'static>,
+    editor: Input,
     /// First visible history line. Meaningful only when `auto_scroll` is off.
     scroll_offset: usize,
     /// When true, the history pane re-pins to the bottom on every draw.
@@ -142,8 +144,6 @@ impl InteractionScreen {
     /// Construct a screen pre-seeded with `turns` — test/snapshot seam that
     /// injects a transcript into the view without a live session (#950).
     pub fn with_history(turns: Vec<TurnRecord>) -> Self {
-        let mut editor = TextArea::default();
-        editor.set_cursor_line_style(Style::default());
         Self {
             issue_number: 0,
             produce_pr: true,
@@ -163,7 +163,7 @@ impl InteractionScreen {
             agent_label: String::new(),
             model: String::new(),
             issue_title: String::new(),
-            editor,
+            editor: input::new_editor(),
             scroll_offset: 0,
             auto_scroll: true,
             last_max_offset: 0,
@@ -248,11 +248,6 @@ impl InteractionScreen {
         self.quit_modal_open
     }
 
-    /// Current editor contents joined into one string. Seam for #738's submit.
-    pub fn editor_text(&self) -> String {
-        self.editor.lines().join("\n")
-    }
-
     /// Open the diff reviewer overlay with the freshly computed diff (#918).
     /// Session state is untouched — the overlay is a pure view.
     pub(crate) fn open_diff_review(&mut self, diff_text: &str) {
@@ -268,6 +263,9 @@ impl Default for InteractionScreen {
 
 impl Screen for InteractionScreen {
     fn handle_input(&mut self, event: &Event, _mode: InputMode) -> ScreenAction {
+        if let Event::Paste(_) = event {
+            return self.handle_paste(event);
+        }
         let Event::Key(KeyEvent {
             code,
             modifiers,
@@ -331,7 +329,10 @@ impl Screen for InteractionScreen {
                 ScreenAction::None
             }
             InteractionIntent::InsertNewline => {
-                self.editor.insert_newline();
+                // Shift+Enter → a plain Enter, which the multi-line `Input`
+                // turns into a newline.
+                self.editor
+                    .input(Event::Key(KeyEvent::from(KeyCode::Enter)));
                 ScreenAction::None
             }
             InteractionIntent::ClearInput => {
@@ -377,7 +378,7 @@ impl Screen for InteractionScreen {
                 }
             }
             InteractionIntent::FeedEditor => {
-                crate::tui::widgets::input::feed(&mut self.editor, event);
+                self.editor.input(event.clone());
                 ScreenAction::None
             }
             InteractionIntent::Locked => ScreenAction::None,
@@ -390,5 +391,9 @@ impl Screen for InteractionScreen {
 
     fn desired_input_mode(&self) -> Option<InputMode> {
         Some(InputMode::Insert)
+    }
+
+    fn focused_input(&self) -> Option<&Input> {
+        Some(&self.editor)
     }
 }
