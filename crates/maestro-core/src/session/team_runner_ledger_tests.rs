@@ -315,3 +315,29 @@ async fn run_ledger_pr_only_when_pr_opened() {
     assert_eq!(prs.len(), 1, "ledger: {text}");
     assert!(prs[0].contains(r#""issue":10"#), "ledger: {text}");
 }
+
+/// #1612: the UI learns a PR's ledger only once its `pr` line is written,
+/// and never from a ledger that is off.
+#[tokio::test]
+async fn run_ledger_announces_only_written_prs() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let blocker = dir.path().join("blocker");
+    std::fs::write(&blocker, "not a dir").expect("blocker file");
+    let cases = [
+        (RunLedger::new(dir.path().join("run.jsonl")), vec![100]),
+        (RunLedger::disabled(), vec![]),
+        (RunLedger::new(blocker.join("run.jsonl")), vec![]),
+    ];
+    for (ledger, expected) in cases {
+        let launcher = Arc::new(FakeLauncher::new().with_pr(10, 100));
+        run_team_recorded(
+            Arc::clone(&launcher) as Arc<dyn TeamLauncher>,
+            two_issue_scheduler(),
+            "app-default".to_string(),
+            CancellationToken::new(),
+            ledger,
+        )
+        .await;
+        assert_eq!(*launcher.recorded_prs.lock().unwrap(), expected);
+    }
+}

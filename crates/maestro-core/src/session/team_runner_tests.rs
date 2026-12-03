@@ -31,6 +31,8 @@ struct FakeLauncher {
     prs: HashMap<IssueNumber, u64>,
     /// Model, branch and cost of each issue's session (#1370).
     sessions: HashMap<IssueNumber, (String, Option<String>, f64)>,
+    /// PRs the runner announced through `pr_recorded` (#1612).
+    recorded_prs: Mutex<Vec<u64>>,
 }
 
 impl FakeLauncher {
@@ -44,6 +46,7 @@ impl FakeLauncher {
             gate_results: HashMap::new(),
             prs: HashMap::new(),
             sessions: HashMap::new(),
+            recorded_prs: Mutex::new(Vec::new()),
         }
     }
 
@@ -136,6 +139,10 @@ impl TeamLauncher for FakeLauncher {
             gates: self.gate_results.get(&issue).copied(),
             pr_number: self.prs.get(&issue).copied(),
         })
+    }
+
+    fn pr_recorded(&self, pr_number: u64) {
+        self.recorded_prs.lock().unwrap().push(pr_number);
     }
 }
 

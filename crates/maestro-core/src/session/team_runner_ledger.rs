@@ -44,13 +44,14 @@ pub(super) fn record(ledger: &Mutex<RunLedger>, event: LedgerEvent) {
 
 /// Map a session's verdict to the ledger: `hollow` is never `success`.
 /// Gates and PR are written only when they exist (#1370), never inferred
-/// from the verdict. Order: terminal, gates, pr.
+/// from the verdict. Order: terminal, gates, pr. Returns the PR whose
+/// `pr` line the ledger now holds, if any (#1612).
 pub(super) fn record_finish(
     ledger: &Mutex<RunLedger>,
     issue: IssueNumber,
     verdict: &Result<(), String>,
     facts: Option<&SessionFacts>,
-) {
+) -> Option<u64> {
     let outcome = match verdict.as_ref().map_err(String::as_str) {
         Ok(()) => Outcome::Success,
         Err(HOLLOW_REASON) => Outcome::Hollow,
@@ -68,9 +69,10 @@ pub(super) fn record_finish(
     if let Some(passed) = facts.and_then(|f| f.gates) {
         record(ledger, LedgerEvent::Gates { issue, passed });
     }
-    if let Some(pr_number) = facts.and_then(|f| f.pr_number) {
-        record(ledger, LedgerEvent::Pr { issue, pr_number });
-    }
+    let pr_number = facts.and_then(|f| f.pr_number)?;
+    record(ledger, LedgerEvent::Pr { issue, pr_number });
+    let written = ledger.lock().is_ok_and(|l| l.is_enabled());
+    written.then_some(pr_number)
 }
 
 /// How long the runner waits for a finished session's PR step before it

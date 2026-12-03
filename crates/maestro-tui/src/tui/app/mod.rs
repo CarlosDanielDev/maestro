@@ -81,7 +81,7 @@ use crate::tui::app::work_assigner::WorkAssignmentService;
 use crate::tui::panels::PanelView;
 use crate::tui::theme::Theme;
 use chrono::Utc;
-pub use ci_polling::CiPoller;
+pub use ci_polling::{CiPoller, RunLedgers};
 use std::time::Instant;
 use tokio::sync::mpsc;
 
