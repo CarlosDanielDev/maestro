@@ -139,8 +139,8 @@ async fn interaction_turn_cost() {
     assert_eq!(turns[1].role, TurnRole::Agent);
     assert_eq!(turns[1].cost_usd, Some(0.05));
     assert!(
-        draw_screen(&mut app, 1293).contains("$0.05"),
-        "cost on screen"
+        draw_screen(&mut app, 1293).contains("reported $0.05"),
+        "the provider's number, labelled as reported"
     );
 
     app.dispatch_interaction_turn(1293, "again".into(), "opus".into())
@@ -243,4 +243,51 @@ async fn interaction_queue_kept_after_failed_turn() {
     assert_eq!(sent_turns(&app), vec!["then this".to_string()]);
     let session = &app.pool.interactive_managed(1293).unwrap().session;
     assert_eq!(session.queued, None);
+}
+
+/// The queued message is sent only after the provider run has ended and
+/// bound the conversation id, never on `Completed` while the run is still
+/// live; running the command then resumes the bound conversation.
+#[tokio::test]
+async fn interaction_queue_sends_after_run_ends_and_resumes() {
+    let (mut app, provider) = app_with_interaction(
+        "ip-queue-resume",
+        1293,
+        vec![
+            scripted_turn("working", "conv-1293"),
+            scripted_turn("done", "conv-1293"),
+        ],
+    );
+    app.dispatch_interaction_turn(1293, "first".into(), "opus".into())
+        .await;
+    refresh_view(&mut app, 1293);
+    type_and_enter(&mut app, "queued one");
+
+    // Handle the run's events one by one: the send may appear only once
+    // the conversation id is bound and no turn is streaming.
+    while let Ok(Some(evt)) =
+        tokio::time::timeout(std::time::Duration::from_millis(250), app.event_rx.recv()).await
+    {
+        app.handle_session_event(evt);
+        if !sent_turns(&app).is_empty() {
+            let session = &app.pool.interactive_managed(1293).unwrap().session;
+            assert_eq!(
+                session.agent_session_id.as_deref(),
+                Some("conv-1293"),
+                "queued turn sent before the run bound its conversation id"
+            );
+            assert_eq!(session.turn_state, TurnState::Idle);
+        }
+    }
+    assert_eq!(sent_turns(&app), vec!["queued one".to_string()]);
+
+    // Run the command the main loop would run.
+    let model = "opus".to_string();
+    app.dispatch_interaction_turn(1293, "queued one".into(), model)
+        .await;
+    pump_session_events(&mut app).await;
+    let requests = provider.requests.lock().unwrap().clone();
+    assert_eq!(requests.len(), 2);
+    assert_eq!(requests[1].prompt, "queued one");
+    assert_eq!(requests[1].resume_session_id.as_deref(), Some("conv-1293"));
 }

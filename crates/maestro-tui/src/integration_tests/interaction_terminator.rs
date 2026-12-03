@@ -158,6 +158,19 @@ async fn deferred_announcement_posts_after_streaming_turn_settles() {
         session_id,
         event: crate::session::types::StreamEvent::Completed { cost_usd: 0.01 },
     });
+    // #1293: the turn settles when the provider run ends, not on Completed.
+    assert_eq!(
+        pr_announcement_count(&mut app, session_id),
+        0,
+        "no announcement before the run ends"
+    );
+    app.handle_session_event(crate::session::manager::SessionEvent {
+        session_id,
+        event: crate::session::types::StreamEvent::Warning {
+            code: crate::session::manager::SESSION_RUN_ENDED_CODE.to_string(),
+            message: String::new(),
+        },
+    });
 
     // Announcement posted AFTER the preserved output; session still open.
     assert_eq!(pr_announcement_count(&mut app, session_id), 1);

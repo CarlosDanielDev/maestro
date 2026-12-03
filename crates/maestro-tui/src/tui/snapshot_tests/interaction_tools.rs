@@ -55,7 +55,7 @@ fn interaction_turn_tools() {
     let theme = Theme::dark();
     terminal.draw(|f| screen.draw(f, f.area(), &theme)).unwrap();
     let rendered = format!("{:?}", terminal.backend());
-    for text in ["✓ Read", "✗ Bash", "Edit  src/lib.rs", "$0.42"] {
+    for text in ["✓ Read", "✗ Bash", "Edit  src/lib.rs", "reported $0.42"] {
         assert!(rendered.contains(text), "missing {text:?}:\n{rendered}");
     }
 

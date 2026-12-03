@@ -21,7 +21,7 @@ expression: terminal.backend()
 "                            ║ /tmp/maestro/issue-42                                        ║                            "
 "                            ║ lost   local branch feat/issue-42                            ║                            "
 "                            ║ lost   unpushed commits, uncommitted files                   ║                            "
-"                            ║ kept   any remote branch or PR                               ║                            "
+"                            ║ kept   the remote branch, if pushed (no PR was created)      ║                            "
 "                            ║                                                              ║                            "
 "                            ║ Type 42 to confirm:                                          ║                            "
 "                            ║ ›                                                     0 of 2 ║                            "

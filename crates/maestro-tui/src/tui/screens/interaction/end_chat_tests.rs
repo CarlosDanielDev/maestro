@@ -77,3 +77,23 @@ fn end_chat_without_worktree_says_nothing_is_deleted() {
     assert!(dialog.contains("nothing is deleted"), "{dialog}");
     assert!(dialog.contains("Type 7 to confirm"), "{dialog}");
 }
+
+#[test]
+fn end_chat_rows_say_what_is_true_about_pr_and_queue() {
+    let mut s = InteractionScreen::test_fixture(
+        42,
+        true,
+        TurnState::Streaming,
+        Vec::new(),
+        "/tmp/maestro/issue-42",
+    );
+    s.view.queued = Some("also add tests".into());
+    s.handle_input(&ctrl_w(), InputMode::Insert);
+    let dialog = drawn(&mut s, 100, 30);
+    assert!(
+        !dialog.contains("any remote branch or PR"),
+        "no PR exists, so the dialog must not promise one is kept:\n{dialog}"
+    );
+    assert!(dialog.contains("no PR was created"), "{dialog}");
+    assert!(dialog.contains("queued message"), "{dialog}");
+}

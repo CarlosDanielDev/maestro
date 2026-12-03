@@ -30,6 +30,14 @@ pub const SESSION_SPAWNED_CODE: &str = "session_spawned";
 /// never surface it as an operator-facing warning.
 pub const SESSION_BOUND_CODE: &str = "session_bound";
 
+/// Sentinel `StreamEvent::Warning.code` sent once a provider run has
+/// returned (after [`SESSION_BOUND_CODE`] or the run's `Error`), not when it
+/// was cancelled (#1293). `Completed` arrives while the run is still live;
+/// this marks the point where a follow-up turn can resume the conversation
+/// without overlapping it. Same lifecycle-marker rules as
+/// [`SESSION_SPAWNED_CODE`].
+pub const SESSION_RUN_ENDED_CODE: &str = "run_ended";
+
 /// Events sent from a session back to the coordinator/TUI.
 #[derive(Debug, Clone)]
 pub struct SessionEvent {
@@ -316,6 +324,10 @@ impl ManagedSession {
                     }));
                 }
             }
+            let _ = provider_tx.send(AgentProviderEvent::Stream(StreamEvent::Warning {
+                code: SESSION_RUN_ENDED_CODE.to_string(),
+                message: String::new(),
+            }));
         });
 
         tokio::spawn(async move {
@@ -547,6 +559,8 @@ impl ManagedSession {
                 // controls) — the next turn simply re-inits context.
                 let _ = self.session.bind_agent_session_id(message);
             }
+            // Lifecycle marker (#1293): the interactive pipeline acts on it.
+            StreamEvent::Warning { code, .. } if code == SESSION_RUN_ENDED_CODE => {}
             StreamEvent::Warning { code, message } if code == SESSION_SPAWNED_CODE => {
                 // Non-blocking spawn handshake (see `spawn` docs): translate
                 // the synthetic Spawned marker into the Spawning → Running

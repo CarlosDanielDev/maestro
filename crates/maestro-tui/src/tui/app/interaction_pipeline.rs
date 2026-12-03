@@ -22,6 +22,7 @@ use uuid::Uuid;
 
 use super::App;
 use crate::session::interaction::{TurnEvent, TurnRecord, TurnRole, TurnState};
+use crate::session::manager::SESSION_RUN_ENDED_CODE;
 use crate::session::types::{SessionMode, SessionStatus, StreamEvent};
 use crate::tui::activity_log::LogLevel;
 
@@ -167,12 +168,13 @@ impl App {
                 let at = Utc::now();
                 if let Some(turn) = streaming_agent_turn(&mut managed.session.turns) {
                     turn.finished_at = Some(at);
-                    // 0 = not reported (`handle_event`'s rule too).
-                    turn.cost_usd = (cost_usd.is_finite() && *cost_usd > 0.0).then_some(*cost_usd);
+                    turn.cost_usd = super::interaction_turn_fold::reported_cost(*cost_usd);
                 }
-                managed.session.turn_state = TurnState::Idle;
-                queued = managed.session.queued.take();
-                Some(TurnEvent::TurnFinished { at })
+                Some(TurnEvent::TurnFinished { at }) // still Streaming: see `end_run`
+            }
+            StreamEvent::Warning { code, .. } if code == SESSION_RUN_ENDED_CODE => {
+                queued = super::interaction_turn_fold::end_run(&mut managed.session);
+                None
             }
             StreamEvent::Error { message } => {
                 let at = Utc::now();

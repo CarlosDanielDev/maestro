@@ -116,9 +116,11 @@ fn header_line(
 
 /// Build the card footer `╰───╯` spanning `card_width`. Emitted for every
 /// card, streaming or settled, so a card in progress is never an open box.
-/// A finished turn with a reported cost carries it: `╰─ $0.42 ───╯` (#1293).
+/// A finished turn with a reported cost carries it: `╰─ reported $0.42 ─╯`
+/// (#1293). "reported": it is the provider's `Completed` number, and whether
+/// that is per turn or a running total on `--resume` is not verified.
 fn footer_line(card_width: usize, border: Style, cost_usd: Option<f64>) -> Line<'static> {
-    let label = cost_usd.map(|c| format!("─ ${c:.2} ")).unwrap_or_default();
+    let label = (cost_usd.map(|c| format!("─ reported ${c:.2} "))).unwrap_or_default();
     let fill = card_width.saturating_sub(2 + label.chars().count());
     Line::from(Span::styled(
         format!("╰{label}{}╯", "─".repeat(fill)),

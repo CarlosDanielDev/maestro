@@ -195,11 +195,16 @@ impl super::InteractionScreen {
             }
             rows.push(("lost".into(), "unpushed commits, uncommitted files".into()));
         }
-        let kept = match self.view.pr_linked {
-            Some(pr) => format!("PR #{pr} and the remote branch"),
-            None => "any remote branch or PR".to_string(),
-        };
-        rows.push(("kept".into(), kept));
+        if self.view.queued.is_some() {
+            rows.push(("lost".into(), "the queued message (not sent)".into()));
+        }
+        rows.push(match self.view.pr_linked {
+            Some(pr) => ("kept".into(), format!("PR #{pr} and its remote branch")),
+            None => (
+                "kept".into(),
+                "the remote branch, if pushed (no PR was created)".into(),
+            ),
+        });
         TypedConfirm::new("End chat?", self.issue_number.to_string(), "end chat", rows)
     }
 }

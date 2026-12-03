@@ -61,7 +61,10 @@ fn quit_modal_text_matches_teardown() {
         if wipes {
             assert!(drawn.contains("/tmp/maestro/issue-42"), "{drawn}");
             assert!(drawn.contains("local branch feat/issue-42"), "{drawn}");
-            assert!(drawn.contains("any remote branch or PR"), "{drawn}");
+            assert!(
+                drawn.contains("the remote branch, if pushed (no PR was created)"),
+                "{drawn}"
+            );
             assert!(drawn.contains("unpushed commits"), "{drawn}");
         } else {
             assert!(drawn.contains("nothing is deleted"), "{drawn}");
@@ -89,7 +92,10 @@ fn quit_modal_fits_80x24_with_long_path() {
         drawn.contains("local branch maestro/issue-1242"),
         "branch:\n{drawn}"
     );
-    assert!(drawn.contains("any remote branch or PR"), "{drawn}");
+    assert!(
+        drawn.contains("the remote branch, if pushed (no PR was created)"),
+        "{drawn}"
+    );
     assert!(drawn.contains("Type 1242 to confirm"), "{drawn}");
     assert!(drawn.contains("Esc"), "the way out:\n{drawn}");
 }
