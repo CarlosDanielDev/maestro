@@ -67,14 +67,28 @@ mod tests {
     use crate::tui::clipboard::testing::MockClipboard;
     use crate::tui::ds::palette::{self, PaletteState};
     use crate::tui::navigation::registry::registry;
-    use crate::tui::widgets::input::InputConfig;
+    use crate::tui::screens::prompt_input::{ClipboardContent, ClipboardProvider};
+    use crate::tui::widgets::input::{InputClipboard, InputConfig};
     use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
     /// Test-only setup: no real screen has the clipboard on yet (#968–#972
     /// opt in), so the field is built here with a fake writer.
+    /// Read side: `copy input` never reads.
+    struct NoRead;
+
+    impl ClipboardProvider for NoRead {
+        fn read(&self) -> ClipboardContent {
+            ClipboardContent::Empty
+        }
+    }
+
     fn field(clipboard: bool, text: &str, writer: &MockClipboard) -> Input {
-        Input::multi_line(InputConfig::new().clipboard(clipboard).initial(text))
-            .with_writer(Box::new(writer.clone()))
+        let mut input = Input::multi_line(InputConfig::new().clipboard(clipboard).initial(text));
+        input.set_clipboard(InputClipboard::new(
+            Box::new(NoRead),
+            Box::new(writer.clone()),
+        ));
+        input
     }
 
     fn lists_copy_input(entries: &[Entry]) -> bool {

@@ -77,15 +77,6 @@ impl Input {
     }
 }
 
-#[cfg(test)]
-impl Input {
-    /// Test seam (#1648): keep the system reader, fake the writer.
-    pub(crate) fn with_writer(mut self, writer: Box<dyn Clipboard>) -> Self {
-        self.clipboard = InputClipboard::new(Box::new(prompt_input::SystemClipboard), writer);
-        self
-    }
-}
-
 /// Clean pasted text (bracketed paste or Ctrl+V) before it reaches the
 /// buffer: strip ANSI escape sequences whole (`\x1b[31mred` -> `red`), then
 /// the shared wizard paste sanitizer. `strip_ansi` also drops TAB and CR, so
