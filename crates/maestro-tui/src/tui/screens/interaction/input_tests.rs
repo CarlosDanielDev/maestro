@@ -35,7 +35,8 @@ fn interaction_editor_is_input() {
     assert!(!editor.is_single_line(), "the composer keeps newlines");
     assert!(editor.clipboard_on(), "Ctrl+V and palette copy are on");
     assert_eq!(editor.placeholder(), "Type a prompt to begin…");
-    // The ⌃K palette's `copy input` reaches the composer (#1648).
+    // `focused_input` returns the composer. Not reachable from the ⌃K
+    // palette yet: this screen is always Insert, so ⌃K never opens it.
     let focused = s.focused_input().expect("composer is the focused field");
     assert!(std::ptr::eq(focused, editor));
 }

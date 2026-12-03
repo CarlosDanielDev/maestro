@@ -71,8 +71,8 @@ mod tests {
     use crate::tui::widgets::input::{InputClipboard, InputConfig};
     use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
-    /// Test-only setup: no real screen has the clipboard on yet (#968–#972
-    /// opt in), so the field is built here with a fake writer.
+    /// Test-only setup: the field is built here with a fake writer, so the
+    /// test needs no real screen or system clipboard.
     /// Read side: `copy input` never reads.
     struct NoRead;
 

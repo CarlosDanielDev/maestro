@@ -36,7 +36,8 @@ impl InputClipboard {
     /// backend. The read adapter has no text-only read: it tries the image
     /// first and saves an image to a temp PNG before returning it, so Ctrl+V
     /// on an image clipboard leaves that file behind and inserts nothing.
-    /// No site turns the flag on yet; a text-only read is a follow-up.
+    /// The Interaction composer turns the flag on (#970), so this gap is
+    /// live there; a text-only read is a follow-up.
     pub(crate) fn read_text(&self) -> Option<String> {
         match self.reader.read() {
             ClipboardContent::Text(text) => Some(text),
