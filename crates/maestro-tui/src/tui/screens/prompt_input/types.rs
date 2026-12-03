@@ -1,6 +1,7 @@
 use crate::tui::navigation::focus::{FocusId, FocusRing};
-use ratatui::style::Style;
-use ratatui_textarea::TextArea;
+use crate::tui::widgets::input::highlight::HighlightSet;
+use crate::tui::widgets::input::{Input, InputConfig};
+use crossterm::event::Event;
 use std::path::PathBuf;
 
 /// Result of reading the system clipboard.
@@ -70,7 +71,7 @@ fn save_clipboard_image(img: &arboard::ImageData) -> Option<PathBuf> {
 }
 
 pub struct PromptInputScreen {
-    pub(crate) editor: TextArea<'static>,
+    pub(crate) editor: Input,
     pub(crate) image_paths: Vec<String>,
     pub(crate) focus_ring: FocusRing,
     pub(crate) image_path_input: String,
@@ -101,7 +102,7 @@ pub struct PromptInputScreen {
 impl PromptInputScreen {
     /// Get the current editor text as a single string.
     pub fn editor_text(&self) -> String {
-        self.editor.lines().join("\n")
+        self.editor.text()
     }
 
     /// Backward-compatible accessor for tests and external code.
@@ -120,20 +121,7 @@ impl PromptInputScreen {
 
     /// Replace editor content with new text, cursor at end.
     pub fn set_editor_text(&mut self, text: &str) {
-        let lines: Vec<String> = if text.is_empty() {
-            vec![String::new()]
-        } else {
-            text.lines().map(String::from).collect()
-        };
-        self.editor = TextArea::new(lines);
-        self.editor.set_cursor_line_style(Style::default());
-        // Move cursor to end of text
-        let last_row = self.editor.lines().len().saturating_sub(1);
-        let last_col = self.editor.lines().last().map(|l| l.len()).unwrap_or(0);
-        self.editor.move_cursor(ratatui_textarea::CursorMove::Jump(
-            last_row as u16,
-            last_col as u16,
-        ));
+        self.editor.set_text(text);
     }
 }
 
@@ -148,9 +136,13 @@ impl PromptInputScreen {
     pub const INTERACTION_PANE: FocusId = FocusId("prompt:interaction");
 
     pub fn with_clipboard(clipboard: Box<dyn ClipboardProvider>) -> Self {
-        let mut editor = TextArea::default();
-        editor.set_cursor_line_style(Style::default());
-        editor.set_placeholder_text("Type your prompt here...");
+        // Clipboard off: Ctrl+V stays with the screen (`paste_from_clipboard`)
+        // because the Input's own paste drops images.
+        let editor = Input::multi_line(
+            InputConfig::new()
+                .placeholder("Type your prompt here...")
+                .highlight(HighlightSet::ALL),
+        );
         Self {
             editor,
             image_paths: Vec::new(),
@@ -243,21 +235,21 @@ impl PromptInputScreen {
     /// and never become `KeyCode::Enter` submit events. Shared by the
     /// `Ctrl+V` clipboard path and the bracketed-paste event arm.
     ///
-    /// Unicode control chars (C0 + C1 + DEL) are stripped before insert —
-    /// only `\n` and `\t` are preserved — so ANSI colour codes in a pasted
-    /// terminal dump don't survive into the textarea or the prompt payload
-    /// shipped to the model.
+    /// The editor path is cleaned by the `Input` itself (ANSI sequences
+    /// stripped whole, then the shared paste sanitizer; `\n` and `\t`
+    /// kept). An image path drops every control char.
     pub fn paste_text(&mut self, text: &str) {
-        let sanitized = Self::sanitize_paste(text);
-        if sanitized.is_empty() {
-            return;
-        }
         if self.is_prompt_editor_focused() {
-            self.editor.insert_str(&sanitized);
-            self.status_message = Some(Self::STATUS_PASTED_TEXT.to_string());
-            self.history_cursor = None;
-            self.refresh_detected_refs();
+            if self.editor.input(Event::Paste(text.to_string())) {
+                self.status_message = Some(Self::STATUS_PASTED_TEXT.to_string());
+                self.history_cursor = None;
+                self.refresh_detected_refs();
+            }
         } else if self.is_image_list_focused() {
+            let sanitized = Self::sanitize_path(text);
+            if sanitized.is_empty() {
+                return;
+            }
             self.status_message = Some(format!("Pasted path: {}", sanitized));
             self.image_paths.push(sanitized);
         }
@@ -265,7 +257,7 @@ impl PromptInputScreen {
 
     const STATUS_PASTED_TEXT: &'static str = "Pasted text into prompt";
 
-    fn sanitize_paste(text: &str) -> String {
+    fn sanitize_path(text: &str) -> String {
         text.chars()
             .filter(|&c| c == '\n' || c == '\t' || !c.is_control())
             .collect()

@@ -96,9 +96,8 @@ fn up_on_multiline_prompt_moves_cursor_not_history() {
 fn down_on_multiline_prompt_moves_cursor_not_history() {
     let mut screen = screen_with_history(&["old"]);
     screen.set_editor_text("line one\nline two");
-    screen
-        .editor
-        .move_cursor(ratatui_textarea::CursorMove::Jump(0, 0));
+    // Up on the Input itself (not the screen, which would browse history).
+    screen.editor.input(key_event(KeyCode::Up));
     assert_eq!(screen.editor.cursor().0, 0, "precondition: cursor on row 0");
     screen.handle_input(&key_event(KeyCode::Down), InputMode::Normal);
     assert!(screen.history_cursor.is_none(), "no history navigation");
