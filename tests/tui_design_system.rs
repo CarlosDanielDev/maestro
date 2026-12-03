@@ -196,8 +196,8 @@ fn screens_use_theme_colors_only() {
 /// check is `rg 'ConcentricLayout|radial'` over that tree).
 #[test]
 fn palette_has_no_radial_entry() {
-    let path = root().join("crates/maestro-tui/src/tui/navigation/registry_screens.rs");
-    let text = fs::read_to_string(&path).expect("registry_screens.rs");
+    let path = root().join("crates/maestro-tui/src/tui/navigation/registry_palette.rs");
+    let text = fs::read_to_string(&path).expect("registry_palette.rs");
     let start = text
         .find("pub const PALETTE_COMMANDS")
         .expect("PALETTE_COMMANDS");

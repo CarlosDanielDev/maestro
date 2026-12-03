@@ -6,6 +6,7 @@
 //! (headless, WSL without a display) reads as `Unavailable` / a write error,
 //! and both are a silent no-op here.
 
+use super::Input;
 use crate::tui::clipboard::{self, Clipboard};
 use crate::tui::screens::prompt_input::{self, ClipboardContent, ClipboardProvider};
 use crate::tui::screens::wizard_fields::{collapse_newlines_to_space, sanitize_paste};
@@ -53,6 +54,26 @@ impl InputClipboard {
             return;
         }
         let _ = self.writer.write(text);
+    }
+}
+
+impl Input {
+    /// Whether this field uses the clipboard ([`super::InputConfig::clipboard`]).
+    pub fn clipboard_on(&self) -> bool {
+        self.clipboard_on
+    }
+
+    /// The ⌃K palette's `copy input` (#1648): put the whole buffer on the
+    /// clipboard through the writer. `Ok(chars copied)`; `Err` when there
+    /// is no backend. An empty buffer copies nothing (`Ok(0)`), so the
+    /// clipboard is never wiped.
+    pub(crate) fn copy_all(&self) -> anyhow::Result<usize> {
+        let text = self.text();
+        if text.is_empty() {
+            return Ok(0);
+        }
+        self.clipboard.writer.write(&text)?;
+        Ok(text.chars().count())
     }
 }
 
