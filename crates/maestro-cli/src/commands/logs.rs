@@ -1,4 +1,3 @@
-use crate::session;
 use crate::session::logger::SessionLogger;
 use std::io::Write;
 
@@ -13,16 +12,14 @@ fn run(
     export: Option<String>,
     out: &mut impl Write,
 ) -> anyhow::Result<()> {
-    if let Some(session_id_str) = session {
-        let session_id: uuid::Uuid = session_id_str
-            .parse()
-            .map_err(|_| anyhow::anyhow!("Invalid session ID: {}", session_id_str))?;
+    if let Some(query) = session {
+        let session_id = resolve_session(logger, &query)?;
         let content = logger.read_log(session_id)?;
 
         if export.as_deref() == Some("json") {
             let lines: Vec<&str> = content.lines().collect();
             let json = serde_json::json!({
-                "session_id": mask_session_id(&session_id_str),
+                "session_id": session_id.to_string(),
                 "lines": lines,
             });
             writeln!(out, "{}", serde_json::to_string_pretty(&json)?)?;
@@ -41,7 +38,7 @@ fn run(
                 .iter()
                 .map(|l| {
                     serde_json::json!({
-                        "session_id": mask_session_id(&l.session_id.to_string()),
+                        "session_id": l.session_id,
                         "size_bytes": l.size_bytes,
                         "path": l.path.display().to_string(),
                     })
@@ -55,7 +52,7 @@ fn run(
                 writeln!(
                     out,
                     "{:<40} {:>10}",
-                    mask_session_id(&log.session_id.to_string()),
+                    log.session_id,
                     format_bytes(log.size_bytes)
                 )?;
             }
@@ -73,14 +70,25 @@ fn render_log(content: &str) -> String {
     crate::util::sanitize::strip_ansi(content)
 }
 
-fn mask_session_id(session_id: &str) -> String {
-    const VISIBLE_PREFIX: usize = 8;
-    if session_id.len() <= VISIBLE_PREFIX {
-        return "********".to_string();
+/// Accepts a full session UUID or a unique prefix of a listed log's id, so
+/// any id `maestro logs` prints can be passed back to `--session` (#1679).
+fn resolve_session(logger: &SessionLogger, query: &str) -> anyhow::Result<uuid::Uuid> {
+    if let Ok(id) = query.parse() {
+        return Ok(id);
     }
-
-    let prefix = &session_id[..VISIBLE_PREFIX];
-    format!("{prefix}********************************")
+    let prefix = query.to_ascii_lowercase();
+    let logs = logger.list_logs()?;
+    let mut matches = logs.iter().filter(|l| l.session_id.starts_with(&prefix));
+    match (matches.next(), matches.next()) {
+        (Some(log), None) => log
+            .session_id
+            .parse()
+            .map_err(|_| anyhow::anyhow!("Invalid session ID: {}", log.session_id)),
+        (Some(_), Some(_)) => {
+            anyhow::bail!("Session ID prefix {query} is ambiguous; add more characters")
+        }
+        _ => anyhow::bail!("No session log matches: {query}"),
+    }
 }
 
 fn format_bytes(bytes: u64) -> String {
@@ -127,7 +135,11 @@ mod tests {
     fn logger_with_two_logs() -> (tempfile::TempDir, SessionLogger) {
         let dir = tempfile::tempdir().unwrap();
         for id in [ID_A, ID_B] {
-            std::fs::write(dir.path().join(format!("{id}.log")), format!("log of {id}\n")).unwrap();
+            std::fs::write(
+                dir.path().join(format!("{id}.log")),
+                format!("log of {id}\n"),
+            )
+            .unwrap();
         }
         let logger = SessionLogger::new(dir.path().to_path_buf());
         (dir, logger)
@@ -186,10 +198,9 @@ mod tests {
         assert_eq!(list[0]["session_id"], ID_A);
         assert_eq!(list[1]["session_id"], ID_B);
 
-        let one: serde_json::Value = serde_json::from_str(
-            &run_to_string(&logger, Some("11112222"), Some("json")).unwrap(),
-        )
-        .unwrap();
+        let one: serde_json::Value =
+            serde_json::from_str(&run_to_string(&logger, Some("11112222"), Some("json")).unwrap())
+                .unwrap();
         assert_eq!(one["session_id"], ID_B);
     }
 }
