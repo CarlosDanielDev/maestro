@@ -94,3 +94,68 @@ fn prompt_launch_passes_image_paths() {
     let recorded = app.prompt_history.entries().last().expect("history entry");
     assert_eq!(recorded.session_id, Some(session.id));
 }
+
+/// #1662: the Run settings Mode reaches the queued prompt session.
+#[test]
+fn prompt_launch_applies_mode() {
+    use crate::session::types::SessionMode;
+    use crate::tui::widgets::launch_dialog::LaunchMode;
+    let mut app = crate::tui::make_test_app("maestro-1662-prompt-mode");
+    let dir = tempfile::TempDir::new().unwrap();
+    app.prompt_history =
+        crate::state::prompt_history::PromptHistoryStore::new(dir.path().join("history.json"), 10);
+    for (mode, session_mode) in [
+        (LaunchMode::Autonomous, SessionMode::OneShot),
+        (LaunchMode::ChatUntilPr, SessionMode::Interactive),
+        (LaunchMode::ChatOpen, SessionMode::Interactive),
+    ] {
+        let (produce_pr, interaction) = mode.flags();
+        launch_prompt_session(
+            &mut app,
+            PromptSessionConfig {
+                prompt: "go".into(),
+                image_paths: vec![],
+                agent_id: None,
+                produce_pr,
+                interaction,
+            },
+        );
+        let session = app.pending_session_launches.last().unwrap();
+        assert_eq!(session.session_mode, session_mode, "{mode:?}");
+        assert_eq!(session.produce_pr, produce_pr, "{mode:?}");
+    }
+}
+
+/// #1662: the one-PR launch carries the chosen Mode to the session it queues.
+#[test]
+fn unified_launch_applies_mode() {
+    use crate::session::types::SessionMode;
+    use crate::tui::widgets::launch_dialog::LaunchMode;
+    let mut app = crate::tui::make_test_app("maestro-1662-unified-mode");
+    let issue = |number: u64| crate::provider::types::Issue {
+        number,
+        title: format!("Issue {number}"),
+        body: String::new(),
+        labels: Vec::new(),
+        state: "open".to_string(),
+        html_url: format!("https://github.com/owner/repo/issues/{number}"),
+        milestone: None,
+        assignees: Vec::new(),
+    };
+    for (mode, session_mode) in [
+        (LaunchMode::Autonomous, SessionMode::OneShot),
+        (LaunchMode::ChatUntilPr, SessionMode::Interactive),
+        (LaunchMode::ChatOpen, SessionMode::Interactive),
+    ] {
+        app.handle_data_event(app::TuiDataEvent::UnifiedIssues(
+            Ok(vec![issue(10), issue(11)]),
+            Some("go".into()),
+            None,
+            mode.flags(),
+        ));
+        let session = app.pending_session_launches.last().unwrap();
+        assert_eq!(session.issue_numbers, vec![10, 11]);
+        assert_eq!(session.session_mode, session_mode, "{mode:?}");
+        assert_eq!(session.produce_pr, mode.flags().0, "{mode:?}");
+    }
+}

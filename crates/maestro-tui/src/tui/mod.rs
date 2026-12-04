@@ -537,6 +537,7 @@ async fn event_loop(
                     let issue_numbers: Vec<u64> = config.issues.iter().map(|(n, _)| *n).collect();
                     let custom_prompt = config.custom_prompt.clone();
                     let agent_id = config.agent_id;
+                    let flags = (config.produce_pr, config.interaction);
                     let provider_config = provider_config_from_app(app);
                     tokio::spawn(async move {
                         let result = with_provider(provider_config, |client| async move {
@@ -559,6 +560,7 @@ async fn event_loop(
                             result,
                             custom_prompt,
                             agent_id,
+                            flags,
                         ));
                     });
                 }

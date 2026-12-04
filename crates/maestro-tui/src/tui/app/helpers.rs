@@ -45,8 +45,9 @@ pub(crate) fn launch_prompt_session(app: &mut crate::tui::app::App, config: Prom
 }
 
 /// The session a Run prompt launch starts: the agent's model, the default
-/// session mode, and the attached images as image paths (#1271), so the
-/// pool copies them into the worktree.
+/// agent mode (orchestrator / vibe), the launch Mode chosen in Run settings
+/// (#1662), and the attached images as image paths (#1271), so the pool
+/// copies them into the worktree.
 fn build_prompt_session(app: &crate::tui::app::App, config: PromptSessionConfig) -> Session {
     let agent_id = config
         .agent_id
@@ -65,10 +66,22 @@ fn build_prompt_session(app: &crate::tui::app::App, config: PromptSessionConfig)
         .iter()
         .map(std::path::PathBuf::from)
         .collect();
-    Session::new(config.prompt, model, mode, None, None)
+    let session = Session::new(config.prompt, model, mode, None, None)
         .with_mode_config(mode_config)
         .with_agent_id(Some(agent_id))
-        .with_image_paths(images)
+        .with_image_paths(images);
+    with_launch_flags(session, (config.produce_pr, config.interaction))
+}
+
+/// Apply the launch dialog's Mode, as `LaunchMode::flags()` gives it
+/// (`(produce_pr, interaction)`), to a session about to be queued (#1662).
+pub(crate) fn with_launch_flags(
+    mut session: Session,
+    (produce_pr, interaction): (bool, bool),
+) -> Session {
+    session.produce_pr = produce_pr;
+    session.session_mode = crate::session::types::SessionMode::from(interaction);
+    session
 }
 
 pub(crate) fn session_label(session: &Session) -> String {
