@@ -604,7 +604,7 @@ maestro/
 │   │       │   ├── keymap_tests.rs        # Unit tests for `classify()` covering all intents × state combinations  [Issue #738]
 │   │       │   ├── lifecycle.rs           # Terminator UI flow: `WorktreeTeardownPort` + `Clock` seams; `on_terminator_signaled`, `drain_queued_terminator`, `fire_terminator`, `poll_auto_nav`; `#[cfg(test)] MockTeardown` + `FakeClock`  [Issue #741]
 │   │       │   ├── terminator_tests.rs    # Unit tests for the terminator UI lifecycle: idle-success, streaming-deferred, teardown-failure, userquit-before-terminator paths  [Issue #741]
-│   │       │   ├── turn.rs                # Turn lifecycle: `begin_turn`, `handle_quit_modal`; `apply_turn_event` and `push_turn` removed in #950 (pipeline writes turns to `Session.turns`); deferred `drain_queued_terminator` call on `TurnFinished`  [Issue #738, #741, #950]
+│   │       │   ├── turn.rs                # Turn lifecycle: `begin_turn`, `handle_end_chat_key` (#1293); `apply_turn_event` and `push_turn` removed in #950 (pipeline writes turns to `Session.turns`); deferred `drain_queued_terminator` call on `TurnFinished`  [Issue #738, #741, #950]
 │   │       │   ├── input.rs               # Render helpers: locked input pane, greyed Ctrl+P keybar, quit-confirm modal, terminated banner  [Issue #738]
 │   │       │   ├── input_tests.rs         # Composer on the canonical `Input`: streaming lock, paste guards, highlight render  [Issue #970]
 │   │       │   ├── history.rs             # Transcript history rendering helpers  [Issue #738]
@@ -1275,7 +1275,7 @@ Edges to cut: TUI → `commands::setup` / `commands::agent_provider_map`; CLI �
 | `src/tui/screens/interaction/keymap_tests.rs` | Unit tests for `classify()` covering all `InteractionIntent` variants × state combinations (Issue #738) |
 | `src/tui/screens/interaction/lifecycle.rs` | Terminator UI flow: `WorktreeTeardownPort` + `Clock` seams; `on_terminator_signaled`, `drain_queued_terminator`, `fire_terminator`, `poll_auto_nav`; `#[cfg(test)] MockTeardown` + `FakeClock` (Issue #741) |
 | `src/tui/screens/interaction/terminator_tests.rs` | Unit tests for the terminator UI lifecycle: idle-success, streaming-deferred, teardown-failure, userquit-before-terminator paths (Issue #741) |
-| `src/tui/screens/interaction/turn.rs` | Turn lifecycle: `begin_turn`, `handle_quit_modal`, `apply_turn_event`; deferred `drain_queued_terminator` call on `TurnFinished` (Issue #738, #741) |
+| `src/tui/screens/interaction/turn.rs` | Turn lifecycle: `begin_turn`, `handle_end_chat_key` (#1293), `apply_turn_event`; deferred `drain_queued_terminator` call on `TurnFinished` (Issue #738, #741) |
 | `src/tui/screens/interaction/input.rs` | Render helpers: locked input pane while turn is running, greyed Ctrl+P keybar, quit-confirm modal overlay, terminated banner (Issue #738) |
 | `src/tui/screens/interaction/input_tests.rs` | Tests for the composer on the canonical `Input`: type, streaming lock, paste guards, highlight render (Issue #970) |
 | `src/tui/screens/interaction/history.rs` | Transcript history rendering helpers (Issue #738) |

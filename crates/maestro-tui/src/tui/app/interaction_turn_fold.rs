@@ -1,7 +1,8 @@
 //! #1293 additions to the interactive pipeline, split from
 //! `interaction_pipeline.rs` (file-size budget): tool calls on the chat
 //! transcript (`StreamEvent::ToolUse` adds a running call to the streaming
-//! agent turn, `ToolResult` settles the newest running call of that tool),
+//! agent turn, `ToolResult` settles the oldest running call of that tool,
+//! or the oldest running call when the result names none),
 //! and closing a turn on `Completed` with the cost the provider reported.
 
 use super::interaction_pipeline::streaming_agent_turn;
@@ -34,8 +35,18 @@ pub(super) fn fold_tool_event(turns: &mut [TurnRecord], event: &StreamEvent) {
             });
         }
         StreamEvent::ToolResult { tool, is_error } => {
-            let call = (turn.tools.iter_mut().rev())
-                .find(|c| c.status == ToolStatus::Running && c.name == *tool);
+            // Results carry no tool-use id here, and Claude's carry no name
+            // either (`"unknown"` / empty). Results come back in call order,
+            // so settle the oldest running call of that name, else the
+            // oldest running call.
+            let running = |c: &&mut ToolCall| c.status == ToolStatus::Running;
+            let same_name = turn
+                .tools
+                .iter()
+                .any(|c| c.status == ToolStatus::Running && c.name == *tool);
+            let call = (turn.tools.iter_mut())
+                .filter(running)
+                .find(|c| !same_name || c.name == *tool);
             if let Some(call) = call {
                 call.status = if *is_error {
                     ToolStatus::Err

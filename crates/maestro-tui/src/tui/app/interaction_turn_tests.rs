@@ -138,3 +138,86 @@ async fn interaction_tool_calls_fold_into_turn() {
         ]
     );
 }
+
+fn tool_use(tool: &str, command: &str) -> StreamEvent {
+    StreamEvent::ToolUse {
+        tool: tool.into(),
+        file_path: None,
+        command_preview: Some(command.into()),
+        subagent_name: None,
+    }
+}
+
+fn tool_result(tool: &str, is_error: bool) -> StreamEvent {
+    StreamEvent::ToolResult {
+        tool: tool.into(),
+        is_error,
+    }
+}
+
+/// Run one scripted turn of `events` and return `(arg, status)` per call.
+async fn fold_calls(name: &str, mut events: Vec<StreamEvent>) -> Vec<(String, ToolStatus)> {
+    events.push(StreamEvent::Completed { cost_usd: 0.01 });
+    let turn = ScriptedTurn {
+        events,
+        end: ScriptedEnd::Ok {
+            exit_code: Some(0),
+            session_id: Some("conv-1293"),
+        },
+    };
+    let (mut app, _provider) = app_with_interaction(name, 1293, vec![turn]);
+    app.dispatch_interaction_turn(1293, "go".into(), "opus".into())
+        .await;
+    pump_session_events(&mut app).await;
+    let session = &app.pool.interactive_managed(1293).unwrap().session;
+    (session.turns[1].tools.iter())
+        .map(|t| (t.arg.clone(), t.status))
+        .collect()
+}
+
+/// Claude's results carry no tool name (`tool: "unknown"` from the PTY
+/// parser, empty from headless): each result settles the oldest running
+/// call, so every row ends ✓ or ✗, never `(no result)`.
+#[tokio::test]
+async fn interaction_tool_result_without_name_settles_oldest_call() {
+    let calls = fold_calls(
+        "ip-tools-unknown",
+        vec![
+            tool_use("Read", "src/main.rs"),
+            tool_use("Bash", "cargo test"),
+            tool_result("unknown", false),
+            tool_result("", true),
+        ],
+    )
+    .await;
+    assert_eq!(
+        calls,
+        vec![
+            ("src/main.rs".to_string(), ToolStatus::Ok),
+            ("cargo test".to_string(), ToolStatus::Err),
+        ]
+    );
+}
+
+/// Parallel calls of the same tool: results come back in call order, so the
+/// first result (an error) lands on the first call, not the newest.
+#[tokio::test]
+async fn interaction_parallel_same_name_results_land_in_order() {
+    let calls = fold_calls(
+        "ip-tools-parallel",
+        vec![
+            tool_use("Bash", "cargo test"),
+            tool_use("Bash", "cargo clippy"),
+            tool_result("Bash", true),
+            tool_result("Bash", false),
+        ],
+    )
+    .await;
+    assert_eq!(
+        calls,
+        vec![
+            ("cargo test".to_string(), ToolStatus::Err),
+            ("cargo clippy".to_string(), ToolStatus::Ok),
+        ]
+    );
+}
