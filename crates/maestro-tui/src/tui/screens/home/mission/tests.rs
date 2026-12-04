@@ -119,3 +119,48 @@ fn a_disabled_action_is_inert_by_letter_and_by_enter() {
     s.action_selected = index_of('h');
     assert_eq!(s.handle_key(KeyCode::Enter, 0, &gate), MissionCommand::None);
 }
+
+/// #1678: `S` on Home opens Settings, and Home's help lists it.
+#[test]
+fn home_s_opens_settings() {
+    use crate::tui::navigation::keymap::KeymapProvider;
+    let mut s = MissionControl::default();
+    assert_eq!(
+        s.handle_key(KeyCode::Char('S'), 0, &OPEN),
+        MissionCommand::Push(TuiMode::Settings)
+    );
+    let help = crate::tui::screens::LandingScreen::new().keybindings();
+    assert!(
+        help.iter()
+            .flat_map(|g| g.bindings.iter())
+            .any(|b| b.key == "S" && b.description == "Settings"),
+        "Home help has no `S  Settings` row"
+    );
+}
+
+/// #1678: Home draws and runs `ACTION_GROUPS`, but labels and targets come
+/// from `MENU_ITEMS`. Every menu letter but Quit (a global) must be drawn,
+/// every drawn letter must have a menu entry, and Settings keeps the same
+/// letter as on the Dashboard (`QUICK_ACTIONS`).
+#[test]
+fn home_key_tables_in_sync() {
+    use crate::tui::screens::landing::MENU_ITEMS;
+    let drawn: Vec<char> = ACTION_GROUPS.iter().flat_map(|(_, k)| k.iter().copied()).collect();
+    let menu: Vec<char> = MENU_ITEMS
+        .iter()
+        .map(|i| i.shortcut)
+        .filter(|c| *c != 'q')
+        .collect();
+    for c in &menu {
+        assert!(drawn.contains(c), "MENU_ITEMS `{c}` is not in ACTION_GROUPS");
+    }
+    assert_eq!(actions().len(), drawn.len(), "a drawn letter has no MENU_ITEMS entry");
+    let dashboard = super::super::QUICK_ACTIONS
+        .iter()
+        .find(|(_, _, d)| {
+            matches!(d, super::super::QuickActionDispatch::Push(TuiMode::Settings))
+        })
+        .map(|(_, k, _)| *k);
+    let home = actions().iter().find(|a| a.mode == TuiMode::Settings).map(|a| a.key);
+    assert_eq!(home, dashboard, "Settings letter differs between Home and Dashboard");
+}
