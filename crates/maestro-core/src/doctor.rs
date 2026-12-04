@@ -596,7 +596,7 @@ fn check_provider_matches_remote(configured: ProviderKind) -> CheckResult {
 
 fn check_config_exists() -> CheckResult {
     if std::path::Path::new("maestro.toml").exists() {
-        build_config_result(Config::find_and_load().map(|_| ()))
+        build_config_result(Config::load_with_unknown_keys(Path::new("maestro.toml")).map(|(_, u)| u))
     } else {
         CheckResult::fail(
             "maestro.toml",
@@ -607,9 +607,9 @@ fn check_config_exists() -> CheckResult {
 }
 
 /// Build the `maestro.toml` row from a load attempt.
-fn build_config_result(loaded: anyhow::Result<()>) -> CheckResult {
+fn build_config_result(loaded: anyhow::Result<Vec<String>>) -> CheckResult {
     match loaded {
-        Ok(()) => CheckResult::pass("maestro.toml", "found and valid", CheckSeverity::Required),
+        Ok(_unknown) => CheckResult::pass("maestro.toml", "found and valid", CheckSeverity::Required),
         Err(e) => CheckResult::fail(
             "maestro.toml",
             format!("found but invalid — {e:#}"),
@@ -1421,7 +1421,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("maestro.toml");
         std::fs::write(&path, "[project]\nrepo = \"a/b\"\n[sessions\x1b[31m\n").unwrap();
-        let result = build_config_result(crate::config::Config::load(&path).map(|_| ()));
+        let result = build_config_result(crate::config::Config::load_with_unknown_keys(&path).map(|(_, u)| u));
         assert!(result.message.contains('\x1b'), "precondition: {result:?}");
 
         let report = DoctorReport {
@@ -1450,12 +1450,34 @@ mod tests {
     }
 
     #[test]
+    fn doctor_warns_on_unknown_keys() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("maestro.toml");
+        std::fs::write(
+            &path,
+            "[project]\nrepo = \"a/b\"\n[sessions]\nmax_concurent = 3\n[budget]\nper_session_usd = 5.0\ntotal_usd = 50.0\nalert_threshold_pct = 80\n[notifications]\n",
+        )
+        .unwrap();
+
+        let result = build_config_result(
+            crate::config::Config::load_with_unknown_keys(&path).map(|(_, u)| u),
+        );
+
+        assert_eq!(result.symbol(), "WARN", "{result:?}");
+        assert!(
+            result.message.contains("sessions.max_concurent"),
+            "{}",
+            result.message
+        );
+    }
+
+    #[test]
     fn invalid_config_row_shows_full_error_chain() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("maestro.toml");
         std::fs::write(&path, "[project]\nrepo = \"a/b\"\n[sessions\n").unwrap();
 
-        let result = build_config_result(crate::config::Config::load(&path).map(|_| ()));
+        let result = build_config_result(crate::config::Config::load_with_unknown_keys(&path).map(|(_, u)| u));
 
         assert!(!result.passed);
         assert!(result.message.contains("parsing"), "{}", result.message);
