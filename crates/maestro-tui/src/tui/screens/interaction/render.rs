@@ -91,9 +91,9 @@ impl InteractionScreen {
                 input_area,
                 theme,
                 &self.editor,
-                (self.is_streaming(), self.view.run_live),
-                self.view.queued.as_deref(),
-                (spinner, &wave),
+                self.is_streaming(),
+                spinner,
+                &wave,
             );
         }
 

@@ -130,7 +130,6 @@ fn settled_view(
         turn_state: TurnState::Idle,
         settled_from: Some(settled_from),
         pr_linked,
-        ..InteractionView::default()
     }
 }
 
@@ -143,11 +142,9 @@ fn interaction_screen_streaming_locks_input() {
     let mut screen = screen(42, true, TurnState::Streaming, history);
     let terminal = render(&mut screen);
     let rendered = format!("{:?}", terminal.backend());
-    // #1293: the name is kept for its snapshot file; the composer is no
-    // longer locked mid-turn — it stays editable and says ⏎ queues.
     assert!(
-        rendered.contains("queues for after this turn"),
-        "streaming must say Enter queues:\n{rendered}"
+        rendered.contains("locked"),
+        "streaming must show a locked input pane:\n{rendered}"
     );
     with_time_mask(|| assert_snapshot!(terminal.backend()));
 }

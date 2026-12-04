@@ -16,16 +16,13 @@ use crossterm::event::{KeyCode, KeyModifiers};
 pub(crate) enum InteractionIntent {
     /// `Enter` in `Idle` with a non-empty buffer — send the input as a turn.
     SendInput,
-    /// `Enter` while `Streaming` — queue the input; it is sent when the turn
-    /// completes (#1293). A second one appends to the queued message.
-    QueueInput,
     /// `Shift+Enter` — insert a newline; do not send.
     InsertNewline,
     /// `Ctrl+P` in `Idle` with `produce_pr` — send the hard-coded pushup prompt.
     SendPushup,
     /// `Ctrl+P` when `produce_pr` is false — greyed; log and ignore.
     PushupDisabled,
-    /// `Ctrl+G` — clear the input buffer (history untouched), in any state.
+    /// `Ctrl+G` in `Idle` — clear the input buffer (history untouched).
     /// `Ctrl+L` is the global log drawer and `Ctrl+U` the editor's undo (#1263).
     ClearInput,
     /// `Esc` — return to the Issues list (honoured in every state).
@@ -46,15 +43,14 @@ pub(crate) enum InteractionIntent {
     PageDown,
     /// `End` — jump to the newest message and re-pin tail-following (any state).
     JumpToLatest,
-    /// Any other key — feed it to the text editor (also mid-turn, #1293).
+    /// Any other key in `Idle` — feed it to the text editor.
     FeedEditor,
-    /// `Ctrl+P` while `Streaming` — the pushup prompt is never queued.
+    /// A send/edit key while `Streaming` — input locked, ignore.
     Locked,
 }
 
-/// Classify one key press. Order matters: terminal/global keys resolve first,
-/// so `Esc`, `Ctrl+W`, and scroll work in every state. Mid-turn the composer
-/// stays editable and `Enter` queues instead of sending (#1293).
+/// Classify one key press. Order matters: terminal/global keys resolve before
+/// the streaming lock so `Esc`, `Ctrl+W`, and scroll still work mid-stream.
 pub(crate) fn classify(
     turn_state: TurnState,
     terminated: bool,
@@ -93,19 +89,24 @@ pub(crate) fn classify(
         return OpenDiffReview;
     }
 
-    let streaming = turn_state == TurnState::Streaming;
+    // While streaming, every remaining send/edit key is ignored.
+    if turn_state == TurnState::Streaming {
+        return Locked;
+    }
+
+    // Idle: the active editing keymap.
     if code == KeyCode::Enter {
-        return match (mods.contains(KeyModifiers::SHIFT), streaming) {
-            (true, _) => InsertNewline,
-            (false, true) => QueueInput,
-            (false, false) => SendInput,
+        return if mods.contains(KeyModifiers::SHIFT) {
+            InsertNewline
+        } else {
+            SendInput
         };
     }
     if ctrl && code == KeyCode::Char('p') {
-        return match (streaming, produce_pr) {
-            (true, _) => Locked,
-            (false, true) => SendPushup,
-            (false, false) => PushupDisabled,
+        return if produce_pr {
+            SendPushup
+        } else {
+            PushupDisabled
         };
     }
     if ctrl && code == KeyCode::Char('g') {
@@ -138,7 +139,7 @@ impl KeymapProvider for InteractionScreen {
             bindings: vec![
                 KeyBinding {
                     key: "Enter",
-                    description: "Send (queues while the agent works)",
+                    description: "Send",
                 },
                 KeyBinding {
                     key: "Shift+Enter",
@@ -197,10 +198,10 @@ mod tests {
     }
 
     #[test]
-    fn enter_streaming_queues() {
+    fn enter_streaming_is_locked() {
         assert_eq!(
             classify(Streaming, false, true, KeyCode::Enter, KeyModifiers::NONE),
-            QueueInput
+            Locked
         );
     }
 
@@ -250,27 +251,9 @@ mod tests {
     }
 
     #[test]
-    fn ctrl_g_streaming_clears_input() {
+    fn ctrl_g_streaming_is_locked() {
         let (c, m) = ctrl('g');
-        assert_eq!(classify(Streaming, false, true, c, m), ClearInput);
-    }
-
-    #[test]
-    fn typing_streaming_feeds_editor() {
-        assert_eq!(
-            classify(
-                Streaming,
-                false,
-                true,
-                KeyCode::Char('h'),
-                KeyModifiers::NONE
-            ),
-            FeedEditor
-        );
-        assert_eq!(
-            classify(Streaming, false, true, KeyCode::Enter, KeyModifiers::SHIFT),
-            InsertNewline
-        );
+        assert_eq!(classify(Streaming, false, true, c, m), Locked);
     }
 
     #[test]

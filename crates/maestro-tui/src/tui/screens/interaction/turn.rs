@@ -57,20 +57,20 @@ impl InteractionScreen {
     }
 
     /// The composer is out of reach: under the End chat dialog or the diff
-    /// overlay, mid-teardown, or after the session ended. Paste is ignored
-    /// then, and `focused_input` returns `None` so the ⌃K palette cannot
-    /// act on it (#1657). A streaming turn does not block it (#1293).
+    /// overlay, mid-teardown, after the session ended, or while a turn
+    /// streams (the input lock). Paste is ignored then, and `focused_input`
+    /// returns `None` so the ⌃K palette cannot act on it (#1657, #1293).
     pub(super) fn composer_blocked(&self) -> bool {
         self.diff_review.is_some()
             || self.teardown_in_flight
             || self.end_confirm.is_some()
             || self.terminated
+            || self.is_streaming()
     }
 
     /// Bracketed paste (#970): into the composer only when typing would be
-    /// accepted — never under an overlay or modal, mid-teardown, or after the
-    /// session ended. Mid-turn it is accepted: the composer stays usable and
-    /// `Enter` queues (#1293).
+    /// accepted — never under an overlay or modal, mid-teardown, after the
+    /// session ended, or while a turn streams.
     pub(super) fn handle_paste(&mut self, event: &crossterm::event::Event) -> ScreenAction {
         if !self.composer_blocked() {
             self.editor.input(event.clone());
@@ -84,36 +84,12 @@ impl InteractionScreen {
     /// pipeline (`dispatch_interaction_turn`, #947/#950) — the screen reads
     /// them back through the injected view, so it no longer pushes the turn.
     pub(super) fn begin_turn(&mut self, content: String) -> ScreenAction {
-        // The last run is still live (its `Completed` came, the process did
-        // not exit yet): a send joins the queue, never a second run (#1293).
-        if self.view.run_live {
-            if content.trim().is_empty() {
-                return ScreenAction::None;
-            }
-            return ScreenAction::QueueInteractionTurn {
-                issue_number: self.issue_number,
-                prompt: content,
-            };
-        }
         self.stream_started_at = None;
         self.stream_chunks = 0;
+        self.turn_count += 1;
         ScreenAction::SendInteractionTurn {
             issue_number: self.issue_number,
             prompt: content,
-        }
-    }
-
-    /// `Enter` mid-turn (#1293): hand the draft to the session as the queued
-    /// message. The pipeline sends it when the turn completes.
-    pub(super) fn queue_input(&mut self) -> ScreenAction {
-        let text = self.editor_text();
-        if text.trim().is_empty() {
-            return ScreenAction::None;
-        }
-        self.clear_editor();
-        ScreenAction::QueueInteractionTurn {
-            issue_number: self.issue_number,
-            prompt: text,
         }
     }
 
@@ -152,9 +128,6 @@ impl InteractionScreen {
                 role: TurnRole::Agent,
                 at,
             } => {
-                // Counted here, not on send: a queued message starts a turn
-                // without a screen send (#1293).
-                self.turn_count += 1;
                 self.stream_started_at = Some(*at);
                 self.stream_chunks = 0;
                 ScreenAction::None

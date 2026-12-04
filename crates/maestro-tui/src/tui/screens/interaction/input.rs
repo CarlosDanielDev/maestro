@@ -1,10 +1,10 @@
 //! Input pane, keybind footer, and overlays for the Interaction screen.
 //!
-//! Renders the multi-line composer — the canonical `Input` since #970,
-//! editable while a turn streams with one queued message (#1293) — a
-//! one-line keybind footer with the `Ctrl+P` chord greyed when `produce_pr`
-//! was unchecked, the End chat dialog rows, and the terminated banner. The
-//! `Input` owns the text and cursor.
+//! Renders the multi-line composer — the canonical `Input` since #970, locked
+//! greyed-out while a turn streams (#738) — a one-line keybind footer with
+//! the `Ctrl+P` chord greyed when `produce_pr` was unchecked, the End chat
+//! dialog rows (#1293), and the terminated banner. The `Input` owns the text
+//! and cursor.
 
 use super::view_state::CloseReason;
 use crate::tui::ds::confirm::TypedConfirm;
@@ -74,57 +74,38 @@ pub(super) fn draw_header(
     f.render_widget(block, area);
 }
 
-/// Render the composer into `area`. It stays editable while a turn streams
-/// (#1293): the title says so and that `⏎` queues. A queued message shows
-/// as a `QUEUED` row above the draft until it is sent.
+/// Render the input editor into `area`. While `locked` (a turn is streaming)
+/// the title flags the lock and the placeholder reflects it.
 pub(super) fn draw_input(
     f: &mut Frame,
     area: Rect,
     theme: &Theme,
     editor: &Input,
-    (streaming, run_live): (bool, bool),
-    queued: Option<&str>,
-    (spinner, wave): (char, &str),
+    locked: bool,
+    spinner: char,
+    wave: &str,
 ) {
-    let title = if streaming {
-        format!("Message ({spinner} agent responding — ⏎ queues for after this turn)")
-    } else if run_live {
-        format!("Message ({spinner} agent process still running — ⏎ queues)")
+    let title = if locked {
+        format!("Message ({spinner} agent responding…)")
     } else {
         "Message".to_string()
     };
     let block = theme.styled_block(&title, true);
-    let mut inner = block.inner(area);
+    let inner = block.inner(area);
     f.render_widget(block, area);
 
-    if let Some(text) = queued
-        && inner.height > 1
-    {
-        let first = text.lines().next().unwrap_or_default();
-        let when = if streaming {
-            "sends when this turn ends"
-        } else if run_live {
-            "waiting for the agent process to exit"
-        } else {
-            "not sent (turn failed) · ⏎ sends it"
-        };
-        let warn = Style::default().fg(theme.accent_warning);
-        let row = Line::from(vec![
-            Span::styled(format!("{wave} QUEUED "), warn),
-            Span::styled(
-                crate::tui::screens::sanitize_for_terminal(first),
-                Style::default().fg(theme.text_primary),
-            ),
-            Span::styled(
-                format!("  · {when}"),
-                Style::default().fg(theme.text_secondary),
-            ),
-        ]);
-        f.render_widget(Paragraph::new(row), Rect { height: 1, ..inner });
-        inner.y += 1;
-        inner.height -= 1;
+    if locked {
+        f.render_widget(
+            Paragraph::new(Line::from(Span::styled(
+                format!("{wave}  Agent is responding — input locked…"),
+                Style::default().fg(theme.accent_warning),
+            ))),
+            inner,
+        );
+        return;
     }
     // `Input` draws the placeholder, wrap, highlight and the caret (#970).
+    // No caret while locked: input is ignored then.
     input::render(editor, f, inner, theme, true);
 }
 
@@ -198,9 +179,6 @@ impl super::InteractionScreen {
                 rows.push(("lost".into(), format!("local branch {}", self.branch)));
             }
             rows.push(("lost".into(), "unpushed commits, uncommitted files".into()));
-        }
-        if self.view.queued.is_some() {
-            rows.push(("lost".into(), "the queued message (not sent)".into()));
         }
         rows.push(match self.view.pr_linked {
             Some(pr) => ("kept".into(), format!("PR #{pr} and its remote branch")),

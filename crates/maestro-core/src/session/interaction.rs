@@ -107,8 +107,8 @@ pub enum TurnEvent {
 mod tests {
     use super::*;
 
-    /// #1293: state files written before `tools`, `cost_usd` and
-    /// `Session::queued` existed must still load, with empty defaults.
+    /// #1293: state files written before `tools` and `cost_usd` existed
+    /// must still load, with empty defaults, also inside a saved session.
     #[test]
     fn turn_record_serde_default() {
         let old = r#"{"role":"agent","content":"done","started_at":"2026-01-01T09:00:00Z","finished_at":"2026-01-01T09:00:30Z"}"#;
@@ -126,14 +126,12 @@ mod tests {
         );
         let mut value = serde_json::to_value(&session).expect("session serializes");
         let map = value.as_object_mut().expect("session is an object");
-        map.remove("queued");
         map.insert(
             "turns".into(),
             serde_json::json!([serde_json::from_str::<serde_json::Value>(old).unwrap()]),
         );
         let loaded: super::super::types::Session =
             serde_json::from_value(value).expect("old session loads");
-        assert_eq!(loaded.queued, None);
         assert_eq!(loaded.turns.len(), 1);
         assert!(loaded.turns[0].tools.is_empty());
     }

@@ -79,15 +79,14 @@ fn end_chat_without_worktree_says_nothing_is_deleted() {
 }
 
 #[test]
-fn end_chat_rows_say_what_is_true_about_pr_and_queue() {
+fn end_chat_kept_row_says_no_pr_was_created() {
     let mut s = InteractionScreen::test_fixture(
         42,
         true,
-        TurnState::Streaming,
+        TurnState::Idle,
         Vec::new(),
         "/tmp/maestro/issue-42",
     );
-    s.view.queued = Some("also add tests".into());
     s.handle_input(&ctrl_w(), InputMode::Insert);
     let dialog = drawn(&mut s, 100, 30);
     assert!(
@@ -95,5 +94,4 @@ fn end_chat_rows_say_what_is_true_about_pr_and_queue() {
         "no PR exists, so the dialog must not promise one is kept:\n{dialog}"
     );
     assert!(dialog.contains("no PR was created"), "{dialog}");
-    assert!(dialog.contains("queued message"), "{dialog}");
 }

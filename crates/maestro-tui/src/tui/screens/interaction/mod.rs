@@ -338,14 +338,12 @@ impl Screen for InteractionScreen {
             }
             InteractionIntent::SendInput => {
                 let text = self.editor_text();
-                // An empty Enter still sends a message left queued (#1293).
-                if text.trim().is_empty() && self.view.queued.is_none() {
+                if text.trim().is_empty() {
                     return ScreenAction::None;
                 }
                 self.clear_editor();
                 self.begin_turn(text)
             }
-            InteractionIntent::QueueInput => self.queue_input(),
             InteractionIntent::SendPushup => self.begin_turn(pushup_prompt(self.issue_number)),
             InteractionIntent::PushupDisabled => ScreenAction::LogActivity {
                 tag: LOG_TAG.to_string(),

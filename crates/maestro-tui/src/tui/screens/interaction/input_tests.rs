@@ -42,26 +42,20 @@ fn interaction_editor_is_input() {
 }
 
 #[test]
-fn interaction_streaming_composer_usable() {
-    // #1293 replaced the #970 lock: mid-turn, typing, newline and paste go
-    // into the composer, and Enter queues the draft instead of sending it.
+fn interaction_streaming_lock_kept() {
     let mut s = with_state(TurnState::Streaming);
     type_text(&mut s, "hi");
-    s.handle_input(&paste(" pasted"), InputMode::Insert);
+    s.handle_input(&paste("pasted"), InputMode::Insert);
     let newline = key_event_with_modifiers(KeyCode::Enter, KeyModifiers::SHIFT);
     assert_eq!(
         s.handle_input(&newline, InputMode::Insert),
         ScreenAction::None
     );
-    type_text(&mut s, "x");
     assert_eq!(
         s.handle_input(&key_event(KeyCode::Enter), InputMode::Insert),
-        ScreenAction::QueueInteractionTurn {
-            issue_number: 0,
-            prompt: "hi pasted\nx".to_string(),
-        }
+        ScreenAction::None
     );
-    assert_eq!(s.editor_text(), "", "queueing clears the composer");
+    assert_eq!(s.editor_text(), "", "nothing types while a turn streams");
 
     // Back to Idle: typing, newline, paste and Enter-to-send work again.
     s.set_view(InteractionView::default());
@@ -147,22 +141,27 @@ fn interaction_placeholder_only_on_one_empty_row() {
 #[test]
 fn interaction_focused_input_none_when_blocked() {
     // #1657 opens the ⌃K palette whenever `focused_input` is Some: the
-    // composer must not be offered under a dialog, overlay, teardown or
-    // after the end. A streaming turn keeps it (typing works mid-turn).
+    // composer is offered only when typing is accepted — not under a
+    // dialog, overlay, teardown, after the end, or while a turn streams.
     type Blocker = fn(&mut InteractionScreen);
-    let blockers: [(&str, Blocker); 4] = [
+    let blockers: [(&str, Blocker); 5] = [
         ("end chat dialog", |s| {
             s.end_confirm = Some(s.end_chat_confirm())
         }),
         ("diff review", |s| s.open_diff_review("")),
         ("teardown", |s| s.teardown_in_flight = true),
         ("terminated", |s| s.force_terminated_userquit_for_test()),
+        ("streaming", |s| {
+            s.set_view(InteractionView {
+                turn_state: TurnState::Streaming,
+                ..InteractionView::default()
+            })
+        }),
     ];
     for (name, block) in blockers {
         let mut s = InteractionScreen::new();
         block(&mut s);
         assert!(s.focused_input().is_none(), "composer offered under {name}");
     }
-    assert!(with_state(TurnState::Streaming).focused_input().is_some());
     assert!(InteractionScreen::new().focused_input().is_some());
 }

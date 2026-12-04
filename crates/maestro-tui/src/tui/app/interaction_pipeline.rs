@@ -22,7 +22,6 @@ use uuid::Uuid;
 
 use super::App;
 use crate::session::interaction::{TurnEvent, TurnRecord, TurnRole, TurnState};
-use crate::session::manager::SESSION_RUN_ENDED_CODE;
 use crate::session::types::{SessionMode, SessionStatus, StreamEvent};
 use crate::tui::activity_log::LogLevel;
 
@@ -66,7 +65,7 @@ impl App {
             tools: Vec::new(),
             cost_usd: None,
         });
-        super::interaction_turn_fold::start_run(&mut managed.session);
+        managed.session.turn_state = TurnState::Streaming;
 
         // First turn = the session has never spawned: it carries the built
         // issue prompt (#946) and re-resolves model/mode now that the issue
@@ -151,7 +150,6 @@ impl App {
             return;
         };
 
-        let mut queued = None;
         let turn_event = match event {
             StreamEvent::AssistantMessage { text } => {
                 if let Some(turn) = streaming_agent_turn(&mut managed.session.turns) {
@@ -168,10 +166,6 @@ impl App {
                 let at =
                     super::interaction_turn_fold::complete_turn(&mut managed.session, *cost_usd);
                 Some(TurnEvent::TurnFinished { at })
-            }
-            StreamEvent::Warning { code, .. } if code == SESSION_RUN_ENDED_CODE => {
-                queued = super::interaction_turn_fold::end_run(&mut managed.session);
-                None
             }
             StreamEvent::Error { message } => {
                 let at = Utc::now();
@@ -200,9 +194,6 @@ impl App {
         }
         if let Some(pr_number) = deferred_pr {
             self.apply_pr_linked_announcement(issue_number, pr_number);
-        }
-        if let Some(prompt) = queued {
-            self.send_queued_turn(issue_number, prompt);
         }
     }
 
@@ -264,7 +255,6 @@ impl App {
                 cost_usd: None,
             });
             managed.session.turn_state = TurnState::Idle;
-            managed.session.run_live = false; // no run started
         }
         self.apply_interaction_turn_event(issue_number, TurnEvent::Error(message));
     }
