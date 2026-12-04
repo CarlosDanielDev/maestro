@@ -514,18 +514,45 @@ async fn shift_tab_never_types_on_any_text_input_surface() {
 }
 
 /// #1255: inside a text field ⌃K stays the field's; the palette opens only
-/// outside one.
+/// outside one. #1657: except the canonical `Input` (the interaction
+/// composer), where ⌃K opens the palette (`ctrl_k_opens_palette_from_focused_input`).
 #[tokio::test]
-async fn ctrl_k_never_opens_palette_on_any_text_input_surface() {
+async fn ctrl_k_stays_in_non_input_field() {
     let ctrl_k = KeyEvent::new(KeyCode::Char('k'), KeyModifiers::CONTROL);
     for (name, make) in text_surfaces() {
-        if name == "command palette" {
+        if name == "command palette" || name == "interaction composer" {
             continue;
         }
         let mut app = make();
         handle_key(&mut app, ctrl_k).await;
         assert!(app.palette.is_none(), "{name}: ⌃K opened the palette");
     }
+}
+
+/// #1657: on a screen whose focused field is the canonical `Input`, ⌃K
+/// opens the palette instead of deleting to the end of the line, and the
+/// palette lists `copy input`. The field is still a text field: `q` types.
+#[tokio::test]
+async fn ctrl_k_opens_palette_from_focused_input() {
+    let mut app = on_interaction();
+    for c in "q k".chars() {
+        assert!(!send(&mut app, KeyCode::Char(c)).await);
+    }
+    assert!(app.running, "`q` typed, never quit");
+    assert!(is_text_input_mode(&app), "the composer is a text field");
+    // Caret at the start: a ⌃K kill-to-end would empty the buffer.
+    send(&mut app, KeyCode::Home).await;
+    let ctrl_k = KeyEvent::new(KeyCode::Char('k'), KeyModifiers::CONTROL);
+    handle_key(&mut app, ctrl_k).await;
+    let palette = app.palette.as_ref().expect("⌃K opens the palette");
+    assert!(
+        palette
+            .matches()
+            .iter()
+            .any(|(e, _)| e.label == "copy input")
+    );
+    let screen = app.screen_state.interaction_screen.as_ref().unwrap();
+    assert_eq!(screen.editor_text(), "q k", "⌃K left the buffer alone");
 }
 
 /// #1282: the issue wizard's Blocked-by filter (`/`).

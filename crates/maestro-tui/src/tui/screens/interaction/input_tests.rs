@@ -35,8 +35,8 @@ fn interaction_editor_is_input() {
     assert!(!editor.is_single_line(), "the composer keeps newlines");
     assert!(editor.clipboard_on(), "Ctrl+V and palette copy are on");
     assert_eq!(editor.placeholder(), "Type a prompt to begin…");
-    // `focused_input` returns the composer. Not reachable from the ⌃K
-    // palette yet: this screen is always Insert, so ⌃K never opens it.
+    // `focused_input` returns the composer: ⌃K opens the palette over it
+    // and `copy input` copies it (#1657).
     let focused = s.focused_input().expect("composer is the focused field");
     assert!(std::ptr::eq(focused, editor));
 }
@@ -134,4 +134,61 @@ fn interaction_placeholder_only_on_one_empty_row() {
     let newline = key_event_with_modifiers(KeyCode::Enter, KeyModifiers::SHIFT);
     s.handle_input(&newline, InputMode::Insert);
     assert_eq!(draw(&mut s), (" ".repeat(23), (1, y + 1)));
+}
+
+/// Read side for the end-to-end copy: `copy input` never reads.
+struct NoRead;
+
+impl crate::tui::screens::prompt_input::ClipboardProvider for NoRead {
+    fn read(&self) -> crate::tui::screens::prompt_input::ClipboardContent {
+        crate::tui::screens::prompt_input::ClipboardContent::Empty
+    }
+}
+
+/// #1657: type into the composer, ⌃K, pick `copy input`, ⏎: the buffer is on
+/// the clipboard and the copy toast says so on screen.
+#[tokio::test]
+async fn interaction_copy_input_end_to_end() {
+    use crate::tui::app::TuiMode;
+    use crate::tui::clipboard::testing::MockClipboard;
+    use crate::tui::input_handler::handle_key;
+    use crate::tui::widgets::input::InputClipboard;
+    use crossterm::event::KeyEvent;
+
+    let writer = MockClipboard::new();
+    let mut screen = InteractionScreen::new();
+    screen.editor.set_clipboard(InputClipboard::new(
+        Box::new(NoRead),
+        Box::new(writer.clone()),
+    ));
+    let mut app = crate::tui::make_test_app("interaction-copy-input-1657");
+    app.tui_mode = TuiMode::Interaction;
+    app.screen_state.interaction_screen = Some(screen);
+    let press = |code, modifiers| KeyEvent::new(code, modifiers);
+
+    for c in "fix #12".chars() {
+        handle_key(&mut app, press(KeyCode::Char(c), KeyModifiers::NONE)).await;
+    }
+    handle_key(&mut app, press(KeyCode::Char('k'), KeyModifiers::CONTROL)).await;
+    for c in "copy input".chars() {
+        handle_key(&mut app, press(KeyCode::Char(c), KeyModifiers::NONE)).await;
+    }
+    let palette = app.palette.as_ref().expect("⌃K opens the palette");
+    assert_eq!(palette.matches()[0].0.label, "copy input");
+    handle_key(&mut app, press(KeyCode::Enter, KeyModifiers::NONE)).await;
+
+    assert!(app.palette.is_none(), "⏎ closes the palette");
+    assert_eq!(writer.recorded_writes(), vec!["fix #12"]);
+    let toast = app.copy_toast.as_ref().expect("feedback on screen");
+    assert_eq!(toast.message, "copied 7 chars");
+    let editor = app.screen_state.interaction_screen.as_ref().unwrap();
+    assert_eq!(editor.editor_text(), "fix #12", "copy leaves the buffer");
+
+    let mut terminal = Terminal::new(TestBackend::new(100, 30)).unwrap();
+    terminal
+        .draw(|f| crate::tui::ui::draw(f, &mut app))
+        .unwrap();
+    let buffer = terminal.backend().buffer();
+    let text: String = buffer.content().iter().map(|c| c.symbol()).collect();
+    assert!(text.contains("copied 7 chars"), "the toast is drawn");
 }
