@@ -133,6 +133,21 @@ fn status_bar_queued_upgrade_80x24() {
     insta::assert_snapshot!(out);
 }
 
+/// #1694: a candidate that fails `--version` reaches the user as one line.
+#[test]
+fn updater_failed_smoke_message() {
+    let mut app = app("status-bar-failed-smoke");
+    let err = crate::updater::error::UpdateError::SmokeTestFailed {
+        reason: "version 'GLIBC_2.43' not found".to_string(),
+    };
+    app.handle_data_event(TuiDataEvent::UpgradeResult(Err(err.to_string())));
+    let out = screen(&mut app);
+    let rows: Vec<&str> = out.lines().filter(|l| l.contains("failed to start")).collect();
+    assert_eq!(rows.len(), 1, "one line names the failure: {out}");
+    assert!(rows[0].contains("Upgrade failed"), "{}", rows[0]);
+    assert!(rows[0].contains("current version kept"), "{}", rows[0]);
+}
+
 fn release(version: &str) -> ReleaseInfo {
     ReleaseInfo {
         tag: format!("v{version}"),
