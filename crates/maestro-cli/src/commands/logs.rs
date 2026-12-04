@@ -10,10 +10,9 @@ pub fn cmd_logs(session: Option<String>, export: Option<String>) -> anyhow::Resu
         let content = logger.read_log(session_id)?;
 
         if export.as_deref() == Some("json") {
-            let lines: Vec<&str> = content.lines().collect();
             let json = serde_json::json!({
                 "session_id": mask_session_id(&session_id_str),
-                "lines": lines,
+                "lines": export_lines(&content),
             });
             println!("{}", serde_json::to_string_pretty(&json)?);
         } else {
@@ -62,6 +61,10 @@ fn render_log(content: &str) -> String {
     crate::util::sanitize::strip_ansi(content)
 }
 
+fn export_lines(content: &str) -> Vec<String> {
+    content.lines().map(str::to_string).collect()
+}
+
 fn mask_session_id(session_id: &str) -> String {
     const VISIBLE_PREFIX: usize = 8;
     if session_id.len() <= VISIBLE_PREFIX {
@@ -108,5 +111,29 @@ mod tests {
     fn render_log_plain_log_unchanged() {
         let plain = "[12:00:00] ASSISTANT: plain text\n[12:00:01] DONE\n";
         assert_eq!(render_log(plain), plain);
+    }
+
+    const BIDI_LINE: &str = "line1 \u{202E}evil\u{202C} zw:a\u{200B}b end\nline2\n";
+
+    fn assert_no_bidi(s: &str) {
+        for c in ['\u{202E}', '\u{202C}', '\u{200B}'] {
+            assert!(!s.contains(c), "{:?} leaked: {s:?}", c);
+        }
+    }
+
+    #[test]
+    fn logs_render_strips_bidi_controls() {
+        let out = render_log(BIDI_LINE);
+        assert_no_bidi(&out);
+        assert_eq!(out, "line1  evil  zw:a b end\nline2\n");
+    }
+
+    #[test]
+    fn logs_export_json_strips_bidi_controls() {
+        let lines = export_lines(BIDI_LINE);
+        for line in &lines {
+            assert_no_bidi(line);
+        }
+        assert_eq!(lines, ["line1  evil  zw:a b end", "line2"]);
     }
 }
