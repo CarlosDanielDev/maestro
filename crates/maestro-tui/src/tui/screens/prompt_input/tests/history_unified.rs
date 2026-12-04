@@ -205,30 +205,7 @@ fn detected_refs_single_ref_no_toggle() {
         screen.handle_input(&key_event(KeyCode::Char(c)), InputMode::Normal);
     }
     assert_eq!(screen.detected_issue_numbers.len(), 1);
-    assert!(!screen.unified_pr);
-}
-
-#[test]
-fn ctrl_u_toggles_unified_pr_with_two_refs() {
-    let mut screen = mock_screen();
-    screen.set_editor_text("fix #10 and #20");
-    screen.refresh_detected_refs();
-    assert_eq!(screen.detected_issue_numbers.len(), 2);
-    // Toggle on
-    screen.handle_input(&ctrl_key(KeyCode::Char('u')), InputMode::Normal);
-    assert!(screen.unified_pr);
-    // Toggle off
-    screen.handle_input(&ctrl_key(KeyCode::Char('u')), InputMode::Normal);
-    assert!(!screen.unified_pr);
-}
-
-#[test]
-fn ctrl_u_ignored_with_fewer_than_two_refs() {
-    let mut screen = mock_screen();
-    screen.set_editor_text("fix #10 only");
-    screen.refresh_detected_refs();
-    screen.handle_input(&ctrl_key(KeyCode::Char('u')), InputMode::Normal);
-    assert!(!screen.unified_pr);
+    assert_eq!(screen.link, IssueLink::MentionOnly);
 }
 
 #[test]
@@ -236,12 +213,11 @@ fn auto_clear_unified_when_refs_drop_below_two() {
     let mut screen = mock_screen();
     screen.set_editor_text("fix #10 and #20");
     screen.refresh_detected_refs();
-    screen.handle_input(&ctrl_key(KeyCode::Char('u')), InputMode::Normal);
-    assert!(screen.unified_pr);
+    screen.link = IssueLink::OnePr;
     // Delete text to remove one ref
     screen.set_editor_text("fix #10 only");
     screen.refresh_detected_refs();
-    assert!(!screen.unified_pr);
+    assert_eq!(screen.link, IssueLink::MentionOnly);
 }
 
 #[test]
@@ -249,8 +225,8 @@ fn submit_unified_returns_launch_unified_session() {
     let mut screen = mock_screen();
     screen.set_editor_text("fix #10 and #20");
     screen.refresh_detected_refs();
-    screen.handle_input(&ctrl_key(KeyCode::Char('u')), InputMode::Normal);
-    let action = screen.handle_input(&key_event(KeyCode::Enter), InputMode::Normal);
+    screen.link = IssueLink::OnePr;
+    let action = launch(&mut screen);
     match action {
         ScreenAction::LaunchUnifiedSession(config) => {
             assert_eq!(config.issues.len(), 2);
@@ -265,8 +241,8 @@ fn submit_normal_when_not_unified() {
     let mut screen = mock_screen();
     screen.set_editor_text("fix #10 and #20");
     screen.refresh_detected_refs();
-    // Don't toggle unified — submit normally
-    let action = screen.handle_input(&key_event(KeyCode::Enter), InputMode::Normal);
+    // Mention only (the default) — a plain prompt session
+    let action = launch(&mut screen);
     match action {
         ScreenAction::LaunchPromptSession(config) => {
             assert!(config.prompt.contains("#10"));

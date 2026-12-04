@@ -101,7 +101,9 @@ pub(super) fn where_line(d: &LaunchDialog, theme: &Theme) -> Line<'static> {
             ),
         ]);
     }
-    let branch = if d.is_multi() {
+    let branch = if let Some(p) = &d.prompt {
+        p.branch.clone()
+    } else if d.is_multi() {
         crate::provider::github::pr::unified_branch_name(&numbers)
     } else {
         format!("maestro/issue-{}", numbers[0])
@@ -189,7 +191,7 @@ pub(super) fn header(
     ])
 }
 
-pub(super) fn radio(on: bool, theme: &Theme) -> Span<'static> {
+pub(crate) fn radio(on: bool, theme: &Theme) -> Span<'static> {
     if on {
         Span::styled(
             "● ",

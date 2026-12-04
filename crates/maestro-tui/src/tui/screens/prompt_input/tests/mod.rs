@@ -63,9 +63,18 @@ fn screen_with_prompt(text: &str) -> PromptInputScreen {
     s
 }
 
+/// ⌃S opens the launch dialog; ⏎ there launches (#1271).
+fn launch(screen: &mut PromptInputScreen) -> ScreenAction {
+    let opened = screen.handle_input(&ctrl_key(KeyCode::Char('s')), InputMode::Insert);
+    if screen.launch_dialog.is_none() {
+        return opened;
+    }
+    screen.handle_input(&key_event(KeyCode::Enter), InputMode::Insert)
+}
+
 fn screen_in_image_list_focus() -> PromptInputScreen {
     let mut s = mock_screen();
-    s.handle_input(&key_event(KeyCode::Tab), InputMode::Normal);
+    s.focus_ring.set(PromptInputScreen::IMAGE_LIST_PANE);
     s
 }
 
@@ -75,9 +84,10 @@ fn screen_with_images(paths: &[&str]) -> PromptInputScreen {
     s
 }
 
+mod app_flow;
 mod clipboard;
+mod composer;
 mod core;
 mod history_unified;
 mod input;
-mod launch_options;
 mod paste;

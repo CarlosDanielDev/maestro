@@ -408,13 +408,8 @@ fn handle_completion_summary(app: &mut App, key: &KeyEvent) -> KeyAction {
             app.navigate_to(app::TuiMode::IssueBrowser);
         }
         (KeyCode::Char('r'), _) => {
-            app.screen_state.prompt_input_screen = Some(app::helpers::create_prompt_input_screen(
-                &app.prompt_history,
-                app.config
-                    .as_ref()
-                    .map(|c| c.launch_defaults())
-                    .unwrap_or((true, false)),
-            ));
+            app.screen_state.prompt_input_screen =
+                Some(app::helpers::create_prompt_input_screen(app));
             app.navigate_to(app::TuiMode::PromptInput);
         }
         (KeyCode::Char('d'), _) => {
@@ -1021,9 +1016,10 @@ async fn handle_palette(app: &mut App, key: &KeyEvent) -> KeyAction {
 fn handle_global_shortcuts(app: &mut App, key: &KeyEvent) -> bool {
     // #1255: ⌃K opens the command palette on any screen, except while a
     // text field has focus (the field keeps ⌃K) or a modal is up.
+    // #1657: a focused canonical `Input` gives ⌃K to the palette.
     if key.code == KeyCode::Char('k')
         && key.modifiers.contains(KeyModifiers::CONTROL)
-        && !is_text_input_mode(app)
+        && (!is_text_input_mode(app) || app.focused_input().is_some())
         && !crate::tui::ui::log_drawer_blocked(app)
     {
         open_palette(app);
