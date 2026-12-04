@@ -17,6 +17,3 @@ plugins = []                            # Empty = no plugins loaded
 # Whether to show the maestro mascot on the landing screen
 show_mascot = true
 theme = "default"
-
-[views]
-agent_graph_enabled = true
