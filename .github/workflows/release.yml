@@ -50,7 +50,7 @@ jobs:
           # Linux glibc floor (#1673): the minimum glibc of the Linux asset is
           # decided by the build image, so it is pinned to an explicit image
           # (never `ubuntu-latest`, which floats). ubuntu-22.04 ships glibc
-          # 2.35, which covers Debian 12/13, Ubuntu 22.04+ and RHEL 9+. A
+          # 2.35, which covers Debian 12/13 and Ubuntu 22.04+ (not RHEL 9, glibc 2.34). A
           # cross-glibc/musl build was rejected: musl changes allocator and
           # DNS behaviour for a TUI that shells out to `gh`/`claude`, and a
           # pinned older image gets the same floor with no toolchain change.
