@@ -86,3 +86,6 @@ cache_ttl_secs = 300
 fmt = "cargo fmt -- --check"
 clippy = "cargo clippy -- -D warnings"
 test = "cargo test"
+
+[views]
+agent_graph_enabled = true

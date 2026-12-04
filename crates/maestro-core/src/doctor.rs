@@ -596,7 +596,9 @@ fn check_provider_matches_remote(configured: ProviderKind) -> CheckResult {
 
 fn check_config_exists() -> CheckResult {
     if std::path::Path::new("maestro.toml").exists() {
-        build_config_result(Config::load_with_unknown_keys(Path::new("maestro.toml")).map(|(_, u)| u))
+        build_config_result(
+            Config::load_with_unknown_keys(Path::new("maestro.toml")).map(|(_, u)| u),
+        )
     } else {
         CheckResult::fail(
             "maestro.toml",
@@ -609,7 +611,15 @@ fn check_config_exists() -> CheckResult {
 /// Build the `maestro.toml` row from a load attempt.
 fn build_config_result(loaded: anyhow::Result<Vec<String>>) -> CheckResult {
     match loaded {
-        Ok(_unknown) => CheckResult::pass("maestro.toml", "found and valid", CheckSeverity::Required),
+        Ok(unknown) if unknown.is_empty() => {
+            CheckResult::pass("maestro.toml", "found and valid", CheckSeverity::Required)
+        }
+        // A warning, not a failure: older configs with stale keys still load.
+        Ok(unknown) => CheckResult::fail(
+            "maestro.toml",
+            format!("unknown keys are ignored: {}", unknown.join(", ")),
+            CheckSeverity::Optional,
+        ),
         Err(e) => CheckResult::fail(
             "maestro.toml",
             format!("found but invalid — {e:#}"),
@@ -1421,7 +1431,9 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("maestro.toml");
         std::fs::write(&path, "[project]\nrepo = \"a/b\"\n[sessions\x1b[31m\n").unwrap();
-        let result = build_config_result(crate::config::Config::load_with_unknown_keys(&path).map(|(_, u)| u));
+        let result = build_config_result(
+            crate::config::Config::load_with_unknown_keys(&path).map(|(_, u)| u),
+        );
         assert!(result.message.contains('\x1b'), "precondition: {result:?}");
 
         let report = DoctorReport {
@@ -1477,7 +1489,9 @@ mod tests {
         let path = dir.path().join("maestro.toml");
         std::fs::write(&path, "[project]\nrepo = \"a/b\"\n[sessions\n").unwrap();
 
-        let result = build_config_result(crate::config::Config::load_with_unknown_keys(&path).map(|(_, u)| u));
+        let result = build_config_result(
+            crate::config::Config::load_with_unknown_keys(&path).map(|(_, u)| u),
+        );
 
         assert!(!result.passed);
         assert!(result.message.contains("parsing"), "{}", result.message);
