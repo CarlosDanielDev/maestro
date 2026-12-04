@@ -1,8 +1,18 @@
 use crate::session;
+use crate::session::logger::SessionLogger;
+use std::io::Write;
 
 pub fn cmd_logs(session: Option<String>, export: Option<String>) -> anyhow::Result<()> {
-    let logger = session::logger::SessionLogger::new(session::logger::SessionLogger::default_dir());
+    let logger = SessionLogger::new(SessionLogger::default_dir());
+    run(&logger, session, export, &mut std::io::stdout().lock())
+}
 
+fn run(
+    logger: &SessionLogger,
+    session: Option<String>,
+    export: Option<String>,
+    out: &mut impl Write,
+) -> anyhow::Result<()> {
     if let Some(session_id_str) = session {
         let session_id: uuid::Uuid = session_id_str
             .parse()
@@ -15,14 +25,14 @@ pub fn cmd_logs(session: Option<String>, export: Option<String>) -> anyhow::Resu
                 "session_id": mask_session_id(&session_id_str),
                 "lines": lines,
             });
-            println!("{}", serde_json::to_string_pretty(&json)?);
+            writeln!(out, "{}", serde_json::to_string_pretty(&json)?)?;
         } else {
-            println!("{}", render_log(&content));
+            writeln!(out, "{}", render_log(&content))?;
         }
     } else {
         let logs = logger.list_logs()?;
         if logs.is_empty() {
-            println!("No session logs found.");
+            writeln!(out, "No session logs found.")?;
             return Ok(());
         }
 
@@ -37,18 +47,19 @@ pub fn cmd_logs(session: Option<String>, export: Option<String>) -> anyhow::Resu
                     })
                 })
                 .collect();
-            println!("{}", serde_json::to_string_pretty(&entries)?);
+            writeln!(out, "{}", serde_json::to_string_pretty(&entries)?)?;
         } else {
-            println!("{:<40} {:>10}", "Session ID", "Size");
-            println!("{}", "-".repeat(52));
+            writeln!(out, "{:<40} {:>10}", "Session ID", "Size")?;
+            writeln!(out, "{}", "-".repeat(52))?;
             for log in &logs {
-                println!(
+                writeln!(
+                    out,
                     "{:<40} {:>10}",
                     mask_session_id(&log.session_id.to_string()),
                     format_bytes(log.size_bytes)
-                );
+                )?;
             }
-            println!("\n{} log(s) found.", logs.len());
+            writeln!(out, "\n{} log(s) found.", logs.len())?;
         }
     }
     Ok(())
@@ -108,5 +119,77 @@ mod tests {
     fn render_log_plain_log_unchanged() {
         let plain = "[12:00:00] ASSISTANT: plain text\n[12:00:01] DONE\n";
         assert_eq!(render_log(plain), plain);
+    }
+
+    const ID_A: &str = "11111111-2222-4333-8444-555555555555";
+    const ID_B: &str = "11112222-2222-4333-8444-555555555555";
+
+    fn logger_with_two_logs() -> (tempfile::TempDir, SessionLogger) {
+        let dir = tempfile::tempdir().unwrap();
+        for id in [ID_A, ID_B] {
+            std::fs::write(dir.path().join(format!("{id}.log")), format!("log of {id}\n")).unwrap();
+        }
+        let logger = SessionLogger::new(dir.path().to_path_buf());
+        (dir, logger)
+    }
+
+    fn run_to_string(
+        logger: &SessionLogger,
+        session: Option<&str>,
+        export: Option<&str>,
+    ) -> anyhow::Result<String> {
+        let mut out = Vec::new();
+        run(
+            logger,
+            session.map(str::to_string),
+            export.map(str::to_string),
+            &mut out,
+        )?;
+        Ok(String::from_utf8(out).unwrap())
+    }
+
+    #[test]
+    fn logs_session_prefix_resolves() {
+        let (_dir, logger) = logger_with_two_logs();
+        let out = run_to_string(&logger, Some("11111111"), None).unwrap();
+        assert!(out.contains(&format!("log of {ID_A}")), "{out:?}");
+
+        let err = run_to_string(&logger, Some("1111"), None).unwrap_err();
+        assert!(err.to_string().contains("ambiguous"), "{err}");
+
+        assert!(run_to_string(&logger, Some("ffff"), None).is_err());
+        assert!(run_to_string(&logger, Some(""), None).is_err());
+    }
+
+    #[test]
+    fn logs_list_ids_roundtrip() {
+        let (_dir, logger) = logger_with_two_logs();
+        let listing = run_to_string(&logger, None, None).unwrap();
+        let ids: Vec<&str> = listing
+            .lines()
+            .skip(2)
+            .take_while(|l| !l.is_empty())
+            .map(|l| l.split_whitespace().next().unwrap())
+            .collect();
+        assert_eq!(ids.len(), 2, "{listing:?}");
+        for (id, want) in ids.iter().zip([ID_A, ID_B]) {
+            let out = run_to_string(&logger, Some(id), None).unwrap();
+            assert!(out.contains(&format!("log of {want}")), "{id}: {out:?}");
+        }
+    }
+
+    #[test]
+    fn logs_export_json_real_id() {
+        let (_dir, logger) = logger_with_two_logs();
+        let list: serde_json::Value =
+            serde_json::from_str(&run_to_string(&logger, None, Some("json")).unwrap()).unwrap();
+        assert_eq!(list[0]["session_id"], ID_A);
+        assert_eq!(list[1]["session_id"], ID_B);
+
+        let one: serde_json::Value = serde_json::from_str(
+            &run_to_string(&logger, Some("11112222"), Some("json")).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(one["session_id"], ID_B);
     }
 }
