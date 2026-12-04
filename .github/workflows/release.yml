@@ -141,6 +141,10 @@ jobs:
         uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
         with:
           generate_release_notes: true
+          # Same test as `update-homebrew` below (#1674): any tag with a `-`
+          # suffix (`-nightly.N`, `-rc.N`, ...) is a pre-release. Keep the
+          # two expressions in sync.
+          prerelease: ${{ contains(github.ref_name, '-') }}
           files: |
             artifacts/*.tar.gz
             artifacts/sha256sums.txt
@@ -150,6 +154,12 @@ jobs:
     name: Update Homebrew Tap
     needs: release
     runs-on: ubuntu-latest
+    # The tap's stable formula only ever tracks stable tags `vX.Y.Z` (#1674):
+    # a tag with a `-` suffix (`-nightly.N`, `-rc.N`) is skipped here, and
+    # `prerelease:` on the release step uses the same test.
+    if: >-
+      startsWith(github.ref, 'refs/tags/v') &&
+      !contains(github.ref_name, '-')
     env:
       TAG_REF: ${{ github.ref }}
       REPO_NAME: ${{ github.repository }}
