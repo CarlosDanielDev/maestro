@@ -74,38 +74,31 @@ pub(super) fn draw_header(
     f.render_widget(block, area);
 }
 
-/// Render the input editor into `area`. While `locked` (a turn is streaming)
-/// the title flags the lock and the placeholder reflects it.
+/// Render the input editor into `area`. While `streaming` the title says the
+/// agent is responding; the editor stays live (#1665). `notes` (`QUEUED`, a
+/// refused key) follow in the title.
 pub(super) fn draw_input(
     f: &mut Frame,
     area: Rect,
     theme: &Theme,
     editor: &Input,
-    locked: bool,
+    streaming: bool,
     spinner: char,
-    wave: &str,
+    notes: &[&str],
 ) {
-    let title = if locked {
+    let mut title = if streaming {
         format!("Message ({spinner} agent responding…)")
     } else {
         "Message".to_string()
     };
+    for note in notes {
+        title.push_str(" · ");
+        title.push_str(note);
+    }
     let block = theme.styled_block(&title, true);
     let inner = block.inner(area);
     f.render_widget(block, area);
-
-    if locked {
-        f.render_widget(
-            Paragraph::new(Line::from(Span::styled(
-                format!("{wave}  Agent is responding — input locked…"),
-                Style::default().fg(theme.accent_warning),
-            ))),
-            inner,
-        );
-        return;
-    }
     // `Input` draws the placeholder, wrap, highlight and the caret (#970).
-    // No caret while locked: input is ignored then.
     input::render(editor, f, inner, theme, true);
 }
 

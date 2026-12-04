@@ -250,6 +250,9 @@ pub(super) async fn run(
         while let Ok(Some(line)) = lines.next_line().await {
             if session_id.is_none() {
                 session_id = extract_session_id(&line);
+                if let Some(id) = &session_id {
+                    crate::agent_provider::send_session_bound(&stdout_events, id);
+                }
             }
             let parsed = parse_stream_line(&line);
             for event in parsed {
@@ -261,9 +264,7 @@ pub(super) async fn run(
         }
 
         if !got_result {
-            let _ = stdout_events.send(AgentProviderEvent::Stream(StreamEvent::Completed {
-                cost_usd: 0.0,
-            }));
+            crate::agent_provider::send_no_result_completed(&stdout_events);
         }
         session_id
     });

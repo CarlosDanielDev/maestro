@@ -282,6 +282,7 @@ impl App {
                     // noise.
                     if code == crate::session::manager::SESSION_SPAWNED_CODE
                         || code == crate::session::manager::SESSION_BOUND_CODE
+                        || code == crate::session::manager::TURN_NO_RESULT_CODE
                     {
                         // no-op — already handled by managed.handle_event
                         // (session_bound binds the resume id, #947)

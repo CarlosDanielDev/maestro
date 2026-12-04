@@ -175,7 +175,7 @@ fn esc_streaming_returns_pop() {
 }
 
 #[test]
-fn streaming_ignores_enter() {
+fn streaming_enter_queues_without_sending() {
     let mut s = screen_for(7, true, TurnState::Streaming);
     let action = s.handle_input(&key_event(KeyCode::Enter), InputMode::Insert);
     assert_eq!(action, ScreenAction::None);
@@ -183,7 +183,7 @@ fn streaming_ignores_enter() {
 }
 
 #[test]
-fn streaming_ignores_ctrl_g() {
+fn streaming_ctrl_g_sends_nothing() {
     let mut s = screen_for(7, true, TurnState::Streaming);
     let action = s.handle_input(&ctrl('g'), InputMode::Insert);
     assert_eq!(action, ScreenAction::None);

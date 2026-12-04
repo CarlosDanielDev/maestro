@@ -13,6 +13,27 @@ use crate::tui::ds::confirm::ConfirmOutcome;
 use crate::tui::screens::ScreenAction;
 use crossterm::event::KeyEvent;
 
+/// In-screen note when `Ctrl+P` is pressed mid-turn (#1665).
+const PUSHUP_REFUSED: &str = "Ctrl+P waits for the turn to end";
+
+/// The one message typed mid-turn and the note for a refused key (#1665).
+/// Screen-local: the app takes the queue at a safe turn boundary
+/// (`App::flush_interaction_queue`); a failed turn leaves it here.
+#[derive(Debug, Default)]
+pub(super) struct Pending {
+    queued: Option<String>,
+    note: Option<&'static str>,
+}
+
+/// `queued` then `text`, one per line; either may be missing.
+fn join(queued: Option<String>, text: String) -> String {
+    match queued {
+        Some(q) if !text.trim().is_empty() => format!("{q}\n{text}"),
+        Some(q) => q,
+        None => text,
+    }
+}
+
 impl InteractionScreen {
     /// Inject the global animation tick so the "agent responding" spinner
     /// advances each frame while streaming (#738 QA).
@@ -57,20 +78,62 @@ impl InteractionScreen {
     }
 
     /// The composer is out of reach: under the End chat dialog or the diff
-    /// overlay, mid-teardown, after the session ended, or while a turn
-    /// streams (the input lock). Paste is ignored then, and `focused_input`
-    /// returns `None` so the ⌃K palette cannot act on it (#1657, #1293).
+    /// overlay, mid-teardown, or after the session ended. Paste is ignored
+    /// then, and `focused_input` returns `None` so the ⌃K palette cannot act
+    /// on it (#1657). A streaming turn no longer blocks it (#1665).
     pub(super) fn composer_blocked(&self) -> bool {
         self.diff_review.is_some()
             || self.teardown_in_flight
             || self.end_confirm.is_some()
             || self.terminated
-            || self.is_streaming()
+    }
+
+    /// `⏎` on an idle composer: send the editor text. A queue kept after a
+    /// failed turn (#1665) goes with it, first, so it is never lost.
+    pub(super) fn send_input(&mut self) -> ScreenAction {
+        let text = self.editor_text();
+        let queued = self.pending.queued.take();
+        if queued.is_none() && text.trim().is_empty() {
+            return ScreenAction::None;
+        }
+        self.clear_editor();
+        self.begin_turn(join(queued, text))
+    }
+
+    /// `⏎` mid-turn (#1665): the editor text becomes the one waiting
+    /// message; a second `⏎` appends to it. Nothing is sent here.
+    pub(super) fn queue_input(&mut self) -> ScreenAction {
+        let text = self.editor_text();
+        if !text.trim().is_empty() {
+            self.clear_editor();
+            self.pending.queued = Some(join(self.pending.queued.take(), text));
+        }
+        ScreenAction::None
+    }
+
+    /// `Ctrl+P` mid-turn (#1665): never queued, said on screen instead.
+    pub(super) fn refuse_pushup(&mut self) -> ScreenAction {
+        self.pending.note = Some(PUSHUP_REFUSED);
+        ScreenAction::None
+    }
+
+    /// Take the waiting message for sending (#1665). The app calls it only
+    /// once the turn has a real result and the conversation id is bound.
+    pub(crate) fn take_queued(&mut self) -> Option<String> {
+        self.pending.queued.take()
+    }
+
+    /// Input title notes: `QUEUED` while a message waits, the refusal note
+    /// while the turn it refers to still streams.
+    pub(super) fn input_notes(&self) -> Vec<&'static str> {
+        let queued = self.pending.queued.as_ref().map(|_| "QUEUED");
+        let note = self.pending.note.filter(|_| self.is_streaming());
+        queued.into_iter().chain(note).collect()
     }
 
     /// Bracketed paste (#970): into the composer only when typing would be
-    /// accepted — never under an overlay or modal, mid-teardown, after the
-    /// session ended, or while a turn streams.
+    /// accepted — never under an overlay or modal, mid-teardown, or after
+    /// the session ended.
     pub(super) fn handle_paste(&mut self, event: &crossterm::event::Event) -> ScreenAction {
         if !self.composer_blocked() {
             self.editor.input(event.clone());
@@ -87,6 +150,7 @@ impl InteractionScreen {
         self.stream_started_at = None;
         self.stream_chunks = 0;
         self.turn_count += 1;
+        self.pending.note = None;
         ScreenAction::SendInteractionTurn {
             issue_number: self.issue_number,
             prompt: content,
