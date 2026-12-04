@@ -1,14 +1,16 @@
-//! Snapshot tests for the free-form prompt screen's launch options (#919).
+//! Snapshot tests for the free-form prompt screen (#1271, design §02.10).
 //!
-//! Pins the two checkbox rows (`Produce PR`, `Interaction`) added below the
-//! attachments list, in the default and toggled states.
+//! Pins the composer with the Run settings strip under it: issue link,
+//! mode with its consequence, agent and model, where, and cost.
 
 use insta::assert_snapshot;
 use ratatui::{Terminal, backend::TestBackend};
 
 use crate::tui::screens::{PromptInputScreen, Screen};
 use crate::tui::theme::Theme;
+use crate::tui::widgets::launch_dialog::LaunchBudget;
 
+/// Regular breakpoint (`ds::breakpoint`: 100–149 columns).
 const W: u16 = 100;
 const H: u16 = 28;
 
@@ -20,22 +22,24 @@ fn render(screen: &mut PromptInputScreen) -> Terminal<TestBackend> {
 }
 
 #[test]
-fn prompt_input_launch_options_default() {
+fn prompt_composer_regular() {
     let mut screen = PromptInputScreen::new().with_launch_defaults((true, false));
+    screen.set_editor_text("Fix the flaky login test in #10 and #11");
+    screen.refresh_detected_refs();
+    screen.set_run_context(
+        LaunchBudget {
+            model: "opus".into(),
+            per_session_usd: 5.0,
+            total_usd: 50.0,
+            alert_threshold_pct: 80,
+            spent: 12.0,
+        },
+        "claude".into(),
+    );
     let terminal = render(&mut screen);
     let rendered = format!("{:?}", terminal.backend());
-    assert!(rendered.contains("Produce PR"), "missing row:\n{rendered}");
-    assert!(rendered.contains("Interaction"), "missing row:\n{rendered}");
-    assert_snapshot!(terminal.backend());
-}
-
-#[test]
-fn prompt_input_launch_options_toggled() {
-    let mut screen = PromptInputScreen::new().with_launch_defaults((false, true));
-    // Focus the Interaction stop so the `>` marker renders.
-    screen.focus_ring.next(); // images
-    screen.focus_ring.next(); // produce_pr
-    screen.focus_ring.next(); // interaction
-    let terminal = render(&mut screen);
+    for row in ["Run settings", "Issue", "Mode", "Agent", "Where", "Cost"] {
+        assert!(rendered.contains(row), "missing {row}:\n{rendered}");
+    }
     assert_snapshot!(terminal.backend());
 }

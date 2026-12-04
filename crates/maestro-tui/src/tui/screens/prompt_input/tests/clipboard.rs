@@ -42,7 +42,7 @@ fn prompt_input_ctrl_v_text_in_editor_appends_to_existing_prompt() {
 fn prompt_input_ctrl_v_text_in_image_list_adds_as_path() {
     let mut screen =
         PromptInputScreen::with_clipboard(MockClipboard::with_text("/home/user/screenshot.png"));
-    screen.handle_input(&key_event(KeyCode::Tab), InputMode::Normal);
+    screen.focus_ring.set(PromptInputScreen::IMAGE_LIST_PANE);
     assert!(
         screen
             .focus_ring
@@ -88,7 +88,7 @@ fn prompt_input_ctrl_v_image_from_editor_focus_adds_to_attachments() {
 fn prompt_input_ctrl_v_text_in_image_list_appends_to_existing() {
     let mut screen = PromptInputScreen::with_clipboard(MockClipboard::with_text("/tmp/new.png"));
     screen.image_paths = vec!["/tmp/existing.png".to_string()];
-    screen.handle_input(&key_event(KeyCode::Tab), InputMode::Normal);
+    screen.focus_ring.set(PromptInputScreen::IMAGE_LIST_PANE);
     screen.handle_input(&ctrl_key(KeyCode::Char('v')), InputMode::Normal);
     assert_eq!(
         screen.image_paths,
@@ -217,7 +217,7 @@ fn clipboard_normal_text_in_editor_still_works_after_unavailable_variant_added()
 #[test]
 fn clipboard_normal_text_in_image_list_still_works_after_unavailable_variant_added() {
     let mut screen = PromptInputScreen::with_clipboard(MockClipboard::with_text("/tmp/file.png"));
-    screen.handle_input(&key_event(KeyCode::Tab), InputMode::Normal);
+    screen.focus_ring.set(PromptInputScreen::IMAGE_LIST_PANE);
     screen.handle_input(&ctrl_key(KeyCode::Char('v')), InputMode::Normal);
     assert_eq!(screen.image_paths, vec!["/tmp/file.png".to_string()]);
     assert!(

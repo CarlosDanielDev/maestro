@@ -84,12 +84,12 @@ fn prompt_input_backspace_on_empty_prompt_is_noop() {
     assert_eq!(action, ScreenAction::None);
 }
 
-// --- Group 3: Submit (Enter) ---
+// --- Group 3: Launch (⌃S, then ⏎ in the launch dialog; #1271) ---
 
 #[test]
 fn prompt_input_enter_with_prompt_returns_launch_prompt_session() {
     let mut screen = screen_with_prompt("fix the bug");
-    let action = screen.handle_input(&key_event(KeyCode::Enter), InputMode::Normal);
+    let action = launch(&mut screen);
     assert_eq!(
         action,
         ScreenAction::LaunchPromptSession(PromptSessionConfig {
@@ -106,7 +106,7 @@ fn prompt_input_enter_with_prompt_returns_launch_prompt_session() {
 fn prompt_input_enter_with_prompt_and_images_includes_image_paths() {
     let mut screen = screen_with_prompt("describe this");
     screen.image_paths = vec!["/tmp/a.png".to_string(), "/tmp/b.png".to_string()];
-    let action = screen.handle_input(&key_event(KeyCode::Enter), InputMode::Normal);
+    let action = launch(&mut screen);
     assert_eq!(
         action,
         ScreenAction::LaunchPromptSession(PromptSessionConfig {
@@ -122,15 +122,17 @@ fn prompt_input_enter_with_prompt_and_images_includes_image_paths() {
 #[test]
 fn prompt_input_enter_with_empty_prompt_is_rejected() {
     let mut screen = mock_screen();
-    let action = screen.handle_input(&key_event(KeyCode::Enter), InputMode::Normal);
+    let action = launch(&mut screen);
     assert_eq!(action, ScreenAction::None);
+    assert!(screen.launch_dialog.is_none());
 }
 
 #[test]
 fn prompt_input_enter_with_whitespace_only_prompt_is_rejected() {
     let mut screen = screen_with_prompt("   \n  ");
-    let action = screen.handle_input(&key_event(KeyCode::Enter), InputMode::Normal);
+    let action = launch(&mut screen);
     assert_eq!(action, ScreenAction::None);
+    assert!(screen.launch_dialog.is_none());
 }
 
 #[test]
@@ -162,28 +164,23 @@ fn prompt_input_esc_in_image_list_focus_returns_pop() {
 // --- Group 5: Tab (focus toggle) ---
 
 #[test]
-fn prompt_input_tab_switches_focus_to_image_list() {
+fn prompt_input_tab_switches_focus_to_run_settings() {
+    // §02.10: Composer → Run settings → Attachments (#1271).
     let mut screen = mock_screen();
     let action = screen.handle_input(&key_event(KeyCode::Tab), InputMode::Normal);
-    assert!(
-        screen
-            .focus_ring
-            .is_focused(PromptInputScreen::IMAGE_LIST_PANE)
-    );
+    assert!(screen.is_settings_focused());
     assert_eq!(action, ScreenAction::None);
 }
 
 #[test]
 fn prompt_input_tab_toggles_back_to_prompt_editor() {
-    // The ring gained two checkbox stops in #919: editor → images →
-    // produce-pr → interaction → editor.
+    // #1271, §02.10: the two checkbox stops became one Run settings stop,
+    // right after the composer: editor → settings → images → editor.
     let mut screen = mock_screen();
     screen.handle_input(&key_event(KeyCode::Tab), InputMode::Normal);
+    assert!(screen.is_settings_focused());
+    screen.handle_input(&key_event(KeyCode::Tab), InputMode::Normal);
     assert!(screen.is_image_list_focused());
-    screen.handle_input(&key_event(KeyCode::Tab), InputMode::Normal);
-    assert!(screen.is_produce_pr_focused());
-    screen.handle_input(&key_event(KeyCode::Tab), InputMode::Normal);
-    assert!(screen.is_interaction_focused());
     screen.handle_input(&key_event(KeyCode::Tab), InputMode::Normal);
     assert!(
         screen
