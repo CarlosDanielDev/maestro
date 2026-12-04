@@ -371,6 +371,7 @@ pub(crate) fn launch_action(dialog: LaunchDialog, custom_prompt: Option<String>)
             agent_id: None,
             produce_pr,
             interaction,
+            image_paths: Vec::new(),
         });
     }
     let configs = issues

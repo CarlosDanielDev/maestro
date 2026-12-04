@@ -132,16 +132,6 @@ fn unified_launch_applies_mode() {
     use crate::session::types::SessionMode;
     use crate::tui::widgets::launch_dialog::LaunchMode;
     let mut app = crate::tui::make_test_app("maestro-1662-unified-mode");
-    let issue = |number: u64| crate::provider::types::Issue {
-        number,
-        title: format!("Issue {number}"),
-        body: String::new(),
-        labels: Vec::new(),
-        state: "open".to_string(),
-        html_url: format!("https://github.com/owner/repo/issues/{number}"),
-        milestone: None,
-        assignees: Vec::new(),
-    };
     for (mode, session_mode) in [
         (LaunchMode::Autonomous, SessionMode::OneShot),
         (LaunchMode::ChatUntilPr, SessionMode::Interactive),
@@ -152,10 +142,56 @@ fn unified_launch_applies_mode() {
             Some("go".into()),
             None,
             mode.flags(),
+            Vec::new(),
         ));
         let session = app.pending_session_launches.last().unwrap();
         assert_eq!(session.issue_numbers, vec![10, 11]);
         assert_eq!(session.session_mode, session_mode, "{mode:?}");
         assert_eq!(session.produce_pr, mode.flags().0, "{mode:?}");
     }
+}
+
+fn issue(number: u64) -> crate::provider::types::Issue {
+    crate::provider::types::Issue {
+        number,
+        title: format!("Issue {number}"),
+        body: String::new(),
+        labels: Vec::new(),
+        state: "open".to_string(),
+        html_url: format!("https://github.com/owner/repo/issues/{number}"),
+        milestone: None,
+        assignees: Vec::new(),
+    }
+}
+
+/// #1663: a one-PR launch keeps the attached images, like a single launch:
+/// the screen puts them on the config, and the queued session has them.
+#[test]
+fn unified_launch_keeps_image_paths() {
+    let mut screen = super::mock_screen();
+    screen.set_editor_text("fix #10 and #11");
+    screen.refresh_detected_refs();
+    screen.link = crate::tui::screens::prompt_input::IssueLink::OnePr;
+    screen.image_paths = vec!["/tmp/a-1663.png".into(), "/tmp/b-1663.png".into()];
+    let config = match super::launch(&mut screen) {
+        ScreenAction::LaunchUnifiedSession(config) => config,
+        other => panic!("expected LaunchUnifiedSession, got {other:?}"),
+    };
+
+    let mut app = crate::tui::make_test_app("maestro-1663-unified-images");
+    app.handle_data_event(app::TuiDataEvent::UnifiedIssues(
+        Ok(vec![issue(10), issue(11)]),
+        config.custom_prompt,
+        config.agent_id,
+        (config.produce_pr, config.interaction),
+        config.image_paths,
+    ));
+    let session = app.pending_session_launches.last().unwrap();
+    assert_eq!(
+        session.image_paths,
+        vec![
+            PathBuf::from("/tmp/a-1663.png"),
+            PathBuf::from("/tmp/b-1663.png")
+        ]
+    );
 }

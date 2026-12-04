@@ -10,9 +10,12 @@ use crossterm::event::{Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use ratatui::style::Style;
 use ratatui_textarea::{CursorMove, DataCursor, TextArea};
 
-use super::clipboard::{InputClipboard, clean_paste, is_copy_key, is_paste_key};
+use super::clipboard::{
+    IMAGE_PASTE_NOTICE, InputClipboard, clean_paste, is_copy_key, is_paste_key,
+};
 use super::config::InputConfig;
 use super::highlight::HighlightSet;
+use crate::tui::screens::prompt_input::ClipboardText;
 use crate::tui::screens::wizard_fields::collapse_newlines_to_space;
 
 /// One canonical text input. Single-line or multi-line, backed by a
@@ -25,6 +28,7 @@ pub struct Input {
     pub(super) clipboard_on: bool,
     pub(super) clipboard: InputClipboard,
     highlight: Option<HighlightSet>,
+    pub(super) notice: Option<&'static str>,
 }
 
 impl Input {
@@ -48,6 +52,7 @@ impl Input {
             clipboard_on: cfg.clipboard,
             clipboard: InputClipboard::system(),
             highlight: cfg.highlight,
+            notice: None,
         };
         this.area.set_cursor_line_style(Style::default());
         if !cfg.initial.is_empty() {
@@ -133,6 +138,10 @@ impl Input {
     /// collapses newlines. Ctrl+V / Ctrl+C use the clipboard when
     /// [`InputConfig::clipboard`] is on; a missing backend is a no-op.
     pub fn input(&mut self, event: Event) -> bool {
+        // The notice lasts until the next key or paste.
+        if matches!(event, Event::Key(_) | Event::Paste(_)) {
+            self.notice = None;
+        }
         match &event {
             Event::Paste(text) => self.insert_pasted(text),
             Event::Key(key) if is_paste_key(key) || is_copy_key(key) => {
@@ -141,8 +150,14 @@ impl Input {
                     return false;
                 }
                 if is_paste_key(key) {
-                    let text = self.clipboard.read_text();
-                    return text.is_some_and(|t| self.insert_pasted(&t));
+                    return match self.clipboard.read_text() {
+                        ClipboardText::Text(t) => self.insert_pasted(&t),
+                        ClipboardText::Image => {
+                            self.notice = Some(IMAGE_PASTE_NOTICE);
+                            false
+                        }
+                        ClipboardText::Nothing => false,
+                    };
                 }
                 self.clipboard.write(&self.text());
                 false

@@ -1157,3 +1157,11 @@ first. One entry per decision.
 - **Differs from the target:** a Chat mode marks the session Interactive (kept alive, no completion gates) but does not open the Interaction screen. The chat transport is keyed by issue number, so an issue-less prompt session has no turn route yet; the one-PR session can be rejoined through its first issue.
 - **Rejected:** routing Chat modes through `open_interaction_session` (it needs an issue number and creates its own worktree; a different launch path).
 - **Source:** #1662.
+
+## 2026-12-04 — ⌃V with an image on a text-only Input shows a notice; one-PR launch keeps images
+
+- **What:** `Input` reads the clipboard through a text-only read (`ClipboardProvider::read_text`): text first, then only a check for an image, so nothing is saved to `maestro-clips`. An image sets `Input::notice` (`image paste not supported here`), drawn right-aligned in `accent_warning` on the field's last row until the next key or paste. `UnifiedSessionConfig.image_paths` carries the Run prompt's attached images to the one-PR session (`Session::with_image_paths`), like a single prompt launch.
+- **Why:** #1663: on the Interaction composer an image ⌃V left a temp PNG behind and inserted nothing silently; a one-PR launch dropped the attached images.
+- **Section:** canonical `Input` (§ text input); `§02.10 Run a prompt (composer)`.
+- **Rejected:** a toast (the Interaction screen has no toast layer, and the notice belongs to the field that was pasted into); attaching the image to the Interaction turn (out of scope for #1663).
+- **Source:** #1663.
