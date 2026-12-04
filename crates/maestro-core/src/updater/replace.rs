@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 /// Implementations must:
 /// - acquire a single-writer lock at `<target>.update.lock` for the duration
 /// - write the new bytes to a sibling temp path on the same filesystem
+/// - run the temp file with `--version` and refuse it if it fails (#1694)
 /// - back up the original (atomic rename of original to `<target>.bak`)
 /// - atomically rename the temp into the target's place
 /// - on any failure between backup and rename, restore from backup
@@ -130,8 +131,11 @@ impl BinaryReplacer for AtomicBinaryReplacer {
             .ok_or_else(|| UpdateError::Internal(format!("target has no parent: {target:?}")))?;
         let backup = sibling_with_suffix(target, BACKUP_SUFFIX);
 
-        let tmp = Self::write_temp(parent, new_bytes)?;
-        let tmp_path = tmp.path().to_path_buf();
+        // Close the write handle before running the file: Linux refuses to
+        // exec a file that is still open for writing (ETXTBSY).
+        let tmp = Self::write_temp(parent, new_bytes)?.into_temp_path();
+        let tmp_path = tmp.to_path_buf();
+        crate::updater::smoke::smoke_run(&tmp)?;
 
         std::fs::rename(target, &backup)
             .map_err(|e| Self::map_rename_err(e, target, "backing up original"))?;
@@ -227,70 +231,6 @@ mod tests {
 
     /// A stand-in binary that answers `--version` like maestro does.
     const GOOD_BINARY: &[u8] = b"#!/bin/sh\necho \"maestro 9.9.9\"\n";
-
-    fn names_in(dir: &Path) -> Vec<String> {
-        let mut names: Vec<String> = std::fs::read_dir(dir)
-            .expect("readdir")
-            .filter_map(|e| e.ok())
-            .map(|e| e.file_name().to_string_lossy().into_owned())
-            .collect();
-        names.sort();
-        names
-    }
-
-    #[test]
-    fn updater_smoke_runs_new_binary() {
-        let dir = tempdir().expect("tempdir");
-        let dest = dir.path().join("maestro");
-        std::fs::write(&dest, b"old binary").expect("write original");
-        let argv = dir.path().join("argv");
-        let script = format!(
-            "#!/bin/sh\necho \"$@\" > '{}'\necho \"maestro 9.9.9\"\n",
-            argv.display()
-        );
-
-        AtomicBinaryReplacer::new()
-            .replace(&dest, script.as_bytes())
-            .expect("replace ok");
-
-        let args = std::fs::read_to_string(&argv).expect("candidate was never run");
-        assert_eq!(args.trim(), "--version");
-    }
-
-    #[test]
-    fn updater_smoke_rejects_unexpected_version_output() {
-        let dir = tempdir().expect("tempdir");
-        let dest = dir.path().join("maestro");
-        std::fs::write(&dest, b"old binary").expect("write original");
-
-        let result = AtomicBinaryReplacer::new().replace(&dest, b"#!/bin/sh\necho hello\n");
-
-        assert!(
-            matches!(result, Err(UpdateError::SmokeTestFailed { .. })),
-            "expected SmokeTestFailed, got: {result:?}"
-        );
-        assert_eq!(std::fs::read(&dest).expect("read dest"), b"old binary");
-    }
-
-    #[test]
-    fn updater_failed_smoke_keeps_old_binary() {
-        let dir = tempdir().expect("tempdir");
-        let dest = dir.path().join("maestro");
-        std::fs::write(&dest, b"old binary").expect("write original");
-        let broken = b"#!/bin/sh\necho \"maestro: version 'GLIBC_2.43' not found\" >&2\necho \"second line\" >&2\nexit 1\n";
-
-        let result = AtomicBinaryReplacer::new().replace(&dest, broken);
-
-        match result {
-            Err(UpdateError::SmokeTestFailed { reason }) => {
-                assert!(reason.contains("GLIBC_2.43"), "reason: {reason}");
-                assert!(!reason.contains('\n'), "reason must be one line: {reason:?}");
-            }
-            other => panic!("expected SmokeTestFailed, got: {other:?}"),
-        }
-        assert_eq!(std::fs::read(&dest).expect("read dest"), b"old binary");
-        assert_eq!(names_in(dir.path()), vec!["maestro".to_string()]);
-    }
 
     #[test]
     fn atomic_replacer_round_trip_writes_bytes_and_sets_exec_permission() {

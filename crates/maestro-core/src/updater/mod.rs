@@ -6,6 +6,7 @@ pub mod lock;
 pub mod replace;
 pub mod restart;
 mod signature;
+mod smoke;
 #[cfg(test)]
 mod test_server;
 

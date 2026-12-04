@@ -142,7 +142,10 @@ fn updater_failed_smoke_message() {
     };
     app.handle_data_event(TuiDataEvent::UpgradeResult(Err(err.to_string())));
     let out = screen(&mut app);
-    let rows: Vec<&str> = out.lines().filter(|l| l.contains("failed to start")).collect();
+    let rows: Vec<&str> = out
+        .lines()
+        .filter(|l| l.contains("failed to start"))
+        .collect();
     assert_eq!(rows.len(), 1, "one line names the failure: {out}");
     assert!(rows[0].contains("Upgrade failed"), "{}", rows[0]);
     assert!(rows[0].contains("current version kept"), "{}", rows[0]);

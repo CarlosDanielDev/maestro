@@ -26,7 +26,8 @@ async fn upgrade_flow_check_to_trigger_full_pipeline() {
     let state = UpgradeState::Available(info);
     assert!(state.is_visible());
 
-    let new_bytes = b"new binary v0.6.0".to_vec();
+    // #1694: the installer runs the candidate with --version before the swap.
+    let new_bytes = b"#!/bin/sh\necho \"maestro 0.6.0\"\n".to_vec();
     installer
         .install_with_backup(new_bytes.clone())
         .await
