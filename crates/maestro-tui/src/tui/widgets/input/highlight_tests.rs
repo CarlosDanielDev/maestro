@@ -2,7 +2,6 @@ use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span};
 
 use super::*;
-use crate::tui::issue_refs::highlight_issue_refs;
 
 fn theme() -> Theme {
     Theme::dark()
@@ -71,22 +70,40 @@ fn highlight_returns_styled_lines() {
 }
 
 #[test]
-fn highlight_issue_refs_match_issue_refs_module() {
+fn highlight_refs_reject_false_positives() {
     let t = theme();
-    for text in [
-        "fix #42 now",
-        "#1 and #2",
-        "C# and F#123 and var_#5 and #007 and (#9)",
-        "no refs here",
-    ] {
-        let ours = highlight(text, &t, REFS);
-        let theirs: Vec<Span<'static>> =
-            highlight_issue_refs(text, t.accent_identifier, t.text_primary)
-                .into_iter()
-                .map(|s| Span::styled(s.content.into_owned(), s.style))
-                .collect();
-        assert_eq!(ours.len(), 1);
-        assert_eq!(ours[0].spans, theirs, "text: {text}");
+    let (p, i) = (plain(&t), ident(&t));
+    let cases: [(&str, Vec<Span<'static>>); 4] = [
+        (
+            "fix #42 now",
+            vec![
+                Span::styled("fix ", p),
+                Span::styled("#42", i),
+                Span::styled(" now", p),
+            ],
+        ),
+        (
+            "#1 and #2",
+            vec![
+                Span::styled("#1", i),
+                Span::styled(" and ", p),
+                Span::styled("#2", i),
+            ],
+        ),
+        (
+            "C# and F#123 and var_#5 and #007 and (#9)",
+            vec![
+                Span::styled("C# and F#123 and var_#5 and #007 and (", p),
+                Span::styled("#9", i),
+                Span::styled(")", p),
+            ],
+        ),
+        ("no refs here", vec![Span::styled("no refs here", p)]),
+    ];
+    for (text, want) in cases {
+        let lines = highlight(text, &t, REFS);
+        assert_eq!(lines.len(), 1);
+        assert_eq!(lines[0].spans, want, "text: {text}");
     }
 }
 
