@@ -9,6 +9,7 @@
 //!
 //! Existing debt in 2 and 3 is allowlisted; the lists may only shrink.
 
+use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -71,7 +72,7 @@ fn inline_code_spans(doc: &str) -> Vec<String> {
 /// and is 4+ chars: catches `Toggle`, `with_step`, `MAESTRO_ASCII_ICONS`,
 /// skips plain words like `label` or `bool`.
 fn code_like_tokens(span: &str) -> Vec<String> {
-    span.split(|c: char| !(c.is_alphanumeric() || c == '_'))
+    span.split(|c: char| !is_ident_char(c))
         .filter(|t| t.len() >= 4)
         .filter(|t| !t.chars().next().is_some_and(|c| c.is_ascii_digit()))
         .filter(|t| t.contains('_') || t.chars().any(|c| c.is_ascii_uppercase()))
@@ -79,11 +80,62 @@ fn code_like_tokens(span: &str) -> Vec<String> {
         .collect()
 }
 
+fn is_ident_char(c: char) -> bool {
+    c.is_alphanumeric() || c == '_'
+}
+
+/// #1661: one `src.contains` per doc token rescanned ~9 MB each time (25+ s
+/// in a debug build). A code-like token holds only identifier chars, so it
+/// occurs in `src` exactly when it occurs inside one identifier word. Same
+/// answer, but on the distinct words only, with an exact-hit shortcut.
+struct IdentIndex<'a> {
+    words: HashSet<&'a str>,
+    joined: String,
+}
+
+impl<'a> IdentIndex<'a> {
+    fn new(src: &'a str) -> Self {
+        let words: HashSet<&str> = src.split(|c| !is_ident_char(c)).collect();
+        let joined = words.iter().copied().collect::<Vec<_>>().join("\n");
+        Self { words, joined }
+    }
+
+    fn contains(&self, token: &str) -> bool {
+        self.words.contains(token) || self.joined.contains(token)
+    }
+}
+
 fn is_path(span: &str) -> bool {
     !span.contains(char::is_whitespace)
         && !span.contains('<')
         && !span.starts_with('*')
         && (span.ends_with(".rs") || span.ends_with(".md") || span.ends_with('/'))
+}
+
+/// #1661: the fast lookup must answer exactly like `src.contains(token)`
+/// for every code-like token, including partial matches inside a longer name.
+#[test]
+fn ident_index_matches_plain_contains() {
+    let src = "pub struct CiMonitorWidget;\nfn with_step(x: u8) {}\nlet über_wert = a::b_c;";
+    let index = IdentIndex::new(src);
+    for token in [
+        "CiMonitorWidget",
+        "CiMonitor",
+        "MonitorWid",
+        "with_step",
+        "ith_ste",
+        "über_wert",
+        "b_c",
+        "Widget_with",
+        "step_x",
+        "Missing",
+    ] {
+        assert_eq!(
+            index.contains(token),
+            src.contains(token),
+            "token `{token}`"
+        );
+    }
 }
 
 #[test]
@@ -101,6 +153,7 @@ fn design_system_doc_names_exist_in_code() {
         .collect::<Vec<_>>()
         .join("\n");
     let known_paths: Vec<String> = files.iter().map(|p| rel(p)).collect();
+    let index = IdentIndex::new(&src);
 
     let mut missing = Vec::new();
     for span in inline_code_spans(&doc) {
@@ -120,7 +173,7 @@ fn design_system_doc_names_exist_in_code() {
             continue;
         }
         for token in code_like_tokens(&span) {
-            if !src.contains(&token) {
+            if !index.contains(&token) {
                 missing.push(format!("`{token}` (from `{span}`)"));
             }
         }
