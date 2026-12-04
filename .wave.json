@@ -15,5 +15,12 @@
   "base": "main",
   "serial": [
     "Cargo.toml"
+  ],
+  "protected": [
+    ".github/workflows/",
+    ".maestro/hooks/",
+    ".claude/hooks/",
+    ".claude/settings.json",
+    "deny.toml"
   ]
 }
