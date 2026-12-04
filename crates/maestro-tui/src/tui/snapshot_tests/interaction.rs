@@ -10,7 +10,7 @@ use crate::session::interaction::{TurnRecord, TurnRole, TurnState};
 use crate::session::types::SessionStatus;
 use crate::tui::navigation::InputMode;
 use crate::tui::screens::InteractionView;
-use crate::tui::screens::test_helpers::key_event_with_modifiers;
+use crate::tui::screens::test_helpers::{key_event, key_event_with_modifiers};
 use crate::tui::screens::{InteractionScreen, Screen};
 use crate::tui::theme::Theme;
 use chrono::{DateTime, TimeZone, Utc};
@@ -134,17 +134,22 @@ fn settled_view(
 }
 
 #[test]
-fn interaction_screen_streaming_locks_input() {
+fn interaction_screen_streaming_queues_input() {
+    // #1665: the composer stays live mid-turn; ⏎ queues one message.
     let history = vec![
         turn(TurnRole::User, "implement login", false),
         turn(TurnRole::Agent, "Working on it", true),
     ];
     let mut screen = screen(42, true, TurnState::Streaming, history);
+    for c in "next".chars() {
+        screen.handle_input(&key_event(KeyCode::Char(c)), InputMode::Insert);
+    }
+    screen.handle_input(&key_event(KeyCode::Enter), InputMode::Insert);
     let terminal = render(&mut screen);
     let rendered = format!("{:?}", terminal.backend());
     assert!(
-        rendered.contains("locked"),
-        "streaming must show a locked input pane:\n{rendered}"
+        rendered.contains("QUEUED") && !rendered.contains("locked"),
+        "streaming must show a live composer with the queued chip:\n{rendered}"
     );
     with_time_mask(|| assert_snapshot!(terminal.backend()));
 }

@@ -171,7 +171,7 @@ pub(super) async fn run_session_turn(
     death_check.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
 
     enum Outcome {
-        Completed,
+        Completed(f64),
         Cancelled,
         ChildDied(Option<i32>),
     }
@@ -186,12 +186,7 @@ pub(super) async fn run_session_turn(
             }
             event = tail_rx.recv() => {
                 match event {
-                    Some(StreamEvent::Completed { cost_usd }) => {
-                        let _ = events.send(AgentProviderEvent::Stream(StreamEvent::Completed {
-                            cost_usd,
-                        }));
-                        break Outcome::Completed;
-                    }
+                    Some(StreamEvent::Completed { cost_usd }) => break Outcome::Completed(cost_usd),
                     Some(event) => {
                         let _ = events.send(AgentProviderEvent::Stream(event));
                     }
@@ -207,9 +202,14 @@ pub(super) async fn run_session_turn(
     slot.offset = consumed.load(Ordering::Relaxed);
 
     match outcome {
-        Outcome::Completed => {
-            // Park the child for the next turn — no /exit, no kill.
+        Outcome::Completed(cost_usd) => {
+            // Park the child for the next turn — no /exit, no kill. Parked
+            // BEFORE `Completed` goes out (#1665): a queued follow-up starts
+            // on it and must reuse this child, not spawn a second one.
             slots.lock().await.insert(bound_id.clone(), slot);
+            let _ = events.send(AgentProviderEvent::Stream(StreamEvent::Completed {
+                cost_usd,
+            }));
             Ok(AgentRunResult {
                 exit_code: None,
                 session_id: Some(bound_id),

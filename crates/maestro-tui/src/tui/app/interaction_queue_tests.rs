@@ -133,11 +133,10 @@ async fn interaction_queue_mid_turn() {
     assert_eq!(sends(&app).len(), 1, "sent once");
 
     run_pending_sends(&mut app).await;
-    let requests = provider.requests.lock().unwrap();
+    let requests = provider.requests.lock().unwrap().clone();
     assert_eq!(requests.len(), 2);
     assert_eq!(requests[1].prompt, "next\nmore");
     assert_eq!(requests[1].resume_session_id.as_deref(), Some(CONV));
-    drop(requests);
 
     // No bound id: the queue waits, so it never opens a new, empty
     // conversation.
@@ -219,7 +218,7 @@ async fn interaction_queue_after_lingering_run() {
     assert_eq!(sends(&app), vec!["next".to_string()]);
 
     run_pending_sends(&mut app).await;
-    let requests = provider.requests.lock().unwrap();
+    let requests = provider.requests.lock().unwrap().clone();
     assert_eq!(requests.len(), 2, "the follow-up started");
     assert_eq!(requests[1].resume_session_id.as_deref(), Some(CONV));
 }

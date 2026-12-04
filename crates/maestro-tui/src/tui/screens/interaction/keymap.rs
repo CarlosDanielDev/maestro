@@ -16,13 +16,19 @@ use crossterm::event::{KeyCode, KeyModifiers};
 pub(crate) enum InteractionIntent {
     /// `Enter` in `Idle` with a non-empty buffer — send the input as a turn.
     SendInput,
+    /// `Enter` while `Streaming` — queue the input as the one waiting
+    /// message (#1665); a second `Enter` appends to it.
+    QueueInput,
     /// `Shift+Enter` — insert a newline; do not send.
     InsertNewline,
     /// `Ctrl+P` in `Idle` with `produce_pr` — send the hard-coded pushup prompt.
     SendPushup,
     /// `Ctrl+P` when `produce_pr` is false — greyed; log and ignore.
     PushupDisabled,
-    /// `Ctrl+G` in `Idle` — clear the input buffer (history untouched).
+    /// `Ctrl+P` while `Streaming` — refused with an in-screen note, never
+    /// queued (#1665).
+    PushupRefused,
+    /// `Ctrl+G` — clear the input buffer (history untouched).
     /// `Ctrl+L` is the global log drawer and `Ctrl+U` the editor's undo (#1263).
     ClearInput,
     /// `Esc` — return to the Issues list (honoured in every state).
@@ -43,14 +49,13 @@ pub(crate) enum InteractionIntent {
     PageDown,
     /// `End` — jump to the newest message and re-pin tail-following (any state).
     JumpToLatest,
-    /// Any other key in `Idle` — feed it to the text editor.
+    /// Any other key — feed it to the text editor (also mid-turn, #1665).
     FeedEditor,
-    /// A send/edit key while `Streaming` — input locked, ignore.
-    Locked,
 }
 
-/// Classify one key press. Order matters: terminal/global keys resolve before
-/// the streaming lock so `Esc`, `Ctrl+W`, and scroll still work mid-stream.
+/// Classify one key press. Order matters: terminal/global keys resolve first.
+/// The composer stays editable while a turn streams (#1665): only `Enter`
+/// (queues) and `Ctrl+P` (refused) differ from `Idle`.
 pub(crate) fn classify(
     turn_state: TurnState,
     terminated: bool,
@@ -88,22 +93,21 @@ pub(crate) fn classify(
     if ctrl && code == KeyCode::Char('d') {
         return OpenDiffReview;
     }
+    let streaming = turn_state == TurnState::Streaming;
 
-    // While streaming, every remaining send/edit key is ignored.
-    if turn_state == TurnState::Streaming {
-        return Locked;
-    }
-
-    // Idle: the active editing keymap.
     if code == KeyCode::Enter {
         return if mods.contains(KeyModifiers::SHIFT) {
             InsertNewline
+        } else if streaming {
+            QueueInput
         } else {
             SendInput
         };
     }
     if ctrl && code == KeyCode::Char('p') {
-        return if produce_pr {
+        return if streaming {
+            PushupRefused
+        } else if produce_pr {
             SendPushup
         } else {
             PushupDisabled
@@ -139,7 +143,7 @@ impl KeymapProvider for InteractionScreen {
             bindings: vec![
                 KeyBinding {
                     key: "Enter",
-                    description: "Send",
+                    description: "Send (mid-turn: queue one)",
                 },
                 KeyBinding {
                     key: "Shift+Enter",
@@ -198,10 +202,10 @@ mod tests {
     }
 
     #[test]
-    fn enter_streaming_is_locked() {
+    fn enter_streaming_queues() {
         assert_eq!(
             classify(Streaming, false, true, KeyCode::Enter, KeyModifiers::NONE),
-            Locked
+            QueueInput
         );
     }
 
@@ -239,9 +243,10 @@ mod tests {
     }
 
     #[test]
-    fn ctrl_p_streaming_is_locked() {
+    fn ctrl_p_streaming_is_refused() {
         let (c, m) = ctrl('p');
-        assert_eq!(classify(Streaming, false, true, c, m), Locked);
+        assert_eq!(classify(Streaming, false, true, c, m), PushupRefused);
+        assert_eq!(classify(Streaming, false, false, c, m), PushupRefused);
     }
 
     #[test]
@@ -251,9 +256,9 @@ mod tests {
     }
 
     #[test]
-    fn ctrl_g_streaming_is_locked() {
+    fn ctrl_g_streaming_clears_input() {
         let (c, m) = ctrl('g');
-        assert_eq!(classify(Streaming, false, true, c, m), Locked);
+        assert_eq!(classify(Streaming, false, true, c, m), ClearInput);
     }
 
     #[test]

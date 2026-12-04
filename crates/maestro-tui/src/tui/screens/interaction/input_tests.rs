@@ -42,22 +42,28 @@ fn interaction_editor_is_input() {
 }
 
 #[test]
-fn interaction_streaming_lock_kept() {
+fn interaction_streaming_composer_editable() {
+    // #1665: typing, newline and paste work mid-turn; ⏎ queues the text.
     let mut s = with_state(TurnState::Streaming);
-    type_text(&mut s, "hi");
-    s.handle_input(&paste("pasted"), InputMode::Insert);
+    type_text(&mut s, "q");
     let newline = key_event_with_modifiers(KeyCode::Enter, KeyModifiers::SHIFT);
     assert_eq!(
         s.handle_input(&newline, InputMode::Insert),
         ScreenAction::None
     );
+    s.handle_input(&paste("r"), InputMode::Insert);
+    assert_eq!(s.editor_text(), "q\nr", "the composer stays live mid-turn");
     assert_eq!(
         s.handle_input(&key_event(KeyCode::Enter), InputMode::Insert),
         ScreenAction::None
     );
-    assert_eq!(s.editor_text(), "", "nothing types while a turn streams");
+    assert_eq!(
+        s.editor_text(),
+        "",
+        "⏎ mid-turn moves the text to the queue"
+    );
 
-    // Back to Idle: typing, newline, paste and Enter-to-send work again.
+    // Idle: typing, newline, paste work; ⏎ sends a kept queue first.
     s.set_view(InteractionView::default());
     type_text(&mut s, "a");
     s.handle_input(&newline, InputMode::Insert);
@@ -68,7 +74,7 @@ fn interaction_streaming_lock_kept() {
         sent,
         ScreenAction::SendInteractionTurn {
             issue_number: 0,
-            prompt: "a\nb\nc".to_string(),
+            prompt: "q\nr\na\nb\nc".to_string(),
         }
     );
     assert_eq!(s.editor_text(), "", "send clears the composer");
@@ -142,21 +148,16 @@ fn interaction_placeholder_only_on_one_empty_row() {
 fn interaction_focused_input_none_when_blocked() {
     // #1657 opens the ⌃K palette whenever `focused_input` is Some: the
     // composer is offered only when typing is accepted — not under a
-    // dialog, overlay, teardown, after the end, or while a turn streams.
+    // dialog, overlay, teardown, or after the end. A streaming turn no
+    // longer blocks it (#1665).
     type Blocker = fn(&mut InteractionScreen);
-    let blockers: [(&str, Blocker); 5] = [
+    let blockers: [(&str, Blocker); 4] = [
         ("end chat dialog", |s| {
             s.end_confirm = Some(s.end_chat_confirm())
         }),
         ("diff review", |s| s.open_diff_review("")),
         ("teardown", |s| s.teardown_in_flight = true),
         ("terminated", |s| s.force_terminated_userquit_for_test()),
-        ("streaming", |s| {
-            s.set_view(InteractionView {
-                turn_state: TurnState::Streaming,
-                ..InteractionView::default()
-            })
-        }),
     ];
     for (name, block) in blockers {
         let mut s = InteractionScreen::new();
@@ -164,6 +165,10 @@ fn interaction_focused_input_none_when_blocked() {
         assert!(s.focused_input().is_none(), "composer offered under {name}");
     }
     assert!(InteractionScreen::new().focused_input().is_some());
+    assert!(
+        with_state(TurnState::Streaming).focused_input().is_some(),
+        "the composer is offered mid-turn"
+    );
 }
 
 /// Read side for the end-to-end copy: `copy input` never reads.

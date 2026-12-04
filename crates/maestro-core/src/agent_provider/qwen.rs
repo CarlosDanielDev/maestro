@@ -248,9 +248,7 @@ impl AgentProvider for QwenProvider {
             }
 
             if !got_result {
-                let _ = stdout_events.send(AgentProviderEvent::Stream(StreamEvent::Completed {
-                    cost_usd: 0.0,
-                }));
+                super::send_no_result_completed(&stdout_events);
             }
         });
 

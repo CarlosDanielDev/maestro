@@ -326,7 +326,10 @@ async fn interaction_queue_after_lingering_run_pty_parks_before_completed() {
             .await
             .expect("Completed in time")
             .expect("channel open until Completed");
-        if matches!(event, AgentProviderEvent::Stream(StreamEvent::Completed { .. })) {
+        if matches!(
+            event,
+            AgentProviderEvent::Stream(StreamEvent::Completed { .. })
+        ) {
             break;
         }
     }

@@ -195,6 +195,8 @@ impl App {
         if let Some(pr_number) = deferred_pr {
             self.apply_pr_linked_announcement(issue_number, pr_number);
         }
+        // #1665: the result and the id bind land in either order.
+        self.flush_interaction_queue(issue_number);
     }
 
     /// Post the "PR #N created" announcement (#949, spec §4.4): a `System`

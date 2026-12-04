@@ -34,6 +34,40 @@ pub(crate) fn apply_agent_env(
     }
 }
 
+/// Bind the conversation id as soon as the stream names it (#1665), not
+/// when `run` returns: a lingering background child of the agent (#1139)
+/// can hold stdout open long after the result line.
+pub(crate) fn send_session_bound(
+    events: &tokio::sync::mpsc::UnboundedSender<types::AgentProviderEvent>,
+    id: &str,
+) {
+    let _ = events.send(types::AgentProviderEvent::Stream(
+        crate::session::types::StreamEvent::Warning {
+            code: crate::session::manager::SESSION_BOUND_CODE.to_string(),
+            message: id.to_string(),
+        },
+    ));
+}
+
+/// Close a stream whose stdout ended without a result line (#1665): the
+/// [`crate::session::manager::TURN_NO_RESULT_CODE`] marker, then the
+/// synthetic `Completed { 0.0 }` the one-shot pipeline settles on. The
+/// marker is how the interaction queue tells a crash from a real result.
+pub(crate) fn send_no_result_completed(
+    events: &tokio::sync::mpsc::UnboundedSender<types::AgentProviderEvent>,
+) {
+    use crate::session::types::StreamEvent;
+    for event in [
+        StreamEvent::Warning {
+            code: crate::session::manager::TURN_NO_RESULT_CODE.to_string(),
+            message: "stream ended without a result".to_string(),
+        },
+        StreamEvent::Completed { cost_usd: 0.0 },
+    ] {
+        let _ = events.send(types::AgentProviderEvent::Stream(event));
+    }
+}
+
 #[allow(unused_imports)]
 pub use claude::{ClaudeProvider, ClaudeTransport, InteractiveDriver};
 #[allow(unused_imports)]
