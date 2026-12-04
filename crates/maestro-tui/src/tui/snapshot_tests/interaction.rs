@@ -130,7 +130,7 @@ fn settled_view(
         turn_state: TurnState::Idle,
         settled_from: Some(settled_from),
         pr_linked,
-        queued: None,
+        ..InteractionView::default()
     }
 }
 

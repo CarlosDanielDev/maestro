@@ -658,6 +658,8 @@ mod tests {
             settled_from: None,
             gates_pending: false,
             turn_state: crate::session::interaction::TurnState::Idle,
+            run_live: false,
+            run_completed: false,
             turns: vec![],
             queued: None,
             produce_pr: false,

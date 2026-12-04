@@ -229,7 +229,7 @@ fn streaming_view(turns: Vec<TurnRecord>) -> InteractionView {
         turn_state: crate::session::interaction::TurnState::Streaming,
         settled_from: None,
         pr_linked: None,
-        queued: None,
+        ..InteractionView::default()
     }
 }
 
@@ -392,7 +392,7 @@ fn banner_reflects_settled_from_and_pr_linked() {
         turn_state: crate::session::interaction::TurnState::Idle,
         settled_from: Some(SessionStatus::Completed),
         pr_linked: Some(42),
-        queued: None,
+        ..InteractionView::default()
     });
     let banner = s.banner().expect("settled view has a banner");
     assert!(banner.contains("COMPLETED"), "got: {banner}");

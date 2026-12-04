@@ -376,6 +376,15 @@ pub struct Session {
     /// the chat input lock. In-memory only.
     #[serde(skip)]
     pub turn_state: super::interaction::TurnState,
+    /// The provider run of the last chat turn is still live (#1293): set
+    /// at dispatch, cleared when the run returns. A turn can be Idle (its
+    /// `Completed` came) while the run lingers. In-memory only.
+    #[serde(skip)]
+    pub run_live: bool,
+    /// That run sent `Completed` (#1293): its queued message is sent once
+    /// the run ends. In-memory only.
+    #[serde(skip)]
+    pub run_completed: bool,
     /// Chat transcript for Interactive sessions (#948) — the `Session`
     /// owns the turns (was `InteractionSession.history`). Persisted so
     /// re-entry survives a restart. Empty for one-shot sessions.
@@ -616,6 +625,8 @@ impl Session {
             settled_from: None,
             gates_pending: false,
             turn_state: super::interaction::TurnState::Idle,
+            run_live: false,
+            run_completed: false,
             turns: Vec::new(),
             queued: None,
             produce_pr: false,

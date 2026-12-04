@@ -33,6 +33,9 @@ pub(crate) struct InteractionView {
     /// The message waiting for the current turn to end — projected from
     /// `Session::queued` (#1293). Shown above the composer.
     pub queued: Option<String>,
+    /// The provider run is still live — projected from `Session::run_live`
+    /// (#1293). While true, a send joins the queue instead.
+    pub run_live: bool,
 }
 
 impl InteractionView {
@@ -44,6 +47,7 @@ impl InteractionView {
             settled_from: session.settled_from,
             pr_linked: session.pr_linked,
             queued: session.queued.clone(),
+            run_live: session.run_live,
         }
     }
 

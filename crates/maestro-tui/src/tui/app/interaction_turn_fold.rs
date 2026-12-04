@@ -8,6 +8,7 @@ use super::App;
 use super::interaction_pipeline::streaming_agent_turn;
 use crate::session::interaction::{ToolCall, ToolStatus, TurnRecord, TurnState};
 use crate::session::types::{Session, StreamEvent};
+use chrono::{DateTime, Utc};
 
 /// Fold one tool event into the in-flight agent turn. Other events, and
 /// tool events with no streaming turn, change nothing.
@@ -54,23 +55,42 @@ pub(super) fn reported_cost(cost_usd: f64) -> Option<f64> {
     (cost_usd.is_finite() && cost_usd > 0.0).then_some(cost_usd)
 }
 
-/// The provider run returned (`SESSION_RUN_ENDED_CODE`): the turn stops
-/// streaming here, not on `Completed`, because only now is the conversation
-/// id bound and the run no longer live. Returns the queued message to send
-/// when the turn completed; a turn that failed (`Error` already set Idle)
-/// or ended without `Completed` keeps its queue for the next send.
-pub(super) fn end_run(session: &mut Session) -> Option<String> {
-    if session.turn_state != TurnState::Streaming {
-        return None;
+/// A chat turn is dispatched: it streams, and its provider run is live
+/// until `SESSION_RUN_ENDED_CODE` arrives.
+pub(super) fn start_run(session: &mut Session) {
+    session.turn_state = TurnState::Streaming;
+    session.run_live = true;
+    session.run_completed = false;
+}
+
+/// `Completed`: the turn is done and the screen is free (Idle), even when
+/// the run lingers (a background child, #1139). The queued message waits
+/// for the run to end ([`end_run`]); a stderr `Error` around `Completed`
+/// does not undo `run_completed`.
+pub(super) fn complete_turn(session: &mut Session, cost_usd: f64) -> DateTime<Utc> {
+    let at = Utc::now();
+    if let Some(turn) = streaming_agent_turn(&mut session.turns) {
+        turn.finished_at = Some(at);
+        turn.cost_usd = reported_cost(cost_usd);
     }
     session.turn_state = TurnState::Idle;
-    match streaming_agent_turn(&mut session.turns) {
-        Some(turn) => {
-            turn.finished_at = Some(chrono::Utc::now());
-            None
-        }
-        None => session.queued.take(),
+    session.run_completed = true;
+    at
+}
+
+/// The provider run returned (`SESSION_RUN_ENDED_CODE`, sent after the
+/// conversation id is bound). Returns the queued message to send when the
+/// run completed; a run that ended without `Completed` keeps its queue for
+/// the next send (and settles a turn still streaming).
+pub(super) fn end_run(session: &mut Session) -> Option<String> {
+    session.run_live = false;
+    if let Some(turn) = streaming_agent_turn(&mut session.turns) {
+        turn.finished_at = Some(Utc::now());
     }
+    session.turn_state = TurnState::Idle;
+    std::mem::take(&mut session.run_completed)
+        .then(|| session.queued.take())
+        .flatten()
 }
 
 impl App {

@@ -85,7 +85,7 @@ fn pr_linked_keeps_chat_open() {
         turn_state: TurnState::Idle,
         settled_from: None,
         pr_linked: Some(7),
-        queued: None,
+        ..InteractionView::default()
     });
 
     let terminal = render(&mut screen);

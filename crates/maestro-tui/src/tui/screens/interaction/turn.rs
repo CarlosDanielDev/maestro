@@ -84,6 +84,17 @@ impl InteractionScreen {
     /// pipeline (`dispatch_interaction_turn`, #947/#950) — the screen reads
     /// them back through the injected view, so it no longer pushes the turn.
     pub(super) fn begin_turn(&mut self, content: String) -> ScreenAction {
+        // The last run is still live (its `Completed` came, the process did
+        // not exit yet): a send joins the queue, never a second run (#1293).
+        if self.view.run_live {
+            if content.trim().is_empty() {
+                return ScreenAction::None;
+            }
+            return ScreenAction::QueueInteractionTurn {
+                issue_number: self.issue_number,
+                prompt: content,
+            };
+        }
         self.stream_started_at = None;
         self.stream_chunks = 0;
         ScreenAction::SendInteractionTurn {

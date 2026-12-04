@@ -82,12 +82,14 @@ pub(super) fn draw_input(
     area: Rect,
     theme: &Theme,
     editor: &Input,
-    streaming: bool,
+    (streaming, run_live): (bool, bool),
     queued: Option<&str>,
     (spinner, wave): (char, &str),
 ) {
     let title = if streaming {
         format!("Message ({spinner} agent responding — ⏎ queues for after this turn)")
+    } else if run_live {
+        format!("Message ({spinner} agent process still running — ⏎ queues)")
     } else {
         "Message".to_string()
     };
@@ -101,6 +103,8 @@ pub(super) fn draw_input(
         let first = text.lines().next().unwrap_or_default();
         let when = if streaming {
             "sends when this turn ends"
+        } else if run_live {
+            "waiting for the agent process to exit"
         } else {
             "not sent (turn failed) · ⏎ sends it"
         };

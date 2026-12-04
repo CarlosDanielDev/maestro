@@ -66,7 +66,7 @@ impl App {
             tools: Vec::new(),
             cost_usd: None,
         });
-        managed.session.turn_state = TurnState::Streaming;
+        super::interaction_turn_fold::start_run(&mut managed.session);
 
         // First turn = the session has never spawned: it carries the built
         // issue prompt (#946) and re-resolves model/mode now that the issue
@@ -165,12 +165,9 @@ impl App {
                 None
             }
             StreamEvent::Completed { cost_usd } => {
-                let at = Utc::now();
-                if let Some(turn) = streaming_agent_turn(&mut managed.session.turns) {
-                    turn.finished_at = Some(at);
-                    turn.cost_usd = super::interaction_turn_fold::reported_cost(*cost_usd);
-                }
-                Some(TurnEvent::TurnFinished { at }) // still Streaming: see `end_run`
+                let at =
+                    super::interaction_turn_fold::complete_turn(&mut managed.session, *cost_usd);
+                Some(TurnEvent::TurnFinished { at })
             }
             StreamEvent::Warning { code, .. } if code == SESSION_RUN_ENDED_CODE => {
                 queued = super::interaction_turn_fold::end_run(&mut managed.session);
@@ -267,6 +264,7 @@ impl App {
                 cost_usd: None,
             });
             managed.session.turn_state = TurnState::Idle;
+            managed.session.run_live = false; // no run started
         }
         self.apply_interaction_turn_event(issue_number, TurnEvent::Error(message));
     }
