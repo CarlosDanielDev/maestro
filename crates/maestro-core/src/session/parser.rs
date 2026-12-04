@@ -87,7 +87,10 @@ fn extract_file_path(input: Option<&Value>) -> Option<String> {
 /// The stream-json format emits one JSON object per line. Key event types:
 /// - `{"type":"assistant","message":{"type":"text","text":"..."}}`
 /// - `{"type":"assistant","message":{"type":"tool_use","name":"...","input":{...}}}`
+/// - `{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"...","is_error":true}]}}`
 /// - `{"type":"tool_result","tool_use_id":"...","content":"...","is_error":false}`
+///   (legacy top-level form; a recorded Claude Code 2.1.336 run only emits the
+///   `user` form above, #1666)
 /// - `{"type":"result","cost_usd":1.23,"duration_ms":...,"session_id":"..."}`
 /// - `{"type":"error","error":{"message":"..."}}`
 pub fn parse_stream_line(line: &str) -> Vec<StreamEvent> {
@@ -104,6 +107,12 @@ pub fn parse_stream_line(line: &str) -> Vec<StreamEvent> {
 
     let mut events = match v.get("type").and_then(|t| t.as_str()) {
         Some("assistant") => vec![parse_assistant_event(&v)],
+        Some("user") => match user_tool_result_events(&v) {
+            events if events.is_empty() => vec![StreamEvent::Unknown {
+                raw: line.to_string(),
+            }],
+            events => events,
+        },
         Some("tool_result") => vec![parse_tool_result(&v)],
         Some("result") => parse_result(&v),
         Some("system") => parse_system_event(&v),
@@ -194,7 +203,7 @@ pub(crate) fn usage_events(msg: &Value) -> Vec<StreamEvent> {
 
 /// Map one API-message content block (`thinking` / `text` / `tool_use`) to a
 /// stream event. Returns `None` for empty text blocks and unrecognized block
-/// types (`tool_result` blocks are handled by the transcript parser itself).
+/// types (`tool_result` blocks are handled by [`user_tool_result_events`]).
 ///
 /// Used by the interactive transcript path (issue #749), where one transcript
 /// `assistant` entry carries a content *array* whose blocks must each be
@@ -249,6 +258,30 @@ pub(crate) fn content_block_event(block: &Value) -> Option<StreamEvent> {
         }
         _ => None,
     }
+}
+
+/// Map the `tool_result` blocks of a `type: user` message to `ToolResult`
+/// events. Shared by the headless stream-json path and the interactive
+/// transcript path (#1666): both carry tool results this way.
+///
+/// The blocks carry only `tool_use_id`; the tool name lives on the
+/// originating `tool_use` block, so it is reported as "unknown" and the TUI
+/// settles the oldest open call.
+pub(crate) fn user_tool_result_events(v: &Value) -> Vec<StreamEvent> {
+    v.get("message")
+        .and_then(|m| m.get("content"))
+        .and_then(|c| c.as_array())
+        .map(|blocks| {
+            blocks
+                .iter()
+                .filter(|b| b.get("type").and_then(|t| t.as_str()) == Some("tool_result"))
+                .map(|b| StreamEvent::ToolResult {
+                    tool: "unknown".to_string(),
+                    is_error: b.get("is_error").and_then(|e| e.as_bool()).unwrap_or(false),
+                })
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 /// Extract the Claude session id from a stream-json line, if present.
@@ -791,6 +824,36 @@ mod tests {
             StreamEvent::ToolUse { tool, .. } => assert_eq!(tool, "Read"),
             other => panic!("Expected ToolUse, got {:?}", other),
         }
+    }
+
+    /// Two `type: user` lines recorded from a real headless run
+    /// (`claude -p --output-format stream-json --verbose`, Claude Code
+    /// 2.1.336), redacted: one Read that succeeded, one that failed. #1666
+    const USER_TOOL_RESULTS: &str =
+        include_str!("../../../../testdata/claude-stream-json/user-tool-results.jsonl");
+
+    #[test]
+    fn parser_tool_result_in_user_message() {
+        let parsed: Vec<Vec<StreamEvent>> =
+            USER_TOOL_RESULTS.lines().map(parse_stream_line).collect();
+        assert!(
+            matches!(
+                parsed.as_slice(),
+                [ok, err]
+                    if matches!(ok.as_slice(), [StreamEvent::ToolResult { is_error: false, .. }])
+                    && matches!(err.as_slice(), [StreamEvent::ToolResult { is_error: true, .. }])
+            ),
+            "expected one ok and one error ToolResult, got: {parsed:?}"
+        );
+    }
+
+    #[test]
+    fn parser_user_message_without_tool_result_stays_unknown() {
+        let line = r#"{"type":"user","message":{"role":"user","content":"hi"}}"#;
+        assert!(matches!(
+            parse_stream_line(line).as_slice(),
+            [StreamEvent::Unknown { .. }]
+        ));
     }
 
     #[test]

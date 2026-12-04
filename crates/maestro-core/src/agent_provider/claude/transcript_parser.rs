@@ -29,7 +29,7 @@
 
 use serde_json::Value;
 
-use crate::session::parser::{content_block_event, usage_events};
+use crate::session::parser::{content_block_event, usage_events, user_tool_result_events};
 use crate::session::types::StreamEvent;
 
 /// Parse one transcript JSONL line into zero or more stream events.
@@ -48,7 +48,8 @@ pub(super) fn parse_transcript_line(line: &str) -> Vec<StreamEvent> {
     match v.get("type").and_then(|t| t.as_str()) {
         Some("assistant") => parse_assistant_entry(&v),
         Some("system") => parse_system_entry(&v),
-        Some("user") => parse_user_entry(&v),
+        // Plain-string content (our own prompt echo) yields nothing.
+        Some("user") => user_tool_result_events(&v),
         _ => Vec::new(),
     }
 }
@@ -74,30 +75,6 @@ fn parse_system_entry(v: &Value) -> Vec<StreamEvent> {
     } else {
         Vec::new()
     }
-}
-
-fn parse_user_entry(v: &Value) -> Vec<StreamEvent> {
-    let Some(blocks) = v
-        .get("message")
-        .and_then(|m| m.get("content"))
-        .and_then(|c| c.as_array())
-    else {
-        // Plain-string content: our own prompt echo.
-        return Vec::new();
-    };
-
-    blocks
-        .iter()
-        .filter(|b| b.get("type").and_then(|t| t.as_str()) == Some("tool_result"))
-        .map(|b| StreamEvent::ToolResult {
-            // Transcript tool_result blocks carry only `tool_use_id`; the
-            // tool name lives on the originating `tool_use` block, which the
-            // TUI already rendered. "unknown" matches the headless parser's
-            // fallback naming.
-            tool: "unknown".to_string(),
-            is_error: b.get("is_error").and_then(|e| e.as_bool()).unwrap_or(false),
-        })
-        .collect()
 }
 
 #[cfg(test)]
