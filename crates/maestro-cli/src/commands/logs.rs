@@ -1,4 +1,5 @@
 use crate::session;
+use crate::util::sanitize::{sanitize_log, strip_ansi};
 
 pub fn cmd_logs(session: Option<String>, export: Option<String>) -> anyhow::Result<()> {
     let logger = session::logger::SessionLogger::new(session::logger::SessionLogger::default_dir());
@@ -56,13 +57,21 @@ pub fn cmd_logs(session: Option<String>, export: Option<String>) -> anyhow::Resu
 /// Strips ANSI/OSC escapes and C0 controls (except LF) from a persisted log
 /// before it reaches the user's terminal. Logs keep raw agent output, so an
 /// OSC 52 or cursor sequence would otherwise replay on `maestro logs` (#1043).
-/// Tabs and CR are dropped too; the JSON export keeps the raw bytes.
+/// Tabs and CR are dropped too. Each line then goes through `sanitize_log`
+/// so bidi and zero-width controls cannot reorder what the user sees (#1680);
+/// it runs per line because it would also turn LF into a space.
 fn render_log(content: &str) -> String {
-    crate::util::sanitize::strip_ansi(content)
+    strip_ansi(content)
+        .split('\n')
+        .map(sanitize_log)
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
+/// JSON export lines: escapes stay as text (serde escapes C0), but every
+/// control, bidi and zero-width char becomes a space, as in `render_log`.
 fn export_lines(content: &str) -> Vec<String> {
-    content.lines().map(str::to_string).collect()
+    content.lines().map(sanitize_log).collect()
 }
 
 fn mask_session_id(session_id: &str) -> String {
