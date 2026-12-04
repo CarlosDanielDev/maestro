@@ -1,14 +1,10 @@
-//! Issue reference detection and highlighting for prompt text.
+//! Issue reference detection for prompt text.
 //!
 //! Detects `#NNN` patterns (e.g., `#42`, `#123`) in text, avoiding false
-//! positives like `C#` or `F#`. Provides span builders for ratatui highlighting.
+//! positives like `C#` or `F#`.
 
 use std::sync::LazyLock;
 
-use ratatui::{
-    style::{Color, Modifier, Style},
-    text::Span,
-};
 use regex::Regex;
 
 /// A detected issue reference in text, with byte-offset span info.
@@ -64,50 +60,9 @@ pub fn extract_issue_numbers(text: &str) -> Vec<u64> {
         .collect()
 }
 
-/// Build a `Vec<Span>` from text, highlighting issue references with accent color + bold.
-pub fn highlight_issue_refs<'a>(
-    text: &'a str,
-    accent_color: Color,
-    normal_color: Color,
-) -> Vec<Span<'a>> {
-    let refs = extract_issue_refs(text);
-    if refs.is_empty() {
-        return vec![Span::styled(text, Style::default().fg(normal_color))];
-    }
-
-    let mut spans = Vec::new();
-    let mut last_end = 0;
-
-    for issue_ref in &refs {
-        if issue_ref.start > last_end {
-            spans.push(Span::styled(
-                &text[last_end..issue_ref.start],
-                Style::default().fg(normal_color),
-            ));
-        }
-        spans.push(Span::styled(
-            &text[issue_ref.start..issue_ref.end],
-            Style::default()
-                .fg(accent_color)
-                .add_modifier(Modifier::BOLD),
-        ));
-        last_end = issue_ref.end;
-    }
-
-    if last_end < text.len() {
-        spans.push(Span::styled(
-            &text[last_end..],
-            Style::default().fg(normal_color),
-        ));
-    }
-
-    spans
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use ratatui::style::Color;
 
     // --- extract_issue_refs ---
 
@@ -220,38 +175,6 @@ mod tests {
     fn dedup_preserves_order() {
         let nums = extract_issue_numbers("#3 #1 #3 #2");
         assert_eq!(nums, vec![3, 1, 2]);
-    }
-
-    // --- highlight_issue_refs ---
-
-    #[test]
-    fn highlight_no_refs_returns_single_span() {
-        let spans = highlight_issue_refs("hello world", Color::Cyan, Color::White);
-        assert_eq!(spans.len(), 1);
-    }
-
-    #[test]
-    fn highlight_single_ref() {
-        let spans = highlight_issue_refs("fix #42 now", Color::Cyan, Color::White);
-        assert_eq!(spans.len(), 3); // "fix " + "#42" + " now"
-        assert_eq!(spans[1].content.as_ref(), "#42");
-    }
-
-    #[test]
-    fn highlight_ref_has_bold_modifier() {
-        let spans = highlight_issue_refs("#1", Color::Cyan, Color::White);
-        assert_eq!(spans.len(), 1);
-        assert!(spans[0].style.add_modifier.contains(Modifier::BOLD));
-    }
-
-    #[test]
-    fn highlight_multiple_refs() {
-        let spans = highlight_issue_refs("#1 and #2", Color::Cyan, Color::White);
-        // "#1" + " and " + "#2"
-        assert_eq!(spans.len(), 3);
-        assert_eq!(spans[0].content.as_ref(), "#1");
-        assert_eq!(spans[1].content.as_ref(), " and ");
-        assert_eq!(spans[2].content.as_ref(), "#2");
     }
 
     #[test]

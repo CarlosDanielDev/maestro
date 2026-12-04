@@ -17,7 +17,6 @@ pub mod preset_card;
 pub mod stats_bar;
 mod text_input;
 mod toggle;
-pub mod unified_pr_toggle;
 pub mod wizard_frame;
 
 pub use braille_spinner::BrailleSpinner;
