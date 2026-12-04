@@ -30,6 +30,13 @@ pub const SESSION_SPAWNED_CODE: &str = "session_spawned";
 /// never surface it as an operator-facing warning.
 pub const SESSION_BOUND_CODE: &str = "session_bound";
 
+/// Sentinel `StreamEvent::Warning.code` a subprocess provider sends right
+/// before the synthetic `Completed { 0.0 }` it emits when stdout closed
+/// without a result line (#1665). The synthetic `Completed` still settles
+/// one-shot sessions; the marker lets the interaction queue tell a crash
+/// from a real result. Lifecycle marker: never an operator-facing warning.
+pub const TURN_NO_RESULT_CODE: &str = "turn_no_result";
+
 /// Events sent from a session back to the coordinator/TUI.
 #[derive(Debug, Clone)]
 pub struct SessionEvent {

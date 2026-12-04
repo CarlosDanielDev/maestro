@@ -300,3 +300,39 @@ async fn malicious_resume_id_never_reaches_argv_or_path() {
         );
     }
 }
+
+/// #1665: a queued follow-up may start the moment `Completed` lands. The
+/// child must already be parked then, so the follow-up reuses it instead
+/// of spawning a second live `claude --resume` on the same conversation.
+#[tokio::test]
+async fn interaction_queue_after_lingering_run_pty_parks_before_completed() {
+    let tmp = tempfile::tempdir().unwrap();
+    let transcript = transcript_path(tmp.path(), tmp.path(), FRESH_ID);
+    let backend = Arc::new(MockBackend::new(transcript));
+    let slots = empty_slots();
+
+    let (tx, mut rx) = mpsc::unbounded_channel();
+    let turn = tokio::spawn(run_session_turn(
+        backend,
+        Arc::clone(&slots),
+        run_spec(tmp.path()),
+        request(tmp.path()),
+        tx,
+        CancellationToken::new(),
+    ));
+
+    loop {
+        let event = tokio::time::timeout(Duration::from_secs(5), rx.recv())
+            .await
+            .expect("Completed in time")
+            .expect("channel open until Completed");
+        if matches!(event, AgentProviderEvent::Stream(StreamEvent::Completed { .. })) {
+            break;
+        }
+    }
+    assert!(
+        slots.lock().await.contains_key(FRESH_ID),
+        "the child must be parked before Completed is forwarded"
+    );
+    turn.await.unwrap().unwrap();
+}
