@@ -158,7 +158,7 @@ fn prompt_ctrl_z_undoes_last_edit() {
 }
 
 #[test]
-fn prompt_dialog_mode_header_names_key_and_not_applied() {
+fn prompt_dialog_mode_header_names_key_without_note() {
     use ratatui::{Terminal, backend::TestBackend};
     let mut screen = screen_with_prompt("ship it");
     screen.handle_input(&ctrl_key(KeyCode::Char('s')), InputMode::Insert);
@@ -175,10 +175,8 @@ fn prompt_dialog_mode_header_names_key_and_not_applied() {
         .find(|row| row.contains("MODE"))
         .expect("MODE header drawn");
     assert!(header.contains("↑↓ choose"), "key hint kept: {header}");
-    assert!(
-        header.contains("not applied to prompt sessions yet"),
-        "note kept: {header}"
-    );
+    // #1662: Mode is applied now, so the 'not applied yet' note is gone.
+    assert!(!header.contains("not applied"), "note removed: {header}");
 }
 
 #[test]

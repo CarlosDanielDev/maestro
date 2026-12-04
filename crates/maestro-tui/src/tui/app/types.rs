@@ -546,7 +546,14 @@ pub enum TuiDataEvent {
     AdaptPlanResult(anyhow::Result<AdaptPlan>),
     AdaptScaffoldResult(anyhow::Result<ScaffoldResult>),
     AdaptMaterializeResult(anyhow::Result<MaterializeResult>),
-    UnifiedIssues(anyhow::Result<Vec<Issue>>, Option<String>, Option<String>),
+    /// Fetched issues for a one-PR launch, with the custom prompt, the agent
+    /// id and the launch flags `(produce_pr, interaction)` (#1662).
+    UnifiedIssues(
+        anyhow::Result<Vec<Issue>>,
+        Option<String>,
+        Option<String>,
+        (bool, bool),
+    ),
     PullRequests(anyhow::Result<Vec<crate::provider::types::PullRequest>>),
     /// Result of `RunNetworkProbe` for the Network diagnostics screen,
     /// tagged with the probe id the command carried (#1636).

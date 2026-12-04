@@ -24,7 +24,7 @@ expression: terminal.backend()
 "└──────────────────────────────────────────────────────────────────────────────────────────────────┘"
 "┌─────────────────────────────────────────[ Run settings ]─────────────────────────────────────────┐"
 "│ Issue  ● mention only   ○ one PR closes #10 #11                                                  │"
-"│ Mode   Autonomous → PR   not applied to prompt sessions yet                                      │"
+"│ Mode   Autonomous → PR   works alone in a worktree, runs gates, opens a PR                       │"
 "│ Agent  claude · opus                                                                             │"
 "│ Where  .maestro/worktrees/session-…  branch maestro/session-…                                    │"
 "│ Cost   est ≥ $0.50 · stops at $5.00 · $38.00 left                                                │"

@@ -146,11 +146,6 @@ pub struct LaunchReadiness {
     pub dor: Option<(usize, usize)>,
 }
 
-/// Mode is stated but not yet applied to prompt sessions:
-/// `TuiCommand::LaunchPromptSession` and the unified path drop
-/// `produce_pr`/`interaction` (§02.10 audit 2, follow-up of #1271).
-pub const PROMPT_MODE_NOT_APPLIED: &str = "not applied to prompt sessions yet";
-
 /// The prompt flavour (§02.10): what the launch is, in words, and the branch
 /// it will use. The prompt itself is shown read-only.
 #[derive(Debug, Clone, PartialEq, Eq)]

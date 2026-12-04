@@ -573,7 +573,7 @@ impl App {
                     }
                 }
             }
-            TuiDataEvent::UnifiedIssues(Ok(gh_issues), custom_prompt, agent_id) => {
+            TuiDataEvent::UnifiedIssues(Ok(gh_issues), custom_prompt, agent_id, flags) => {
                 let agent_id = agent_id.unwrap_or_else(|| self.selected_agent_id());
                 let first_labels = gh_issues
                     .first()
@@ -631,9 +631,10 @@ impl App {
                     self.state.issue_cache.insert(issue.number, issue.clone());
                 }
 
+                let session = super::helpers::with_launch_flags(session, flags);
                 self.pending_session_launches.push(session);
             }
-            TuiDataEvent::UnifiedIssues(Err(e), _, _) => {
+            TuiDataEvent::UnifiedIssues(Err(e), _, _, _) => {
                 self.activity_log.push_simple(
                     "Session".into(),
                     format!("Failed to fetch issues for unified PR: {}", e),
