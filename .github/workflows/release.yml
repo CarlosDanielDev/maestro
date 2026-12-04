@@ -70,13 +70,21 @@ jobs:
         run: |
           TAG="${GITHUB_REF#refs/tags/}"
           ARCHIVE="maestro-${TAG}-${{ matrix.target }}.tar.gz"
-          OUT_DIR=$(find target/${{ matrix.target }}/release/build -path "*/maestro-*/out" -type d 2>/dev/null | head -1)
-          mkdir -p staging
-          cp target/${{ matrix.target }}/release/maestro staging/
-          if [ -n "${OUT_DIR}" ]; then
-            cp "${OUT_DIR}/man/maestro.1" staging/ 2>/dev/null || true
-            cp -r "${OUT_DIR}/completions" staging/ 2>/dev/null || true
+          # The `maestro` binary crate's build.rs writes man/ and completions/
+          # into its own OUT_DIR. Locate it by the man page path itself: the
+          # old `*/maestro-*/out` glob + `head -1` also matched maestro-core's
+          # OUT_DIR (no man/ or completions/), so tarballs shipped without
+          # them (#1675). Newest match wins if the cache left stale hashes.
+          MAN=$(find "target/${{ matrix.target }}/release/build" -path "*/build/maestro-*/out/man/maestro.1" -type f -exec ls -t {} + | sed -n 1p)
+          if [ -z "${MAN}" ]; then
+            echo "::error::maestro.1 not found under target/${{ matrix.target }}/release/build"
+            exit 1
           fi
+          OUT_DIR=$(dirname "$(dirname "${MAN}")")
+          mkdir -p staging
+          cp "target/${{ matrix.target }}/release/maestro" staging/
+          cp "${MAN}" staging/
+          cp -r "${OUT_DIR}/completions" staging/
           tar czf "${ARCHIVE}" -C staging .
           echo "ARCHIVE=${ARCHIVE}" >> "$GITHUB_ENV"
 
@@ -85,6 +93,20 @@ jobs:
         with:
           name: maestro-${{ matrix.target }}
           path: ${{ env.ARCHIVE }}
+
+      # Fail the build (so `release` never runs) when the tarball lacks the
+      # man page or any completion the README promises (#1675).
+      - name: Verify tarball contents
+        shell: bash
+        run: |
+          LIST=$(tar tzf "${ARCHIVE}")
+          for f in maestro maestro.1 completions/maestro.bash completions/maestro.zsh completions/maestro.fish; do
+            printf '%s\n' "${LIST}" | grep -qxF "./${f}" || {
+              echo "::error::${ARCHIVE} is missing ${f}"
+              exit 1
+            }
+          done
+          printf '%s\n' "${LIST}"
 
   release:
     name: Create Release
