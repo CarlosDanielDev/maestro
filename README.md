@@ -126,6 +126,21 @@ Download the tarball for your platform from the [latest GitHub Release](https://
 
 A `sha256sums.txt` file is included for checksum verification, with its minisign signature in `sha256sums.txt.minisig`.
 
+#### Verify the download
+
+Verify the signature of `sha256sums.txt` first, then check your archive against it. Put the archive, `sha256sums.txt` and `sha256sums.txt.minisig` in one directory and run (with [minisign](https://jedisct1.github.io/minisign/) or `cargo install rsign2`):
+
+```bash
+# 1. signature of sha256sums.txt against the release public key
+minisign -Vm sha256sums.txt -P RWQTKv8OS9KEYD/DxvXp6xgRf2auA2EQSkr+UTz6sHtLawItGYxjKaFj
+#    or: rsign verify -P RWQTKv8OS9KEYD/DxvXp6xgRf2auA2EQSkr+UTz6sHtLawItGYxjKaFj sha256sums.txt
+
+# 2. your archive against the signed sums (Linux; on macOS use: shasum -a 256 -c -)
+grep 'maestro-<version>-<target>.tar.gz' sha256sums.txt | sha256sum -c -
+```
+
+Both commands must print `OK` / `Signature and comment signature verified`. If the signature check fails, do not run the binary. This is the same key the in-app updater trusts; how it is rotated is in [Release Signing](docs/releases/key-rotation.md). An archive that is not listed in `sha256sums.txt` is not covered by the signature.
+
 ### From source
 
 ```bash
