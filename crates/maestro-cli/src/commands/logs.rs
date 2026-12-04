@@ -1,4 +1,4 @@
-use crate::session::logger::SessionLogger;
+use crate::session::logger::{LogSummary, SessionLogger};
 use std::io::Write;
 
 pub fn cmd_logs(session: Option<String>, export: Option<String>) -> anyhow::Result<()> {
@@ -27,7 +27,7 @@ fn run(
             writeln!(out, "{}", render_log(&content))?;
         }
     } else {
-        let logs = logger.list_logs()?;
+        let logs = uuid_logs(logger)?;
         if logs.is_empty() {
             writeln!(out, "No session logs found.")?;
             return Ok(());
@@ -70,6 +70,15 @@ fn render_log(content: &str) -> String {
     crate::util::sanitize::strip_ansi(content)
 }
 
+/// Logs named `<uuid>.log` only. A cloned repo can commit any file name under
+/// `.maestro/logs`, and the name is printed as the session id, so a name with
+/// escape bytes would reach the terminal (#1043, #1679).
+fn uuid_logs(logger: &SessionLogger) -> anyhow::Result<Vec<LogSummary>> {
+    let mut logs = logger.list_logs()?;
+    logs.retain(|l| l.session_id.parse::<uuid::Uuid>().is_ok());
+    Ok(logs)
+}
+
 /// Accepts a full session UUID or a unique prefix of a listed log's id, so
 /// any id `maestro logs` prints can be passed back to `--session` (#1679).
 fn resolve_session(logger: &SessionLogger, query: &str) -> anyhow::Result<uuid::Uuid> {
@@ -77,7 +86,7 @@ fn resolve_session(logger: &SessionLogger, query: &str) -> anyhow::Result<uuid::
         return Ok(id);
     }
     let prefix = query.to_ascii_lowercase();
-    let logs = logger.list_logs()?;
+    let logs = uuid_logs(logger)?;
     let mut matches = logs.iter().filter(|l| l.session_id.starts_with(&prefix));
     match (matches.next(), matches.next()) {
         (Some(log), None) => log
@@ -187,6 +196,17 @@ mod tests {
         for (id, want) in ids.iter().zip([ID_A, ID_B]) {
             let out = run_to_string(&logger, Some(id), None).unwrap();
             assert!(out.contains(&format!("log of {want}")), "{id}: {out:?}");
+        }
+    }
+
+    #[test]
+    fn logs_skip_non_uuid_log_names() {
+        let (dir, logger) = logger_with_two_logs();
+        std::fs::write(dir.path().join("\x1b]52;c;ZXZpbA==\x07.log"), "x").unwrap();
+        for export in [None, Some("json")] {
+            let out = run_to_string(&logger, None, export).unwrap();
+            assert!(!out.contains("\x1b"), "ESC leaked: {out:?}");
+            assert!(out.contains(ID_A) && out.contains(ID_B), "{out:?}");
         }
     }
 
