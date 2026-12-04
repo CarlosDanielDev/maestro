@@ -102,6 +102,8 @@ Most deep guides live in the [project Wiki](https://github.com/CarlosDanielDev/m
 - **GitHub CLI** (`gh`) — required when using the GitHub provider (default)
 - **Azure CLI** (`az`) — required when using the Azure DevOps provider; run `az login` to authenticate
 - macOS, Linux, or WSL
+- **Terminal at least 80x24** — below that the TUI shows only a `Terminal too small` screen and ignores keys until you resize
+- **Linux pre-built binary: glibc 2.35 or newer** (Ubuntu 22.04+, Debian 12+; check with `ldd --version`). On an older distribution, build [from source](#from-source)
 
 ## Install
 
