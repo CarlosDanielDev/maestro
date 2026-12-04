@@ -8,9 +8,12 @@
 
 use super::Input;
 use crate::tui::clipboard::{self, Clipboard};
-use crate::tui::screens::prompt_input::{self, ClipboardContent, ClipboardProvider};
+use crate::tui::screens::prompt_input::{self, ClipboardProvider, ClipboardText};
 use crate::tui::screens::wizard_fields::{collapse_newlines_to_space, sanitize_paste};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+
+/// Shown on a text-only `Input` when ⌃V finds an image (#1663).
+pub(crate) const IMAGE_PASTE_NOTICE: &str = "image paste not supported here";
 
 /// The clipboard pair an `Input` uses for Ctrl+V / Ctrl+C.
 pub(crate) struct InputClipboard {
@@ -32,19 +35,9 @@ impl InputClipboard {
         Self { reader, writer }
     }
 
-    /// Clipboard text, or `None` for an image, an empty clipboard, or no
-    /// backend. The read adapter has no text-only read: it tries the image
-    /// first and saves an image to a temp PNG before returning it, so Ctrl+V
-    /// on an image clipboard leaves that file behind and inserts nothing.
-    /// The Interaction composer turns the flag on (#970), so this gap is
-    /// live there; a text-only read is a follow-up.
-    pub(crate) fn read_text(&self) -> Option<String> {
-        match self.reader.read() {
-            ClipboardContent::Text(text) => Some(text),
-            ClipboardContent::Image(_)
-            | ClipboardContent::Empty
-            | ClipboardContent::Unavailable => None,
-        }
+    /// Text-only read (#1663): an image is reported, never saved to disk.
+    pub(crate) fn read_text(&self) -> ClipboardText {
+        self.reader.read_text()
     }
 
     /// Put `text` on the clipboard. Empty text is skipped so a stray Ctrl+C
@@ -62,6 +55,11 @@ impl Input {
     /// Whether this field uses the clipboard ([`super::InputConfig::clipboard`]).
     pub fn clipboard_on(&self) -> bool {
         self.clipboard_on
+    }
+
+    /// A one-key notice to show under the field, e.g. after ⌃V found an image.
+    pub fn notice(&self) -> Option<&str> {
+        self.notice
     }
 
     /// The ⌃K palette's `copy input` (#1648): put the whole buffer on the
@@ -108,6 +106,7 @@ mod tests {
     use super::super::{Input, InputConfig};
     use super::*;
     use crate::tui::clipboard::testing::MockClipboard;
+    use crate::tui::screens::prompt_input::ClipboardContent;
     use crossterm::event::Event;
 
     /// Read-side fake: returns a fixed content on every read.
@@ -208,6 +207,62 @@ mod tests {
         let mut input = with_fakes(InputConfig::new().clipboard(true), true, &writer);
         input.input(ctrl('c'));
         assert_eq!(writer.write_count(), 0);
+    }
+
+    /// Reader shaped like the system adapter: the full `read` saves the
+    /// image to a file first; the text-only read only reports it.
+    struct ImageReader(std::path::PathBuf);
+
+    impl ClipboardProvider for ImageReader {
+        fn read(&self) -> ClipboardContent {
+            std::fs::write(&self.0, b"png").expect("fake save");
+            ClipboardContent::Image(self.0.clone())
+        }
+
+        fn read_text(&self) -> ClipboardText {
+            ClipboardText::Image
+        }
+    }
+
+    /// #1663: ⌃V with an image on a text-only Input saves no temp file,
+    /// inserts nothing, and shows a notice until the next key.
+    #[test]
+    fn input_image_paste_is_notice_no_file() {
+        use ratatui::{Terminal, backend::TestBackend};
+        let dir = tempfile::TempDir::new().unwrap();
+        let clip = dir.path().join("clip-1663.png");
+        let mut input = Input::multi_line(InputConfig::new().clipboard(true).initial("x"));
+        input.set_clipboard(InputClipboard::new(
+            Box::new(ImageReader(clip.clone())),
+            Box::new(MockClipboard::new()),
+        ));
+
+        input.input(ctrl('v'));
+        assert!(!clip.exists(), "an image paste must not write a file");
+        assert_eq!(input.text(), "x");
+        assert_eq!(input.notice(), Some(IMAGE_PASTE_NOTICE));
+
+        let mut term = Terminal::new(TestBackend::new(40, 3)).unwrap();
+        let theme = crate::tui::theme::Theme::dark();
+        term.draw(|f| super::super::render(&input, f, f.area(), &theme, true))
+            .unwrap();
+        let screen: String = term
+            .backend()
+            .buffer()
+            .content
+            .iter()
+            .map(|c| c.symbol())
+            .collect();
+        assert!(
+            screen.contains(IMAGE_PASTE_NOTICE),
+            "notice not drawn: {screen:?}"
+        );
+
+        input.input(Event::Key(KeyEvent::new(
+            KeyCode::Char('y'),
+            KeyModifiers::NONE,
+        )));
+        assert_eq!(input.notice(), None, "the next key clears the notice");
     }
 
     #[test]

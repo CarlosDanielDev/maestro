@@ -17,9 +17,29 @@ pub enum ClipboardContent {
     Unavailable,
 }
 
+/// Result of a text-only clipboard read (#1663).
+pub enum ClipboardText {
+    Text(String),
+    /// The clipboard holds an image; nothing was saved.
+    Image,
+    /// Empty, unreadable, or no backend.
+    Nothing,
+}
+
 /// Trait for clipboard access, enabling test mocking.
 pub trait ClipboardProvider: Send {
     fn read(&self) -> ClipboardContent;
+
+    /// Text-only read for a text field (#1663). The default maps `read`;
+    /// an adapter whose `read` saves images must override it so an image
+    /// is reported, never written to disk.
+    fn read_text(&self) -> ClipboardText {
+        match self.read() {
+            ClipboardContent::Text(text) => ClipboardText::Text(text),
+            ClipboardContent::Image(_) => ClipboardText::Image,
+            ClipboardContent::Empty | ClipboardContent::Unavailable => ClipboardText::Nothing,
+        }
+    }
 }
 
 /// Production clipboard using arboard.
@@ -54,6 +74,25 @@ impl ClipboardProvider for SystemClipboard {
         }
 
         ClipboardContent::Empty
+    }
+
+    /// Text first, then only a check for an image: nothing is saved (#1663).
+    fn read_text(&self) -> ClipboardText {
+        if !crate::tui::clipboard::backend_available() {
+            return ClipboardText::Nothing;
+        }
+        let Ok(mut clipboard) = arboard::Clipboard::new() else {
+            return ClipboardText::Nothing;
+        };
+        if let Ok(text) = clipboard.get_text()
+            && !text.trim().is_empty()
+        {
+            return ClipboardText::Text(text.trim().to_string());
+        }
+        if clipboard.get_image().is_ok() {
+            return ClipboardText::Image;
+        }
+        ClipboardText::Nothing
     }
 }
 

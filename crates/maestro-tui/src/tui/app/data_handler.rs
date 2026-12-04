@@ -573,7 +573,7 @@ impl App {
                     }
                 }
             }
-            TuiDataEvent::UnifiedIssues(Ok(gh_issues), custom_prompt, agent_id, flags) => {
+            TuiDataEvent::UnifiedIssues(Ok(gh_issues), custom_prompt, agent_id, flags, images) => {
                 let agent_id = agent_id.unwrap_or_else(|| self.selected_agent_id());
                 let first_labels = gh_issues
                     .first()
@@ -616,7 +616,8 @@ impl App {
                     Session::new(combined_prompt, model, issue_mode, primary_issue, None)
                         .with_role_from_user_text(None, &user_text)
                         .with_mode_config(mode_config)
-                        .with_agent_id(Some(agent_id));
+                        .with_agent_id(Some(agent_id))
+                        .with_image_paths(images.iter().map(std::path::PathBuf::from).collect());
                 session.issue_numbers = issue_numbers;
                 session.issue_title = Some(format!(
                     "Unified: {}",
@@ -634,7 +635,7 @@ impl App {
                 let session = super::helpers::with_launch_flags(session, flags);
                 self.pending_session_launches.push(session);
             }
-            TuiDataEvent::UnifiedIssues(Err(e), _, _, _) => {
+            TuiDataEvent::UnifiedIssues(Err(e), ..) => {
                 self.activity_log.push_simple(
                     "Session".into(),
                     format!("Failed to fetch issues for unified PR: {}", e),

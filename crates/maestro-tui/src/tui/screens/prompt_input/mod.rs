@@ -4,7 +4,8 @@ mod tests;
 mod types;
 
 pub use types::{
-    ClipboardContent, ClipboardProvider, IssueLink, PromptInputScreen, SettingsRow, SystemClipboard,
+    ClipboardContent, ClipboardProvider, ClipboardText, IssueLink, PromptInputScreen, SettingsRow,
+    SystemClipboard,
 };
 
 use super::{PromptSessionConfig, Screen, ScreenAction};
@@ -178,6 +179,7 @@ impl PromptInputScreen {
                 agent_id: None,
                 produce_pr,
                 interaction,
+                image_paths: self.image_paths.clone(),
             });
         }
         ScreenAction::LaunchPromptSession(PromptSessionConfig {

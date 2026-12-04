@@ -113,6 +113,7 @@ pub fn render(input: &Input, f: &mut Frame, area: Rect, theme: &Theme, focused: 
         if focused {
             f.set_cursor_position((area.x, area.y));
         }
+        draw_notice(input, f, area, theme);
         return;
     }
 
@@ -137,6 +138,19 @@ pub fn render(input: &Input, f: &mut Frame, area: Rect, theme: &Theme, focused: 
             .min(area.bottom().saturating_sub(1));
         f.set_cursor_position((cx, cy));
     }
+    draw_notice(input, f, area, theme);
+}
+
+/// A one-key notice (e.g. ⌃V found an image, #1663) on the field's last
+/// row, right-aligned in the warning colour, over the text it covers.
+fn draw_notice(input: &Input, f: &mut Frame, area: Rect, theme: &Theme) {
+    let Some(notice) = input.notice() else { return };
+    let width = (notice.chars().count() as u16).min(area.width);
+    let row = Rect::new(area.right() - width, area.bottom() - 1, width, 1);
+    f.render_widget(
+        Paragraph::new(notice.to_string()).style(Style::default().fg(theme.accent_warning)),
+        row,
+    );
 }
 
 #[cfg(test)]

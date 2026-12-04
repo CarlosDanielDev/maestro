@@ -328,6 +328,8 @@ pub struct UnifiedSessionConfig {
     pub produce_pr: bool,
     /// "Interaction" launch option (#919) — plumbed like `produce_pr`.
     pub interaction: bool,
+    /// Images attached on the Run prompt screen (#1663).
+    pub image_paths: Vec<String>,
 }
 
 impl UnifiedSessionConfig {
