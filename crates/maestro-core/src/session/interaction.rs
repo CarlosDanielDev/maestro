@@ -33,13 +33,42 @@ pub enum TurnRole {
 }
 
 /// One conversational turn. `finished_at` is `None` while a turn streams.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// `tools` and `cost_usd` (#1293) are `serde(default)` so state files
+/// written before them still load.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct TurnRecord {
     pub role: TurnRole,
     pub content: String,
     pub started_at: DateTime<Utc>,
     #[serde(default)]
     pub finished_at: Option<DateTime<Utc>>,
+    /// Tool calls the agent made during this turn, in order (#1293).
+    #[serde(default)]
+    pub tools: Vec<ToolCall>,
+    /// What the provider reported for this turn on `Completed`. `None`
+    /// while streaming, and when the provider reported no cost (#1293).
+    #[serde(default)]
+    pub cost_usd: Option<f64>,
+}
+
+/// One tool call inside an agent turn (#1293), from `StreamEvent::ToolUse`
+/// and its `ToolResult`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ToolCall {
+    pub name: String,
+    /// Command preview, file path or subagent name, when the stream gave one.
+    #[serde(default)]
+    pub arg: String,
+    pub status: ToolStatus,
+}
+
+/// Where a tool call stands: no result yet, or the result's error flag.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ToolStatus {
+    Running,
+    Ok,
+    Err,
 }
 
 /// Human status line for a kept-alive Interactive session (#950): how the
@@ -72,4 +101,38 @@ pub enum TurnEvent {
     Chunk(String),
     TurnFinished { at: DateTime<Utc> },
     Error(String),
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// #1293: state files written before `tools` and `cost_usd` existed
+    /// must still load, with empty defaults, also inside a saved session.
+    #[test]
+    fn turn_record_serde_default() {
+        let old = r#"{"role":"agent","content":"done","started_at":"2026-01-01T09:00:00Z","finished_at":"2026-01-01T09:00:30Z"}"#;
+        let turn: TurnRecord = serde_json::from_str(old).expect("old turn loads");
+        assert!(turn.tools.is_empty());
+        assert_eq!(turn.cost_usd, None);
+        assert_eq!(turn.content, "done");
+
+        let session = super::super::types::Session::new(
+            String::new(),
+            "opus".into(),
+            "orchestrator".into(),
+            Some(7),
+            None,
+        );
+        let mut value = serde_json::to_value(&session).expect("session serializes");
+        let map = value.as_object_mut().expect("session is an object");
+        map.insert(
+            "turns".into(),
+            serde_json::json!([serde_json::from_str::<serde_json::Value>(old).unwrap()]),
+        );
+        let loaded: super::super::types::Session =
+            serde_json::from_value(value).expect("old session loads");
+        assert_eq!(loaded.turns.len(), 1);
+        assert!(loaded.turns[0].tools.is_empty());
+    }
 }

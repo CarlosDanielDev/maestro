@@ -97,8 +97,8 @@ impl InteractionScreen {
             );
         }
 
-        if self.quit_modal_open {
-            input::draw_quit_modal(f, area, theme, &self.quit_modal_lines());
+        if let Some(confirm) = self.end_confirm.as_ref() {
+            confirm.render(f, area, theme);
         }
 
         if let Some(review) = self.diff_review.as_mut() {

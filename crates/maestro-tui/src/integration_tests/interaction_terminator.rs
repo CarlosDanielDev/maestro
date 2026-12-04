@@ -116,6 +116,8 @@ fn start_streaming_turn(app: &mut crate::tui::app::App, issue: u64) -> uuid::Uui
             content: String::new(),
             started_at: now,
             finished_at: None,
+            tools: Vec::new(),
+            cost_usd: None,
         });
     managed.session.turn_state = TurnState::Streaming;
     id

@@ -42,29 +42,26 @@ fn inset_x_saturates_on_narrow_area() {
 }
 
 fn user_turn(content: &str) -> TurnRecord {
+    turn(TurnRole::User, content)
+}
+
+/// A finished turn with no tool calls and no cost (#1293 fields default).
+fn turn(role: TurnRole, content: &str) -> TurnRecord {
     TurnRecord {
-        role: TurnRole::User,
+        role,
         content: content.into(),
         started_at: fixed_t0(),
         finished_at: Some(fixed_t0()),
+        tools: Vec::new(),
+        cost_usd: None,
     }
 }
 
 fn three_turn_fixture() -> Vec<TurnRecord> {
     vec![
         user_turn("one"),
-        TurnRecord {
-            role: TurnRole::Agent,
-            content: "two".into(),
-            started_at: fixed_t0(),
-            finished_at: Some(fixed_t0()),
-        },
-        TurnRecord {
-            role: TurnRole::System,
-            content: "three".into(),
-            started_at: fixed_t0(),
-            finished_at: Some(fixed_t0()),
-        },
+        turn(TurnRole::Agent, "two"),
+        turn(TurnRole::System, "three"),
     ]
 }
 
@@ -376,6 +373,8 @@ fn long_and_empty_content_turns_in_view_do_not_panic() {
             content: String::new(),
             started_at: fixed_t0(),
             finished_at: None,
+            tools: Vec::new(),
+            cost_usd: None,
         },
         user_turn(&"x".repeat(10_000)),
     ]));

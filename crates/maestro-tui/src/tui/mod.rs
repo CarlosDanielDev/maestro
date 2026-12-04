@@ -1488,6 +1488,8 @@ mod handle_screen_action_tests {
                 content: "hi".into(),
                 started_at: chrono::Utc::now(),
                 finished_at: Some(chrono::Utc::now()),
+                tools: Vec::new(),
+                cost_usd: None,
             },
         );
         app.screen_state.interaction_screen = None;

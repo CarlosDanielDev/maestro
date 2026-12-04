@@ -27,7 +27,8 @@ pub(crate) enum InteractionIntent {
     ClearInput,
     /// `Esc` — return to the Issues list (honoured in every state).
     Back,
-    /// `Ctrl+W` — open the quit-confirm modal (Ctrl+Q is the global TurboQuant toggle).
+    /// `Ctrl+W` — open the End chat `TypedConfirm` (#1293). Ctrl+Q is the
+    /// global TurboQuant toggle.
     RequestQuit,
     /// `Ctrl+D` — open the read-only diff reviewer overlay (#918). Works in
     /// `Idle` and `Streaming`; greyed when no isolated worktree exists.
@@ -159,7 +160,7 @@ impl KeymapProvider for InteractionScreen {
                 },
                 KeyBinding {
                     key: "Ctrl+W",
-                    description: "Quit",
+                    description: "End chat",
                 },
                 KeyBinding {
                     key: "Esc",

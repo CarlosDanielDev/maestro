@@ -12,7 +12,7 @@
 //! `sanitize_for_terminal` to neutralize control characters (defensive for
 //! #737, which feeds raw agent stdout into `content`).
 
-use crate::session::interaction::{TurnRecord, TurnRole};
+use crate::session::interaction::{ToolCall, ToolStatus, TurnRecord, TurnRole};
 use crate::tui::markdown::render_markdown;
 use crate::tui::theme::Theme;
 use ratatui::{
@@ -116,9 +116,44 @@ fn header_line(
 
 /// Build the card footer `╰───╯` spanning `card_width`. Emitted for every
 /// card, streaming or settled, so a card in progress is never an open box.
-fn footer_line(card_width: usize, border: Style) -> Line<'static> {
-    let fill = card_width.saturating_sub(2);
-    Line::from(Span::styled(format!("╰{}╯", "─".repeat(fill)), border))
+/// A finished turn with a reported cost carries it: `╰─ reported $0.42 ─╯`
+/// (#1293). "reported": it is the provider's `Completed` number, and whether
+/// that is per turn or a running total on `--resume` is not verified.
+fn footer_line(card_width: usize, border: Style, cost_usd: Option<f64>) -> Line<'static> {
+    let label = (cost_usd.map(|c| format!("─ reported ${c:.2} "))).unwrap_or_default();
+    let fill = card_width.saturating_sub(2 + label.chars().count());
+    Line::from(Span::styled(
+        format!("╰{label}{}╯", "─".repeat(fill)),
+        border,
+    ))
+}
+
+/// One tool row (#1293): status glyph, tool name, then its argument muted.
+/// `✓` ok, `✗` error, the live spinner frame while it runs; a call still
+/// running when its turn ended shows `·` and "no result".
+fn tool_row(call: &ToolCall, live: bool, frame: char, theme: &Theme) -> Vec<Span<'static>> {
+    let (glyph, color) = match call.status {
+        ToolStatus::Ok => ("✓".to_string(), theme.accent_success),
+        ToolStatus::Err => ("✗".to_string(), theme.accent_error),
+        ToolStatus::Running if live => (frame.to_string(), theme.accent_warning),
+        ToolStatus::Running => ("·".to_string(), theme.text_secondary),
+    };
+    let mut arg = crate::tui::screens::sanitize_for_terminal(&call.arg);
+    if call.status == ToolStatus::Running && !live {
+        arg = format!("{arg}  (no result)");
+    }
+    vec![
+        Span::styled(glyph, Style::default().fg(color)),
+        Span::raw(" "),
+        Span::styled(
+            crate::tui::screens::sanitize_for_terminal(&call.name),
+            Style::default().fg(theme.text_primary),
+        ),
+        Span::styled(
+            format!("  {arg}"),
+            Style::default().fg(theme.text_secondary),
+        ),
+    ]
 }
 
 /// Static-frame wrapper over [`build_lines_core`] used by [`visual_total`] and
@@ -183,7 +218,11 @@ pub(super) fn build_lines_core(
                 lines.push(box_body_line(spans, inner_width, border));
             }
         }
-        lines.push(footer_line(card_width, border));
+        for call in &turn.tools {
+            let row = tool_row(call, streaming, streaming_frame, theme);
+            lines.push(box_body_line(row, inner_width, border));
+        }
+        lines.push(footer_line(card_width, border, turn.cost_usd));
         lines.push(Line::from(""));
     }
     lines

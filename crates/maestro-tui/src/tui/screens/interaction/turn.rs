@@ -9,8 +9,9 @@
 use super::InteractionScreen;
 use crate::session::interaction::TurnEvent;
 use crate::session::interaction::TurnRole;
+use crate::tui::ds::confirm::ConfirmOutcome;
 use crate::tui::screens::ScreenAction;
-use crossterm::event::KeyCode;
+use crossterm::event::KeyEvent;
 
 impl InteractionScreen {
     /// Inject the global animation tick so the "agent responding" spinner
@@ -55,16 +56,23 @@ impl InteractionScreen {
         self.editor = super::input::new_editor();
     }
 
+    /// The composer is out of reach: under the End chat dialog or the diff
+    /// overlay, mid-teardown, after the session ended, or while a turn
+    /// streams (the input lock). Paste is ignored then, and `focused_input`
+    /// returns `None` so the ⌃K palette cannot act on it (#1657, #1293).
+    pub(super) fn composer_blocked(&self) -> bool {
+        self.diff_review.is_some()
+            || self.teardown_in_flight
+            || self.end_confirm.is_some()
+            || self.terminated
+            || self.is_streaming()
+    }
+
     /// Bracketed paste (#970): into the composer only when typing would be
     /// accepted — never under an overlay or modal, mid-teardown, after the
     /// session ended, or while a turn streams.
     pub(super) fn handle_paste(&mut self, event: &crossterm::event::Event) -> ScreenAction {
-        let blocked = self.diff_review.is_some()
-            || self.teardown_in_flight
-            || self.quit_modal_open
-            || self.terminated
-            || self.is_streaming();
-        if !blocked {
+        if !self.composer_blocked() {
             self.editor.input(event.clone());
         }
         ScreenAction::None
@@ -85,36 +93,25 @@ impl InteractionScreen {
         }
     }
 
-    /// Resolve a key while the quit-confirm modal is open: `y`/`Y` quits —
-    /// the app terminates the session and starts the worktree wipe (#949);
-    /// the screen terminates when the teardown result lands. Anything else
-    /// cancels the modal.
-    pub(super) fn handle_quit_modal(&mut self, code: KeyCode) -> ScreenAction {
-        match code {
-            KeyCode::Char('y') | KeyCode::Char('Y') => {
-                // RC4 guard: quitting wipes the worktree AND deletes the
-                // branch. When a PR was intended (`produce_pr`) but none was
-                // ever linked, the work lives only on this local branch
-                // (gates failed → no PR → never pushed). Require a second
-                // `[y]` so that work is never discarded silently. Work
-                // already captured in a linked PR quits on the first `[y]`.
-                if self.produce_pr && self.view.pr_linked.is_none() && !self.quit_loss_acknowledged
-                {
-                    self.quit_loss_acknowledged = true;
-                    // Keep the modal open so the render layer can surface the
-                    // stronger "unpushed work will be lost" warning.
-                    return ScreenAction::None;
-                }
-                self.quit_modal_open = false;
-                self.quit_loss_acknowledged = false;
+    /// Route a key to the open End chat dialog (#1293). Only the typed
+    /// issue number and `⏎` end the chat — the app terminates the session
+    /// and starts the worktree wipe (#949); the screen terminates when the
+    /// teardown result lands. `Esc` closes the dialog, not the screen.
+    pub(super) fn handle_end_chat_key(&mut self, key: KeyEvent) -> ScreenAction {
+        let Some(confirm) = self.end_confirm.as_mut() else {
+            return ScreenAction::None;
+        };
+        match confirm.handle_key(key) {
+            ConfirmOutcome::Pending => ScreenAction::None,
+            ConfirmOutcome::Cancelled => {
+                self.end_confirm = None;
+                ScreenAction::None
+            }
+            ConfirmOutcome::Confirmed => {
+                self.end_confirm = None;
                 ScreenAction::QuitInteraction {
                     issue_number: self.issue_number,
                 }
-            }
-            _ => {
-                self.quit_modal_open = false;
-                self.quit_loss_acknowledged = false;
-                ScreenAction::None
             }
         }
     }

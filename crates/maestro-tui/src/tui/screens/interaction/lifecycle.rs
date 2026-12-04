@@ -213,6 +213,8 @@ impl InteractionScreen {
             content,
             started_at: now,
             finished_at: Some(now),
+            tools: Vec::new(),
+            cost_usd: None,
         });
     }
 

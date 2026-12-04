@@ -18,7 +18,7 @@ use serde::{Deserialize, Serialize};
 /// Built by the app from the pool's `Session`; the screen owns no turns.
 /// Defaults to an empty Idle view so a freshly-constructed screen draws the
 /// starter hint before the first `set_view`.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub(crate) struct InteractionView {
     /// The transcript — projected from `Session::turns`.
     pub turns: Vec<TurnRecord>,

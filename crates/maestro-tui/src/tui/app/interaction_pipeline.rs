@@ -54,12 +54,16 @@ impl App {
             content: prompt.clone(),
             started_at: now,
             finished_at: Some(now),
+            tools: Vec::new(),
+            cost_usd: None,
         });
         managed.session.turns.push(TurnRecord {
             role: TurnRole::Agent,
             content: String::new(),
             started_at: now,
             finished_at: None,
+            tools: Vec::new(),
+            cost_usd: None,
         });
         managed.session.turn_state = TurnState::Streaming;
 
@@ -153,12 +157,14 @@ impl App {
                 }
                 Some(TurnEvent::Chunk(text.clone()))
             }
-            StreamEvent::Completed { .. } => {
-                let at = Utc::now();
-                if let Some(turn) = streaming_agent_turn(&mut managed.session.turns) {
-                    turn.finished_at = Some(at);
-                }
-                managed.session.turn_state = TurnState::Idle;
+            // #1293: tool calls show in the chat, one row each.
+            StreamEvent::ToolUse { .. } | StreamEvent::ToolResult { .. } => {
+                super::interaction_turn_fold::fold_tool_event(&mut managed.session.turns, event);
+                None
+            }
+            StreamEvent::Completed { cost_usd } => {
+                let at =
+                    super::interaction_turn_fold::complete_turn(&mut managed.session, *cost_usd);
                 Some(TurnEvent::TurnFinished { at })
             }
             StreamEvent::Error { message } => {
@@ -171,6 +177,8 @@ impl App {
                     content: message.clone(),
                     started_at: at,
                     finished_at: Some(at),
+                    tools: Vec::new(),
+                    cost_usd: None,
                 });
                 managed.session.turn_state = TurnState::Idle;
                 Some(TurnEvent::Error(message.clone()))
@@ -201,6 +209,8 @@ impl App {
                 content: format!("PR #{pr_number} created — session stays open (Ctrl+W to quit)"),
                 started_at: at,
                 finished_at: Some(at),
+                tools: Vec::new(),
+                cost_usd: None,
             });
         }
         let action = self
@@ -241,6 +251,8 @@ impl App {
                 content: message.clone(),
                 started_at: at,
                 finished_at: Some(at),
+                tools: Vec::new(),
+                cost_usd: None,
             });
             managed.session.turn_state = TurnState::Idle;
         }
@@ -296,7 +308,7 @@ impl App {
 }
 
 /// The in-flight agent record (last `Agent` turn not yet finished).
-fn streaming_agent_turn(turns: &mut [TurnRecord]) -> Option<&mut TurnRecord> {
+pub(super) fn streaming_agent_turn(turns: &mut [TurnRecord]) -> Option<&mut TurnRecord> {
     turns
         .last_mut()
         .filter(|t| t.role == TurnRole::Agent && t.finished_at.is_none())

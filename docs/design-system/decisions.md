@@ -22,6 +22,16 @@ first. One entry per decision.
 
 ---
 
+## 2026-12-03 — Interaction: tool rows and reported cost inside the cards, End chat is a TypedConfirm on ⌃W; the queue moves to #1665
+
+- **What:** each agent card lists its tool calls, one row each (`✓` ok, `✗` error, spinner while running, `·` `(no result)` if the turn ended first), and a finished turn shows the provider's number on its bottom border, labelled `reported $0.42`. `⌃W` opens End chat, the shared `TypedConfirm` with the issue number, in every mode; `y`/`N` and the RC4 double `y` are gone. The composer keeps the #970 lock while a turn streams.
+- **Why:** #1293. Cost: only real data, so a provider that reports 0 shows no cost, and the label says `reported` because whether Claude's `Completed` cost on `--resume` is per turn or a running total is not verified (the parser reads the result's `cost_usd`, `session/parser.rs`).
+- **Section:** `§02.21 Interaction` (transcript, End chat dialog).
+- **Differs from the target:** the rounded per-turn cards stay (the target moves to the Session Output row format, folds finished turns into one `▸ n tool calls` row, and adds a cost rule with time, tools and ctx%); keys stay `⏎` send / `⌃W` End chat (the target uses `⌃S` send and `X` End chat from a transcript focus); no `▲` wrote-outside or `⊘` denied rows (the stream has no signal for either yet); the End chat rows come from the worktree path and branch, not from git (`EndPreview` is still proposed), so the issue number is asked even when everything is pushed; rows use `lost` / `kept` because the dialog's label slot is 6 columns and `deleted` does not fit.
+- **Learned (queue split to #1665):** three judge rounds on PR #1660 showed the one-queued-message design needs provider signals this PR cannot add small: `Completed` arrives before the run returns and binds the conversation id (sending then starts a fresh conversation on turn 1); waiting for the run to end freezes the chat when an agent leaves a background child (headless returns only after the process and stdout close, #1139); and every subprocess provider sends a synthetic `Completed { cost_usd: 0.0 }` when stdout closes with no result line, so a crashed run looks completed. The lock stays until #1665.
+- **Rejected:** interrupting the running turn (loses work); widening `TypedConfirm` labels (changes the kill and bypass dialogs).
+- **Source:** #1293, PR #1660, #1665.
+
 ## 2026-12-03 — ⌃K opens the palette from a focused `Input`; the field loses ⌃K kill-to-end-of-line
 
 - **What:** when the active screen's focused field is the canonical `Input` (`Screen::focused_input` is `Some`), ⌃K opens the palette even in Insert mode, so `copy input` is reachable. Today that is only the Interaction composer. Text fields that are not the canonical `Input` (the prompt screen, wizards, filters, typed confirms) keep their own ⌃K. Only ⌃K changes: letters such as `q` still type into the field, and the global chords stay as they are. Inside such an `Input`, ⌃K no longer deletes to the end of the line. `ratatui-textarea` 0.9.4 has no other key for it (⌃J deletes to the start of the line), so kill-to-end-of-line is gone there; there is no replacement key in this change.

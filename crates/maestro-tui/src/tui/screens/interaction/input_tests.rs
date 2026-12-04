@@ -78,7 +78,9 @@ fn interaction_streaming_lock_kept() {
 fn interaction_paste_ignored_when_blocked() {
     type Blocker = fn(&mut InteractionScreen);
     let blockers: [(&str, Blocker); 4] = [
-        ("quit modal", |s| s.quit_modal_open = true),
+        ("end chat dialog", |s| {
+            s.end_confirm = Some(s.end_chat_confirm())
+        }),
         ("diff review", |s| s.open_diff_review("")),
         ("teardown", |s| s.teardown_in_flight = true),
         ("terminated", |s| s.force_terminated_userquit_for_test()),
@@ -134,6 +136,34 @@ fn interaction_placeholder_only_on_one_empty_row() {
     let newline = key_event_with_modifiers(KeyCode::Enter, KeyModifiers::SHIFT);
     s.handle_input(&newline, InputMode::Insert);
     assert_eq!(draw(&mut s), (" ".repeat(23), (1, y + 1)));
+}
+
+#[test]
+fn interaction_focused_input_none_when_blocked() {
+    // #1657 opens the ⌃K palette whenever `focused_input` is Some: the
+    // composer is offered only when typing is accepted — not under a
+    // dialog, overlay, teardown, after the end, or while a turn streams.
+    type Blocker = fn(&mut InteractionScreen);
+    let blockers: [(&str, Blocker); 5] = [
+        ("end chat dialog", |s| {
+            s.end_confirm = Some(s.end_chat_confirm())
+        }),
+        ("diff review", |s| s.open_diff_review("")),
+        ("teardown", |s| s.teardown_in_flight = true),
+        ("terminated", |s| s.force_terminated_userquit_for_test()),
+        ("streaming", |s| {
+            s.set_view(InteractionView {
+                turn_state: TurnState::Streaming,
+                ..InteractionView::default()
+            })
+        }),
+    ];
+    for (name, block) in blockers {
+        let mut s = InteractionScreen::new();
+        block(&mut s);
+        assert!(s.focused_input().is_none(), "composer offered under {name}");
+    }
+    assert!(InteractionScreen::new().focused_input().is_some());
 }
 
 /// Read side for the end-to-end copy: `copy input` never reads.

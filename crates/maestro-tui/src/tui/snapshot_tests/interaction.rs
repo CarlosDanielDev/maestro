@@ -43,6 +43,8 @@ fn turn(role: TurnRole, content: &str, streaming: bool) -> TurnRecord {
         content: content.to_string(),
         started_at: t0(),
         finished_at: if streaming { None } else { Some(t1()) },
+        tools: Vec::new(),
+        cost_usd: None,
     }
 }
 
@@ -226,13 +228,14 @@ fn interaction_quit_modal() {
     let terminal = render(&mut screen);
     let rendered = format!("{:?}", terminal.backend());
     assert!(
-        rendered.contains("Quit interaction?"),
-        "quit modal must show the confirm prompt:\n{rendered}"
+        rendered.contains("End chat?"),
+        "End chat dialog must show its title:\n{rendered}"
     );
-    // #1242: `y` wipes the worktree, so the copy must say so.
+    // #1242: confirming wipes the worktree, so the copy must say so.
+    // #1293: the shared TypedConfirm asks for the issue number.
     assert!(
-        rendered.contains("Removes worktree"),
-        "quit modal must name the worktree removal:\n{rendered}"
+        rendered.contains("lost   worktree") && rendered.contains("Type 42 to confirm"),
+        "End chat must name the worktree removal and the token:\n{rendered}"
     );
     with_time_mask(|| assert_snapshot!(terminal.backend()));
 }
@@ -256,7 +259,7 @@ fn interaction_quit_modal_80x24_long_path() {
     terminal.draw(|f| screen.draw(f, f.area(), &theme)).unwrap();
     let rendered = format!("{:?}", terminal.backend());
     assert!(
-        rendered.contains("N to keep working"),
+        rendered.contains("Esc") && rendered.contains("cancel (default)"),
         "the way out must not be cut:\n{rendered}"
     );
     with_time_mask(|| assert_snapshot!(terminal.backend()));

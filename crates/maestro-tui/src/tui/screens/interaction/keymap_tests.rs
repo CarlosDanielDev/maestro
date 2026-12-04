@@ -18,6 +18,8 @@ fn user_turn(content: &str) -> TurnRecord {
         content: content.into(),
         started_at: fixed_t0(),
         finished_at: Some(fixed_t0()),
+        tools: Vec::new(),
+        cost_usd: None,
     }
 }
 
@@ -29,12 +31,16 @@ fn three_turn_fixture() -> Vec<TurnRecord> {
             content: "two".into(),
             started_at: fixed_t0(),
             finished_at: Some(fixed_t0()),
+            tools: Vec::new(),
+            cost_usd: None,
         },
         TurnRecord {
             role: TurnRole::System,
             content: "three".into(),
             started_at: fixed_t0(),
             finished_at: Some(fixed_t0()),
+            tools: Vec::new(),
+            cost_usd: None,
         },
     ]
 }
@@ -158,7 +164,7 @@ fn esc_idle_returns_pop() {
     let mut s = screen_for(7, true, TurnState::Idle);
     let action = s.handle_input(&key_event(KeyCode::Esc), InputMode::Insert);
     assert_eq!(action, ScreenAction::Pop);
-    assert!(!s.quit_modal_open);
+    assert!(!s.quit_modal_is_open());
 }
 
 #[test]
@@ -218,52 +224,45 @@ fn ctrl_w_opens_quit_modal() {
     let mut s = screen_for(7, true, TurnState::Idle);
     let action = s.handle_input(&ctrl('w'), InputMode::Insert);
     assert_eq!(action, ScreenAction::None);
-    assert!(s.quit_modal_open);
+    assert!(s.quit_modal_is_open());
 }
 
 #[test]
 fn ctrl_w_streaming_opens_quit_modal() {
     let mut s = screen_for(7, true, TurnState::Streaming);
     s.handle_input(&ctrl('w'), InputMode::Insert);
-    assert!(s.quit_modal_open);
+    assert!(s.quit_modal_is_open());
     assert!(s.is_streaming());
 }
 
 #[test]
-fn quit_modal_y_returns_quit_action_without_terminating() {
+fn quit_modal_typed_number_returns_quit_action_without_terminating() {
     // #949: the app terminates the session + starts the wipe; the screen
-    // terminates only when the teardown result lands.
+    // terminates only when the teardown result lands. #1293: the End chat
+    // dialog needs the typed issue number, even with a linked PR.
     let mut s = screen_for(9, true, TurnState::Idle);
-    // Work captured in a linked PR → no unsaved work, so `[y]` quits on the
-    // first press (the double-confirm guard only fires when no PR was linked;
-    // see terminator_tests::quit_with_unsaved_pr_work_requires_double_confirm).
     s.view.pr_linked = Some(1);
     s.handle_input(&ctrl('w'), InputMode::Insert);
-    let action = s.handle_input(&key_event(KeyCode::Char('y')), InputMode::Insert);
+    type_text(&mut s, "9");
+    let action = s.handle_input(&key_event(KeyCode::Enter), InputMode::Insert);
     assert_eq!(action, ScreenAction::QuitInteraction { issue_number: 9 });
     assert!(!s.terminated_for_test());
     assert_eq!(s.close_reason, None);
-    assert!(!s.quit_modal_open);
+    assert!(!s.quit_modal_is_open());
 }
 
 #[test]
-fn quit_modal_uppercase_y_returns_quit_action() {
+fn quit_modal_y_and_n_are_typed_not_answers() {
+    // #1293: `y`/`Y` no longer quit and `n` no longer cancels — they are
+    // letters in the typed field; the dialog stays open.
     let mut s = screen_for(9, true, TurnState::Idle);
-    // Linked PR → no unsaved work → uppercase `Y` quits on the first press.
     s.view.pr_linked = Some(1);
     s.handle_input(&ctrl('w'), InputMode::Insert);
-    let action = s.handle_input(&key_event(KeyCode::Char('Y')), InputMode::Insert);
-    assert_eq!(action, ScreenAction::QuitInteraction { issue_number: 9 });
-    assert!(!s.terminated_for_test());
-}
-
-#[test]
-fn quit_modal_n_cancels() {
-    let mut s = screen_for(9, true, TurnState::Idle);
-    s.handle_input(&ctrl('w'), InputMode::Insert);
-    let action = s.handle_input(&key_event(KeyCode::Char('n')), InputMode::Insert);
-    assert_eq!(action, ScreenAction::None);
-    assert!(!s.quit_modal_open);
+    for c in ['y', 'Y', 'n'] {
+        let action = s.handle_input(&key_event(KeyCode::Char(c)), InputMode::Insert);
+        assert_eq!(action, ScreenAction::None, "{c}");
+    }
+    assert!(s.quit_modal_is_open());
     assert!(!s.is_streaming());
 }
 
@@ -273,7 +272,7 @@ fn quit_modal_esc_cancels_modal_not_screen() {
     s.handle_input(&ctrl('w'), InputMode::Insert);
     let action = s.handle_input(&key_event(KeyCode::Esc), InputMode::Insert);
     assert_eq!(action, ScreenAction::None);
-    assert!(!s.quit_modal_open);
+    assert!(!s.quit_modal_is_open());
 }
 
 // --- keybindings provider ---

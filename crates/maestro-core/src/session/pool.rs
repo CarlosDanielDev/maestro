@@ -1423,6 +1423,8 @@ pub(in crate::session) mod tests {
                 content: "hi".into(),
                 started_at: chrono::Utc::now(),
                 finished_at: Some(chrono::Utc::now()),
+                tools: Vec::new(),
+                cost_usd: None,
             },
         );
         assert_eq!(must_get_active_mut(&mut pool, id).session.turns.len(), 1);
