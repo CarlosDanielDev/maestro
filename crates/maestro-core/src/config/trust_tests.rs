@@ -294,3 +294,37 @@ fn refuse_untrusted_errors_and_trusted_passes() {
     store.record(&path, &content_hash(EXECUTABLE_TOML)).unwrap();
     assert!(refuse_untrusted(&path, &config, &store).is_ok());
 }
+
+#[test]
+fn trust_inventory_ignores_empty_commands() {
+    // #1682: an empty or blank command runs nothing, so it needs no consent.
+    let config = config_from(
+        r#"
+            [project]
+            repo = "owner/repo"
+            base_branch = "main"
+            [sessions]
+            [budget]
+            per_session_usd = 5.0
+            total_usd = 50.0
+            alert_threshold_pct = 80
+            [notifications]
+            [gates]
+            test_command = ""
+            [[plugins]]
+            name = "bell"
+            on = "session_completed"
+            run = " "
+            [[sessions.completion_gates.commands]]
+            name = "fmt"
+            run = ""
+            [review]
+            command = ""
+            [[review.reviewers]]
+            name = "sec"
+            command = "  "
+            "#,
+    );
+    assert_eq!(inventory(&config), Vec::new());
+    assert!(!has_executable_keys(&config));
+}

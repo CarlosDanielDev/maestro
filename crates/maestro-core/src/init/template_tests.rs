@@ -185,3 +185,24 @@ fn reinit_merge_keeps_existing_turboquant_opt_out() {
     let cfg: crate::config::Config = toml::from_str(&report.merged_toml).expect("merged parses");
     assert!(!cfg.turboquant.enabled, "{}", report.merged_toml);
 }
+
+#[test]
+fn init_generic_has_no_empty_test_command() {
+    // #1682: with no markers there is no test command to write; an empty
+    // key would override the default and trip the trust prompt.
+    let out = render(&[]);
+    assert!(
+        !out.lines()
+            .any(|l| l.trim_start().starts_with("test_command = \"\"")),
+        "{out}"
+    );
+}
+
+#[test]
+fn generic_init_needs_no_trust() {
+    // #1682: a fresh generic config declares nothing a user must trust.
+    let out = render(&[]);
+    let cfg: crate::config::Config = toml::from_str(&out).expect("generic template parses");
+    let findings = crate::config::trust::inventory(&cfg);
+    assert!(findings.is_empty(), "{findings:?}\n{out}");
+}
