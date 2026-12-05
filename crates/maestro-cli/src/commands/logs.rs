@@ -1,4 +1,5 @@
 use crate::session::logger::{LogSummary, SessionLogger};
+use crate::util::sanitize::{sanitize_log, strip_ansi};
 use std::io::Write;
 
 pub fn cmd_logs(session: Option<String>, export: Option<String>) -> anyhow::Result<()> {
@@ -17,10 +18,9 @@ fn run(
         let content = logger.read_log(session_id)?;
 
         if export.as_deref() == Some("json") {
-            let lines: Vec<&str> = content.lines().collect();
             let json = serde_json::json!({
                 "session_id": session_id.to_string(),
-                "lines": lines,
+                "lines": export_lines(&content),
             });
             writeln!(out, "{}", serde_json::to_string_pretty(&json)?)?;
         } else {
@@ -65,9 +65,21 @@ fn run(
 /// Strips ANSI/OSC escapes and C0 controls (except LF) from a persisted log
 /// before it reaches the user's terminal. Logs keep raw agent output, so an
 /// OSC 52 or cursor sequence would otherwise replay on `maestro logs` (#1043).
-/// Tabs and CR are dropped too; the JSON export keeps the raw bytes.
+/// Tabs and CR are dropped too. Each line then goes through `sanitize_log`
+/// so bidi and zero-width controls cannot reorder what the user sees (#1680);
+/// it runs per line because it would also turn LF into a space.
 fn render_log(content: &str) -> String {
-    crate::util::sanitize::strip_ansi(content)
+    strip_ansi(content)
+        .split('\n')
+        .map(sanitize_log)
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// JSON export lines: escapes stay as text (serde escapes C0), but every
+/// control, bidi and zero-width char becomes a space, as in `render_log`.
+fn export_lines(content: &str) -> Vec<String> {
+    content.lines().map(sanitize_log).collect()
 }
 
 /// Logs named `<uuid>.log` only. A cloned repo can commit any file name under
@@ -222,5 +234,29 @@ mod tests {
             serde_json::from_str(&run_to_string(&logger, Some("11112222"), Some("json")).unwrap())
                 .unwrap();
         assert_eq!(one["session_id"], ID_B);
+    }
+
+    const BIDI_LINE: &str = "line1 \u{202E}evil\u{202C} zw:a\u{200B}b end\nline2\n";
+
+    fn assert_no_bidi(s: &str) {
+        for c in ['\u{202E}', '\u{202C}', '\u{200B}'] {
+            assert!(!s.contains(c), "{:?} leaked: {s:?}", c);
+        }
+    }
+
+    #[test]
+    fn logs_render_strips_bidi_controls() {
+        let out = render_log(BIDI_LINE);
+        assert_no_bidi(&out);
+        assert_eq!(out, "line1  evil  zw:a b end\nline2\n");
+    }
+
+    #[test]
+    fn logs_export_json_strips_bidi_controls() {
+        let lines = export_lines(BIDI_LINE);
+        for line in &lines {
+            assert_no_bidi(line);
+        }
+        assert_eq!(lines, ["line1  evil  zw:a b end", "line2"]);
     }
 }

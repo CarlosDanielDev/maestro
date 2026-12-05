@@ -41,6 +41,10 @@ pub enum UpdateError {
 
     #[error("update blocked: candidate version {candidate} is not newer than installed {current}")]
     DowngradeRejected { current: String, candidate: String },
+
+    /// The downloaded binary did not pass `--version` before install (#1694).
+    #[error("the new version failed to start, current version kept: {reason}")]
+    SmokeTestFailed { reason: String },
 }
 
 #[cfg(test)]
