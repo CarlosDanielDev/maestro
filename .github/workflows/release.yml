@@ -29,6 +29,9 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
+  # Highest glibc symbol version the Linux asset may need (#1673). Must match
+  # the glibc of the pinned Linux build image above and the smoke container.
+  GLIBC_FLOOR: "2.35"
 
 jobs:
   build:
@@ -44,8 +47,17 @@ jobs:
             os: macos-latest
           - target: x86_64-apple-darwin
             os: macos-latest
+          # Linux glibc floor (#1673): the minimum glibc of the Linux asset is
+          # decided by the build image, so it is pinned to an explicit image
+          # (never `ubuntu-latest`, which floats). ubuntu-22.04 ships glibc
+          # 2.35, which covers Debian 12/13 and Ubuntu 22.04+ (not RHEL 9, glibc 2.34). A
+          # cross-glibc/musl build was rejected: musl changes allocator and
+          # DNS behaviour for a TUI that shells out to `gh`/`claude`, and a
+          # pinned older image gets the same floor with no toolchain change.
+          # Raising the floor = change `os` and `GLIBC_FLOOR` together and
+          # update README Requirements.
           - target: x86_64-unknown-linux-gnu
-            os: ubuntu-latest
+            os: ubuntu-22.04
 
     steps:
       # Untrusted build.rs runs here; don't leave the checkout token in
@@ -79,6 +91,38 @@ jobs:
           fi
           tar czf "${ARCHIVE}" -C staging .
           echo "ARCHIVE=${ARCHIVE}" >> "$GITHUB_ENV"
+
+      # Fail the build (so nothing is published) when the Linux binary needs
+      # a glibc symbol version above the documented floor (#1673).
+      - name: Check glibc floor (Linux)
+        if: matrix.target == 'x86_64-unknown-linux-gnu'
+        shell: bash
+        env:
+          BIN: target/${{ matrix.target }}/release/maestro
+        run: |
+          NEEDED=$(objdump -T "${BIN}" | grep -o 'GLIBC_[0-9][0-9.]*' | sort -uV | tail -1)
+          NEEDED="${NEEDED#GLIBC_}"
+          if [ -z "${NEEDED}" ]; then
+            echo "::error::no GLIBC_* symbol versions found in ${BIN}; cannot verify the floor"
+            exit 1
+          fi
+          echo "Highest glibc symbol needed: ${NEEDED} (floor: ${GLIBC_FLOOR})"
+          HIGHEST=$(printf '%s\n%s\n' "${NEEDED}" "${GLIBC_FLOOR}" | sort -V | tail -1)
+          if [ "${HIGHEST}" != "${GLIBC_FLOOR}" ]; then
+            echo "::error::${BIN} needs GLIBC_${NEEDED}, above the floor GLIBC_${GLIBC_FLOOR}"
+            objdump -T "${BIN}" | grep "GLIBC_${NEEDED}" || true
+            exit 1
+          fi
+
+      # Run the packaged tarball on a clean image whose glibc is exactly the
+      # floor: proves the asset starts where the README says it does (#1673).
+      - name: Smoke test packaged tarball on floor glibc (Linux)
+        if: matrix.target == 'x86_64-unknown-linux-gnu'
+        shell: bash
+        run: |
+          mkdir smoke
+          tar xzf "${ARCHIVE}" -C smoke
+          docker run --rm -v "${PWD}/smoke:/smoke:ro" ubuntu:22.04 /smoke/maestro --version
 
       - name: Upload artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
