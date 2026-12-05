@@ -27,7 +27,7 @@ use crate::tui::screens::landing::{LandingTarget, MENU_ITEMS};
 pub const ACTION_GROUPS: &[(&str, &[char])] = &[
     ("RUN", &['d', 'f', 'a']),
     ("PLAN", &['i', 'm', 'r', 'p', 'h']),
-    ("INSIGHT", &['s', 't']),
+    ("INSIGHT", &['s', 't', 'S']),
 ];
 
 /// One action as drawn and run.

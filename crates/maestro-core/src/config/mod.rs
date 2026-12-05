@@ -35,6 +35,7 @@ pub mod transport_warning;
 pub mod trust;
 mod tui;
 mod turboquant;
+mod unknown_keys;
 mod views;
 
 pub use adapt::{AdaptSettings, MilestoneNaming};
@@ -123,17 +124,7 @@ pub struct Config {
 
 impl Config {
     pub fn load(path: &Path) -> Result<Self> {
-        let content =
-            std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
-        let config: Self =
-            toml::from_str(&content).with_context(|| format!("parsing {}", path.display()))?;
-        if has_legacy_azure_devops_flag(&content)
-            && config.provider.kind != crate::provider::types::ProviderKind::AzureDevops
-        {
-            log_legacy_azure_devops_config(false);
-        }
-        config.validate()?;
-        Ok(config)
+        Self::load_with_unknown_keys(path).map(|(config, _)| config)
     }
 
     pub fn save(&self, path: &Path) -> Result<()> {

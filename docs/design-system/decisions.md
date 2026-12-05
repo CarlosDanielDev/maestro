@@ -1165,3 +1165,19 @@ first. One entry per decision.
 - **Section:** canonical `Input` (§ text input); `§02.10 Run a prompt (composer)`.
 - **Rejected:** a toast (the Interaction screen has no toast layer, and the notice belongs to the field that was pasted into); attaching the image to the Interaction turn (out of scope for #1663).
 - **Source:** #1663.
+
+## 2026-12-04 — Interaction composer stays live mid-turn; `⏎` queues one message
+
+- **What:** while a turn streams, the Interaction composer takes typing, newline and paste. `⏎` moves the text into the one waiting message; a second `⏎` appends to it on a new line. The input title says `Message (⠋ agent responding…) · QUEUED` while a message waits. The app sends it once, only when the turn is idle, ended on a real result line, and the conversation id is bound. A crashed turn (synthetic `Completed` with the `turn_no_result` marker) keeps the queue; the next `⏎` on the idle composer sends it first, then any new text. `Ctrl+P` mid-turn is never queued: the title adds `Ctrl+P waits for the turn to end` until the next turn starts.
+- **Why:** #1665 (split from #1293): typed text was dropped while a turn ran, and the three #1660 judge findings (id bind race, synthetic `Completed` after a crash, `run` that never returns) made a send on `TurnFinished` unsafe.
+- **Section:** `§02.21 Interaction` composer, audit row 6 and the "Sending while the agent is mid-turn" guard.
+- **Differs from the target:** (1) the queue key is `⏎`, not `⌃S`: `⏎` is still this screen's send key, and moving send to `⌃S` is a keymap change outside #1665. (2) The QUEUED chip is a title note, not a chip above the box; the queued text itself is not shown. (3) No `⌃Z` unqueue: `⌃G` clears only the editor. (4) A provider that never binds a conversation id (codex, opencode, qwen today) keeps the queue after the turn, so `⏎` sends it by hand. (5) `⌃P` keeps sending at once in Idle (unchanged); the target's "put the prompt in the composer" is not built. Rejected: sending on `TurnFinished` (races the id bind, sends after a crash); waiting for `run` to return (a lingering background child, #1139, freezes the chat).
+- **Source:** #1665.
+
+## 2026-12-04 — Settings opens from Home (`S`) and from the palette
+
+- **What:** Home gets `S  Settings` in the INSIGHT group (`MENU_ITEMS` entry + `ACTION_GROUPS`), so its help lists it too. The ⌃K entry that opens Settings reads `Settings (session-complete modal)`. The landing welcome menu now has 12 rows, so at 60x20 its big header hides (as below 60 columns) to keep the footer inside the area.
+- **Why:** #1678: Home had no key and no palette entry named Settings; only the Dashboard's `S` opened it.
+- **Section:** `§02` Home Actions; ⌃K palette.
+- **Rejected:** a second Home key table for Settings (the two tables would drift again; `home_key_tables_in_sync` pins one source); a new palette command next to `CompleteModal` (both open Settings, so one entry is enough).
+- **Source:** #1678.

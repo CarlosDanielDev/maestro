@@ -130,6 +130,7 @@ pub struct InteractionScreen {
     /// Read-only diff reviewer overlay (#918). `Some` while open; all input
     /// routes to it first, like the quit modal.
     diff_review: Option<diff_review::DiffReview>,
+    pending: turn::Pending,
 }
 
 impl InteractionScreen {
@@ -172,6 +173,7 @@ impl InteractionScreen {
             pending_teardown_dispatch: None,
             clock: Box::new(RealClock),
             diff_review: None,
+            pending: turn::Pending::default(),
         }
     }
 
@@ -336,14 +338,9 @@ impl Screen for InteractionScreen {
                 self.clear_editor();
                 ScreenAction::None
             }
-            InteractionIntent::SendInput => {
-                let text = self.editor_text();
-                if text.trim().is_empty() {
-                    return ScreenAction::None;
-                }
-                self.clear_editor();
-                self.begin_turn(text)
-            }
+            InteractionIntent::SendInput => self.send_input(),
+            InteractionIntent::QueueInput => self.queue_input(),
+            InteractionIntent::PushupRefused => self.refuse_pushup(),
             InteractionIntent::SendPushup => self.begin_turn(pushup_prompt(self.issue_number)),
             InteractionIntent::PushupDisabled => ScreenAction::LogActivity {
                 tag: LOG_TAG.to_string(),
@@ -378,7 +375,6 @@ impl Screen for InteractionScreen {
                 self.editor.input(event.clone());
                 ScreenAction::None
             }
-            InteractionIntent::Locked => ScreenAction::None,
         }
     }
 

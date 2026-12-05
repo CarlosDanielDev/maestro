@@ -30,6 +30,13 @@ pub const SESSION_SPAWNED_CODE: &str = "session_spawned";
 /// never surface it as an operator-facing warning.
 pub const SESSION_BOUND_CODE: &str = "session_bound";
 
+/// Sentinel `StreamEvent::Warning.code` a subprocess provider sends right
+/// before the synthetic `Completed { 0.0 }` it emits when stdout closed
+/// without a result line (#1665). The synthetic `Completed` still settles
+/// one-shot sessions; the marker lets the interaction queue tell a crash
+/// from a real result. Lifecycle marker: never an operator-facing warning.
+pub const TURN_NO_RESULT_CODE: &str = "turn_no_result";
+
 /// Events sent from a session back to the coordinator/TUI.
 #[derive(Debug, Clone)]
 pub struct SessionEvent {
@@ -57,6 +64,11 @@ pub struct ManagedSession {
     /// waits for [`Self::settle_queued_pr_notice`] at the turn boundary.
     /// In-memory turn-boundary state.
     pub queued_pr_notice: Option<u64>,
+    /// How the in-flight turn ended (#1665): `None` until it settles,
+    /// `Some(true)` on a real result line, `Some(false)` when the provider
+    /// marked its `Completed` synthetic ([`TURN_NO_RESULT_CODE`]). Only a
+    /// real result lets the interaction queue send. Reset per turn.
+    pub turn_result: Option<bool>,
     last_tool_start: Option<std::time::Instant>,
     thinking_start: Option<std::time::Instant>,
 }
@@ -74,6 +86,7 @@ impl ManagedSession {
             permission_mode: None,
             allowed_tools: Vec::new(),
             queued_pr_notice: None,
+            turn_result: None,
             last_tool_start: None,
             thinking_start: None,
         }
@@ -96,6 +109,7 @@ impl ManagedSession {
             permission_mode: None,
             allowed_tools: Vec::new(),
             queued_pr_notice: None,
+            turn_result: None,
             last_tool_start: None,
             thinking_start: None,
         }
@@ -291,6 +305,7 @@ impl ManagedSession {
         let provider_id = provider.id().to_string();
         let cancel = CancellationToken::new();
         self.cancel_token = Some(cancel.clone());
+        self.turn_result = None;
         let (provider_tx, mut provider_rx) = mpsc::unbounded_channel();
         let session_id = self.session.id;
 
@@ -493,6 +508,8 @@ impl ManagedSession {
                 self.session.cost_usd = *cost_usd;
             }
             StreamEvent::Completed { cost_usd } => {
+                // A marker seen first keeps the turn a failed one.
+                self.turn_result.get_or_insert(true);
                 if *cost_usd > 0.0 {
                     self.session.cost_usd = *cost_usd;
                 }
@@ -546,6 +563,9 @@ impl ManagedSession {
                 // id is intentionally silent here (logged nowhere the agent
                 // controls) — the next turn simply re-inits context.
                 let _ = self.session.bind_agent_session_id(message);
+            }
+            StreamEvent::Warning { code, .. } if code == TURN_NO_RESULT_CODE => {
+                self.turn_result = Some(false);
             }
             StreamEvent::Warning { code, message } if code == SESSION_SPAWNED_CODE => {
                 // Non-blocking spawn handshake (see `spawn` docs): translate

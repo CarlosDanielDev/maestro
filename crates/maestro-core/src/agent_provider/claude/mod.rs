@@ -10,6 +10,9 @@
 //! `binary` + `id()` to those free functions.
 
 mod headless;
+#[cfg(all(test, unix))]
+#[path = "headless_queue_tests.rs"]
+mod headless_queue_tests;
 mod interactive;
 mod interactive_types;
 mod permission_guard;

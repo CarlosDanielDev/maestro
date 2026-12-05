@@ -85,7 +85,6 @@ impl InteractionScreen {
             // rotation reads as a clear spinner instead of a vibrating blob.
             let calm = self.spinner_tick / 3;
             let spinner = crate::tui::spinner::graph_node_frame(calm, nerd);
-            let wave = crate::tui::spinner::responding_wave(calm, nerd);
             input::draw_input(
                 f,
                 input_area,
@@ -93,7 +92,7 @@ impl InteractionScreen {
                 &self.editor,
                 self.is_streaming(),
                 spinner,
-                &wave,
+                &self.input_notes(),
             );
         }
 
