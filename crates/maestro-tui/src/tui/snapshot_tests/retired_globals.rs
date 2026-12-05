@@ -307,3 +307,19 @@ fn recovery_hints_name_the_dashboard_row() {
         );
     }
 }
+
+/// #1678: ⌃K has a `Settings` entry, and it opens Settings from any screen,
+/// Home included (typing `sett` used to find only the modal row).
+#[tokio::test]
+async fn palette_settings_command() {
+    for mode in [TuiMode::Landing, TuiMode::Dashboard, TuiMode::IssueBrowser] {
+        let list = palette::entries(registry(), mode, |_| None);
+        assert!(
+            list.iter().any(|e| e.label.starts_with("Settings")),
+            "no Settings entry on {mode:?}"
+        );
+        let mut app = armed_app(mode);
+        run_from_palette(&mut app, "settings").await;
+        assert_eq!(app.tui_mode, TuiMode::Settings, "from {mode:?}");
+    }
+}
