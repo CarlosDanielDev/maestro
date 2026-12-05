@@ -109,6 +109,11 @@ pub fn inventory(config: &crate::config::Config) -> Vec<ExecutableFinding> {
             value: reviewer.command.clone(),
         });
     }
+    // #1682: a blank command runs nothing, so it needs no consent. Agent
+    // env/extra_args stay listed: they reach the child even when blank.
+    out.retain(|f| {
+        !f.value.trim().is_empty() || f.key.ends_with(".env") || f.key.ends_with(".extra_args")
+    });
     out
 }
 

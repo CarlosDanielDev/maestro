@@ -101,12 +101,21 @@ pub fn render_with_primary(
     repo: Option<&str>,
 ) -> String {
     let project_block = render_project_block(stacks, primary, repo);
-    let gates_test_command = primary.map(|d| d.test_command).unwrap_or_else(|| {
-        stacks
-            .first()
-            .map(|s| StackDefaults::for_stack(*s).test_command)
-            .unwrap_or("")
-    });
+    let gates_test_command = primary
+        .map(|d| d.test_command)
+        .or_else(|| {
+            stacks
+                .first()
+                .map(|s| StackDefaults::for_stack(*s).test_command)
+        })
+        .filter(|cmd| !cmd.is_empty());
+    // No detected stack (#1682): an empty key would override the default
+    // and make the first run ask to trust a command that runs nothing.
+    let gates_test_command_line = match gates_test_command {
+        Some(cmd) => format!("test_command = \"{cmd}\""),
+        None => "# test_command = \"\"  # TODO: no project markers detected — fill in manually."
+            .to_string(),
+    };
     let provider_block = render_provider_block(provider);
 
     format!(
@@ -174,7 +183,7 @@ cache_ttl_secs = 300
 
 [gates]
 enabled = true
-test_command = "{gates_test_command}"
+{gates_test_command_line}
 ci_poll_interval_secs = 30
 ci_max_wait_secs = 1800
 
