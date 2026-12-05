@@ -10,7 +10,7 @@ installing an update (issue #1046, CWE-494).
   asset. Tarball integrity chains from there: a tarball is trusted when its
   hash appears in a signature-verified sums file and matches the download.
 - The updater verifies that signature against minisign public keys compiled
-  into the binary (`TRUSTED_RELEASE_PUBLIC_KEYS` in `src/updater/mod.rs`).
+  into the binary (`TRUSTED_RELEASE_PUBLIC_KEYS` in `crates/maestro-core/src/updater/mod.rs`).
   The verification key never travels through the release channel it
   authenticates: it ships inside the binary itself, not as a release asset,
   not in the updater's HTTP responses, and not in the repository's release
@@ -52,7 +52,7 @@ Then:
    `untrusted comment:` line: the workflow runs `rsign verify -P`, which
    fails with `base64 conversion failed` on the full file.
 3. Copy the base64 line from `maestro-release.pub` into
-   `TRUSTED_RELEASE_PUBLIC_KEYS` in `src/updater/mod.rs` and cut a release.
+   `TRUSTED_RELEASE_PUBLIC_KEYS` in `crates/maestro-core/src/updater/mod.rs` and cut a release.
    From that release on, the updater accepts installs.
    Put the same line in the README "Verify the download" block
    (`README.md`, Install) so manual installers verify against the current
