@@ -56,7 +56,9 @@ Then:
    From that release on, the updater accepts installs.
    Put the same line in the README "Verify the download" block
    (`README.md`, Install) so manual installers verify against the current
-   key; both must stay equal to `TRUSTED_RELEASE_PUBLIC_KEYS[0]`.
+   key; both must stay equal to `TRUSTED_RELEASE_PUBLIC_KEYS[0]`. The test
+   `readme_key_matches_updater_key` (`crates/maestro-core/src/updater/readme_tests.rs`)
+   fails CI when they differ.
 4. Verify the secret key never lands in the repository, release assets, or
    updater responses. `-W` (passwordless) is used because CI cannot prompt;
    protect it with GitHub secret scoping and restrict workflow permissions.
