@@ -104,3 +104,33 @@ Format:
 **What didn't work:** `wave cleanup` removed a merged PR's worktree while its agent was still mid-gate. The agent's `cd <worktree>; step; step` chain then ran the remaining read-only steps in the main checkout.
 **What worked:** nothing lost (read-only checks, build output only); the agent was stopped.
 **Note for next time:** stop every agent before `wave cleanup`; agents run one gate step per call with absolute paths and never chain steps after `cd` with `;`. Separately, an unknown process on this machine deleted the handoffs folder and one live worktree mid-wave (2026-11-24 ~21:30); work survived only because it was committed and pushed. Commit and push at every checkpoint, and never run cleanup while any wave is live on the machine.
+
+---
+
+## 2026-12-05 — `gh pr merge` refused on PRs that touch `.github/workflows/`
+
+**Context:** squash-merging dependabot #1618 and the release PRs #1702–#1705.
+**What didn't work:**
+- attempt 1: `gh pr merge --squash` → `refusing to allow an OAuth App to create or update workflow ... without workflow scope`.
+**What worked:** owner ran `gh auth refresh -h github.com -s workflow`. `git push` over SSH was never affected (the #1704 fix and the smoketest tag went through).
+**Note for next time:** before a merge batch, check `gh auth status` lists `workflow` when any PR touches `.github/workflows/`.
+
+---
+
+## 2026-12-05 — README section test cut off at a shell comment
+
+**Context:** `readme_tests.rs` (#1695) slices the README from `#### Verify the download` to the next heading.
+**What didn't work:**
+- attempt 1: end at the next newline + `#` → stops at `# 1. signature ...` inside the bash code block; both tests failed on the good README.
+**What worked:** end at the next newline + `##` (markdown headings here are `##`+). Proven with RED on main's README and a mutated key.
+**Note for next time:** when slicing markdown by heading, code blocks with `#` comments look like headings.
+
+---
+
+## 2026-12-05 — stale `index.lock` in an old wave worktree
+
+**Context:** `git merge origin/main` in `../maestro-1695` (left from a wave on 2026-12-04).
+**What didn't work:**
+- attempt 1: merge → `fatal: Unable to write index.` A 0-byte `index.lock` from 2026-12-04 22:43 sat in `.git/worktrees/maestro-1695/`.
+**What worked:** checked no git process used it, removed that one lock file, merged.
+**Note for next time:** wave worktrees can keep dead locks; check `$(git rev-parse --git-dir)/index.lock` age before blaming permissions.
