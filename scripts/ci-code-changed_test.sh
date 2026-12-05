@@ -34,8 +34,9 @@ check() {
   rm -r "$repo"
 }
 
-check "readme only" false README.md
+check "readme only (read by a Rust test, #1695)" true README.md
 check "docs dir + assets" false docs/guides/x.md docs/assets/demo.gif
+check "other root md only" false CONTRIBUTING.md
 check "docs + code in one PR" true README.md src/main.rs
 check "docs first, code in a later push" true docs/a.md docs/b.md src/lib.rs
 check "code first, docs in a later push" true src/lib.rs README.md
@@ -60,11 +61,9 @@ done
 
 # Guard: no tracked docs-only file may be named by code or tests. A test
 # that reads one would be skipped on the very diff that breaks it (#1213
-# broke tests/capture_script.rs this way). README.md is exempt: tests only
-# create their own temp README.md, none reads the repo's.
+# broke tests/capture_script.rs this way).
 repo_root="$(cd "$(dirname "$script")/.." && pwd)"
 while IFS= read -r f; do
-  [ "$f" = README.md ] && continue
   [ "$(cd "$repo_root" && bash "$script" --classify "$f")" = docs ] || continue
   if hits="$(cd "$repo_root" && git grep -l -F "\"$f\"" -- src tests build.rs 2>/dev/null)"; then
     echo "FAIL docs-only file referenced by code/tests: $f <- $(echo "$hits" | tr '\n' ' ')"

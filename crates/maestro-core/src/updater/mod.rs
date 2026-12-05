@@ -3,6 +3,8 @@ pub mod error;
 mod http;
 pub mod installer;
 pub mod lock;
+#[cfg(test)]
+mod readme_tests;
 pub mod replace;
 pub mod restart;
 mod signature;
