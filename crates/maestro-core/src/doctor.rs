@@ -317,6 +317,20 @@ fn config_dependent_checks(
     agent_id: Option<&str>,
     workspace_trust: crate::config::trust::TrustDecision,
 ) -> Vec<CheckResult> {
+    if config_invalid {
+        let agent_row = agent_id.map_or("agents unknown".to_string(), |id| format!("agent {id}"));
+        return ["provider", "agent config", agent_row.as_str()]
+            .into_iter()
+            .map(|name| {
+                CheckResult::fail(
+                    name,
+                    "skipped: maestro.toml invalid",
+                    CheckSeverity::Optional,
+                )
+            })
+            .collect();
+    }
+
     let mut checks = Vec::new();
     if let Some(cfg) = config {
         checks.push(check_provider_matches_remote(cfg.provider.kind));
@@ -1493,9 +1507,8 @@ mod tests {
 
     #[test]
     fn doctor_invalid_config_keeps_agent_row_names() {
-        let names = |rows: Vec<CheckResult>| -> Vec<String> {
-            rows.into_iter().map(|c| c.name).collect()
-        };
+        let names =
+            |rows: Vec<CheckResult>| -> Vec<String> { rows.into_iter().map(|c| c.name).collect() };
 
         let all = names(invalid_config_rows(None));
         assert!(all.contains(&"agents unknown".to_string()), "{all:?}");
