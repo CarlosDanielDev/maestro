@@ -74,8 +74,11 @@ jobs:
           # into its own OUT_DIR. Locate it by the man page path itself: the
           # old `*/maestro-*/out` glob + `head -1` also matched maestro-core's
           # OUT_DIR (no man/ or completions/), so tarballs shipped without
-          # them (#1675). Newest match wins if the cache left stale hashes.
-          MAN=$(find "target/${{ matrix.target }}/release/build" -path "*/build/maestro-*/out/man/maestro.1" -type f -exec ls -t {} + | sed -n 1p)
+          # them (#1675). Only the binary crate writes man/maestro.1, so match
+          # on that path alone: it works for both build-dir layouts
+          # (`build/maestro-<hash>/out` and `build/maestro/<hash>/out`).
+          # Newest match wins if the cache left stale hashes.
+          MAN=$(find "target/${{ matrix.target }}/release/build" -path "*/out/man/maestro.1" -type f -exec ls -t {} + | sed -n 1p)
           if [ -z "${MAN}" ]; then
             echo "::error::maestro.1 not found under target/${{ matrix.target }}/release/build"
             exit 1
@@ -95,12 +98,13 @@ jobs:
           path: ${{ env.ARCHIVE }}
 
       # Fail the build (so `release` never runs) when the tarball lacks the
-      # man page or any completion the README promises (#1675).
+      # man page or any completion the README promises (#1675). clap_complete
+      # names the zsh file `_maestro` (zsh autoload convention), not maestro.zsh.
       - name: Verify tarball contents
         shell: bash
         run: |
           LIST=$(tar tzf "${ARCHIVE}")
-          for f in maestro maestro.1 completions/maestro.bash completions/maestro.zsh completions/maestro.fish; do
+          for f in maestro maestro.1 completions/maestro.bash completions/_maestro completions/maestro.fish; do
             printf '%s\n' "${LIST}" | grep -qxF "./${f}" || {
               echo "::error::${ARCHIVE} is missing ${f}"
               exit 1
