@@ -819,8 +819,9 @@ fn check_resolved_agent_runtime_with_trust(
             .config
             .command
             .as_deref()
-            .map(str::trim)
             .filter(|c| !c.is_empty())
+        // No trim: the probe runs the raw value, so the built-in check must see
+        // it too (`"\u{3000}claude"` is not `claude`, #1721).
         && !crate::config::trust::is_builtin_agent_binary(command)
     {
         let message = if command.contains('/') || command.contains('\\') {
@@ -1821,6 +1822,10 @@ allow_remote_auth = true
         );
     }
 }
+
+#[cfg(test)]
+#[path = "doctor_trust_name_tests.rs"]
+mod trust_name_tests;
 
 /// Workspace trust gate tests (#1045) — unix-only because the marker probe
 /// is a shell script.

@@ -32,7 +32,9 @@ pub fn content_hash(content: &str) -> String {
 /// an attacker can use — resolution goes through the user's own PATH — so
 /// these values are exempt from the trust gate.
 pub fn is_builtin_agent_binary(command: &str) -> bool {
-    matches!(command.trim(), "claude" | "codex" | "qwen" | "opencode")
+    // Exact match: a padded name (`"\u{3000}claude"`, `"claude "`) is a
+    // different PATH lookup, so it must not pass as the built-in (#1721).
+    matches!(command, "claude" | "codex" | "qwen" | "opencode")
 }
 
 /// One executable-bearing value found in a repo config, kept verbatim so
@@ -341,3 +343,7 @@ pub use trust_consent::{
 #[cfg(test)]
 #[path = "trust_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "trust_agent_name_tests.rs"]
+mod agent_name_tests;

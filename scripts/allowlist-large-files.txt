@@ -205,6 +205,3 @@ crates/maestro-core/src/state/store_tests.rs # deadline: 2026-12-31, owner: @car
 # input_handler_text_input_tests.rs was at exactly 400 LOC; #1287 added the
 # run loop's "Stop the run?" typed confirm as a walked text surface.
 crates/maestro-tui/src/tui/input_handler_text_input_tests.rs # deadline: 2026-12-31, owner: @carlos, ticket: #1287, plan: move the per-surface constructors (on_*) into input_handler_text_input_surfaces.rs and keep only the walk tests here
-
-# --- Issue #1721 trust whitespace test (rustfmt expands helper fn + insert calls) ---
-crates/maestro-core/src/config/trust_tests.rs # deadline: 2026-12-31, owner: @carlos, ticket: #1721, plan: extract whitespace-only agent command test into trust_whitespace_tests.rs once another trust test family lands
