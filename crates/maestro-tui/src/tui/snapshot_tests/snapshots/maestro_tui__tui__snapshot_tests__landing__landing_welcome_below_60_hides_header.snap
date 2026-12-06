@@ -1,5 +1,5 @@
 ---
-source: src/tui/snapshot_tests/landing.rs
+source: crates/maestro-tui/src/tui/snapshot_tests/landing.rs
 expression: terminal.backend()
 ---
 "                                                  "
@@ -13,8 +13,8 @@ expression: terminal.backend()
 "              [t]  Teams                          "
 "              [a]  Adopt Session                  "
 "              [f]  Fleet Board                    "
+"              [S]  Settings                       "
 "              [q]  Quit                           "
 "                                                  "
 "              <q> quit  <n> notes                 "
-"                                                  "
 "                                                  "

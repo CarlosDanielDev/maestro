@@ -39,5 +39,7 @@ pub const MENU_ITEMS: &[LandingMenuItem] = &[
     LandingMenuItem::push("Teams", 't', TuiMode::TeamWizard),
     LandingMenuItem::push("Adopt Session", 'a', TuiMode::AdoptPicker),
     LandingMenuItem::push("Fleet Board", 'f', TuiMode::FleetBoard),
+    // #1678: same letter as the Dashboard's `S  Settings` quick action.
+    LandingMenuItem::push("Settings", 'S', TuiMode::Settings),
     LandingMenuItem::push("Quit", 'q', TuiMode::ConfirmExit),
 ];

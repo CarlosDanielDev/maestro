@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 /// Implementations must:
 /// - acquire a single-writer lock at `<target>.update.lock` for the duration
 /// - write the new bytes to a sibling temp path on the same filesystem
+/// - run the temp file with `--version` and refuse it if it fails (#1694)
 /// - back up the original (atomic rename of original to `<target>.bak`)
 /// - atomically rename the temp into the target's place
 /// - on any failure between backup and rename, restore from backup
@@ -130,8 +131,11 @@ impl BinaryReplacer for AtomicBinaryReplacer {
             .ok_or_else(|| UpdateError::Internal(format!("target has no parent: {target:?}")))?;
         let backup = sibling_with_suffix(target, BACKUP_SUFFIX);
 
-        let tmp = Self::write_temp(parent, new_bytes)?;
-        let tmp_path = tmp.path().to_path_buf();
+        // Close the write handle before running the file: Linux refuses to
+        // exec a file that is still open for writing (ETXTBSY).
+        let tmp = Self::write_temp(parent, new_bytes)?.into_temp_path();
+        let tmp_path = tmp.to_path_buf();
+        crate::updater::smoke::smoke_run(&tmp)?;
 
         std::fs::rename(target, &backup)
             .map_err(|e| Self::map_rename_err(e, target, "backing up original"))?;
@@ -225,6 +229,11 @@ mod tests {
     use super::*;
     use tempfile::tempdir;
 
+    /// A stand-in binary that answers `--version` like maestro does.
+    #[cfg(unix)]
+    const GOOD_BINARY: &[u8] = b"#!/bin/sh\necho \"maestro 9.9.9\"\n";
+
+    #[cfg(unix)]
     #[test]
     fn atomic_replacer_round_trip_writes_bytes_and_sets_exec_permission() {
         let dir = tempdir().expect("tempdir");
@@ -232,13 +241,13 @@ mod tests {
         std::fs::write(&dest, b"old binary").expect("write original");
 
         let replacer = AtomicBinaryReplacer::new();
-        let result = replacer.replace(&dest, b"new binary content");
+        let result = replacer.replace(&dest, GOOD_BINARY);
 
         assert!(result.is_ok(), "expected Ok, got: {result:?}");
         let outcome = result.expect("outcome");
 
         let on_disk = std::fs::read(&dest).expect("read dest");
-        assert_eq!(on_disk, b"new binary content");
+        assert_eq!(on_disk, GOOD_BINARY);
 
         let backup = std::fs::read(&outcome.backup_path).expect("read backup");
         assert_eq!(backup, b"old binary");
@@ -259,6 +268,7 @@ mod tests {
         }
     }
 
+    #[cfg(unix)]
     #[test]
     fn atomic_replacer_leaves_no_tmp_file_on_success() {
         let dir = tempdir().expect("tempdir");
@@ -266,7 +276,7 @@ mod tests {
         std::fs::write(&dest, b"original").expect("write original");
 
         let replacer = AtomicBinaryReplacer::new();
-        replacer.replace(&dest, b"new bytes").expect("replace ok");
+        replacer.replace(&dest, GOOD_BINARY).expect("replace ok");
 
         let stray: Vec<_> = std::fs::read_dir(dir.path())
             .expect("readdir")

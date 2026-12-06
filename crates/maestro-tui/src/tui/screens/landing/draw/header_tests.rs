@@ -103,7 +103,9 @@ fn layout_big_header_cases_are_unchanged() {
         (80, 19, true),
         (79, 22, true),
         (79, 25, true),
-        (60, 20, true),
+        // #1678: 12 menu rows leave no room for the big header at 60x20.
+        (60, 20, false),
+        (60, 21, true),
         (59, 24, false),
     ];
     for &(w, h, show) in cases {

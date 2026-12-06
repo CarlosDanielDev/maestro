@@ -292,7 +292,46 @@ pub fn run_all_checks_for_agent_with_trust(
     }
 
     checks.push(check_config_exists());
+    // `maestro.toml` exists but did not load: the caller had no config to give.
+    let config_invalid = config.is_none() && Path::new("maestro.toml").exists();
+    checks.extend(config_dependent_checks(
+        config,
+        config_invalid,
+        agent_id,
+        workspace_trust,
+    ));
 
+    if provider_kind == ProviderKind::Github
+        && checks.iter().any(|c| c.name == "gh auth" && c.passed)
+    {
+        checks.push(check_gh_repo_accessible());
+    }
+
+    DoctorReport { checks }
+}
+
+/// Rows that read `maestro.toml`: provider, agent config schema, agent runtimes.
+fn config_dependent_checks(
+    config: Option<&Config>,
+    config_invalid: bool,
+    agent_id: Option<&str>,
+    workspace_trust: crate::config::trust::TrustDecision,
+) -> Vec<CheckResult> {
+    if config_invalid {
+        let agent_row = agent_id.map_or("agents unknown".to_string(), |id| format!("agent {id}"));
+        return ["provider", "agent config", agent_row.as_str()]
+            .into_iter()
+            .map(|name| {
+                CheckResult::fail(
+                    name,
+                    "skipped: maestro.toml invalid",
+                    CheckSeverity::Optional,
+                )
+            })
+            .collect();
+    }
+
+    let mut checks = Vec::new();
     if let Some(cfg) = config {
         checks.push(check_provider_matches_remote(cfg.provider.kind));
     }
@@ -311,14 +350,7 @@ pub fn run_all_checks_for_agent_with_trust(
             workspace_trust,
         ));
     }
-
-    if provider_kind == ProviderKind::Github
-        && checks.iter().any(|c| c.name == "gh auth" && c.passed)
-    {
-        checks.push(check_gh_repo_accessible());
-    }
-
-    DoctorReport { checks }
+    checks
 }
 
 /// Pure, testable core of the claude cli check.
@@ -596,7 +628,9 @@ fn check_provider_matches_remote(configured: ProviderKind) -> CheckResult {
 
 fn check_config_exists() -> CheckResult {
     if std::path::Path::new("maestro.toml").exists() {
-        build_config_result(Config::find_and_load().map(|_| ()))
+        build_config_result(
+            Config::load_with_unknown_keys(Path::new("maestro.toml")).map(|(_, u)| u),
+        )
     } else {
         CheckResult::fail(
             "maestro.toml",
@@ -607,9 +641,17 @@ fn check_config_exists() -> CheckResult {
 }
 
 /// Build the `maestro.toml` row from a load attempt.
-fn build_config_result(loaded: anyhow::Result<()>) -> CheckResult {
+fn build_config_result(loaded: anyhow::Result<Vec<String>>) -> CheckResult {
     match loaded {
-        Ok(()) => CheckResult::pass("maestro.toml", "found and valid", CheckSeverity::Required),
+        Ok(unknown) if unknown.is_empty() => {
+            CheckResult::pass("maestro.toml", "found and valid", CheckSeverity::Required)
+        }
+        // A warning, not a failure: older configs with stale keys still load.
+        Ok(unknown) => CheckResult::fail(
+            "maestro.toml",
+            format!("unknown keys are ignored: {}", unknown.join(", ")),
+            CheckSeverity::Optional,
+        ),
         Err(e) => CheckResult::fail(
             "maestro.toml",
             format!("found but invalid — {e:#}"),
@@ -1421,7 +1463,9 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("maestro.toml");
         std::fs::write(&path, "[project]\nrepo = \"a/b\"\n[sessions\x1b[31m\n").unwrap();
-        let result = build_config_result(crate::config::Config::load(&path).map(|_| ()));
+        let result = build_config_result(
+            crate::config::Config::load_with_unknown_keys(&path).map(|(_, u)| u),
+        );
         assert!(result.message.contains('\x1b'), "precondition: {result:?}");
 
         let report = DoctorReport {
@@ -1449,13 +1493,74 @@ mod tests {
         assert!(!out.contains('\x1b') && !out.contains('\x07'), "{out:?}");
     }
 
+    fn invalid_config_rows(agent_id: Option<&str>) -> Vec<CheckResult> {
+        config_dependent_checks(
+            None,
+            true,
+            agent_id,
+            crate::config::trust::TrustDecision::Trusted,
+        )
+    }
+
+    #[test]
+    fn doctor_invalid_config_rows_skipped() {
+        let rows = invalid_config_rows(None);
+
+        let names: Vec<&str> = rows.iter().map(|c| c.name.as_str()).collect();
+        assert!(names.contains(&"provider"), "{names:?}");
+        assert!(names.contains(&"agent config"), "{names:?}");
+        for row in &rows {
+            assert!(!row.passed, "row must not say OK: {row:?}");
+            assert_eq!(row.message, "skipped: maestro.toml invalid", "{row:?}");
+        }
+        let out = render_checks(&DoctorReport { checks: rows }, false);
+        assert!(!out.contains(" OK "), "{out}");
+    }
+
+    #[test]
+    fn doctor_invalid_config_keeps_agent_row_names() {
+        let names =
+            |rows: Vec<CheckResult>| -> Vec<String> { rows.into_iter().map(|c| c.name).collect() };
+
+        let all = names(invalid_config_rows(None));
+        assert!(all.contains(&"agents unknown".to_string()), "{all:?}");
+        assert!(!all.contains(&"claude cli".to_string()), "{all:?}");
+
+        let one = names(invalid_config_rows(Some("codex")));
+        assert!(one.contains(&"agent codex".to_string()), "{one:?}");
+    }
+
+    #[test]
+    fn doctor_warns_on_unknown_keys() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("maestro.toml");
+        std::fs::write(
+            &path,
+            "[project]\nrepo = \"a/b\"\n[sessions]\nmax_concurent = 3\n[budget]\nper_session_usd = 5.0\ntotal_usd = 50.0\nalert_threshold_pct = 80\n[notifications]\n",
+        )
+        .unwrap();
+
+        let result = build_config_result(
+            crate::config::Config::load_with_unknown_keys(&path).map(|(_, u)| u),
+        );
+
+        assert_eq!(result.symbol(), "WARN", "{result:?}");
+        assert!(
+            result.message.contains("sessions.max_concurent"),
+            "{}",
+            result.message
+        );
+    }
+
     #[test]
     fn invalid_config_row_shows_full_error_chain() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("maestro.toml");
         std::fs::write(&path, "[project]\nrepo = \"a/b\"\n[sessions\n").unwrap();
 
-        let result = build_config_result(crate::config::Config::load(&path).map(|_| ()));
+        let result = build_config_result(
+            crate::config::Config::load_with_unknown_keys(&path).map(|(_, u)| u),
+        );
 
         assert!(!result.passed);
         assert!(result.message.contains("parsing"), "{}", result.message);

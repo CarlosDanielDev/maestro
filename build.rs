@@ -6,7 +6,7 @@
 //! **Outputs** (written to `$OUT_DIR/`):
 //! - `man/maestro.1`            — roff man page
 //! - `completions/maestro.bash` — Bash completions
-//! - `completions/maestro.zsh`  — Zsh completions
+//! - `completions/_maestro`     — Zsh completions (zsh autoload name)
 //! - `completions/maestro.fish` — Fish completions
 //!
 //! **Re-runs when:**

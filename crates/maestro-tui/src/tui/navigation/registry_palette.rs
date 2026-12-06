@@ -37,7 +37,7 @@ pub const PALETTE_COMMANDS: &[(&str, PaletteCommand, KeyOn)] = &[
         Some(("t", TuiMode::Dashboard)),
     ),
     (
-        "session-complete modal (Settings)",
+        "Settings (session-complete modal)",
         PaletteCommand::CompleteModal,
         None,
     ),

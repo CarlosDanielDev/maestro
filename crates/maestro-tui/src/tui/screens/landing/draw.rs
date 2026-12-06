@@ -130,8 +130,12 @@ struct MenuItemRender<'a> {
 
 pub(crate) fn welcome_layout(area: Rect) -> WelcomeLayout {
     let compact_header = uses_compact_header(area);
-    let show_header = area.width >= NARROW_WIDTH && !compact_header;
     let columns = if area.width >= 80 { 2 } else { 1 };
+    // The big header gives way when it would push the footer off the area
+    // (60x20 with the Settings item, #1678), as it does below 60 columns.
+    let show_header = area.width >= NARROW_WIDTH
+        && !compact_header
+        && NERD_HEADER.len() as u16 + 2 + menu_rows(columns) < area.height;
     let max_content_width = area.width.saturating_sub(MIN_MENU_PADDING * 2).max(1);
     let base_menu_width = menu_block_width(columns).min(max_content_width).max(1);
     let header_height = if compact_header {

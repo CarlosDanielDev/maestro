@@ -29,6 +29,9 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
+  # Highest glibc symbol version the Linux asset may need (#1673). Must match
+  # the glibc of the pinned Linux build image above and the smoke container.
+  GLIBC_FLOOR: "2.35"
 
 jobs:
   build:
@@ -44,8 +47,17 @@ jobs:
             os: macos-latest
           - target: x86_64-apple-darwin
             os: macos-latest
+          # Linux glibc floor (#1673): the minimum glibc of the Linux asset is
+          # decided by the build image, so it is pinned to an explicit image
+          # (never `ubuntu-latest`, which floats). ubuntu-22.04 ships glibc
+          # 2.35, which covers Debian 12/13 and Ubuntu 22.04+ (not RHEL 9, glibc 2.34). A
+          # cross-glibc/musl build was rejected: musl changes allocator and
+          # DNS behaviour for a TUI that shells out to `gh`/`claude`, and a
+          # pinned older image gets the same floor with no toolchain change.
+          # Raising the floor = change `os` and `GLIBC_FLOOR` together and
+          # update README Requirements.
           - target: x86_64-unknown-linux-gnu
-            os: ubuntu-latest
+            os: ubuntu-22.04
 
     steps:
       # Untrusted build.rs runs here; don't leave the checkout token in
@@ -70,21 +82,79 @@ jobs:
         run: |
           TAG="${GITHUB_REF#refs/tags/}"
           ARCHIVE="maestro-${TAG}-${{ matrix.target }}.tar.gz"
-          OUT_DIR=$(find target/${{ matrix.target }}/release/build -path "*/maestro-*/out" -type d 2>/dev/null | head -1)
-          mkdir -p staging
-          cp target/${{ matrix.target }}/release/maestro staging/
-          if [ -n "${OUT_DIR}" ]; then
-            cp "${OUT_DIR}/man/maestro.1" staging/ 2>/dev/null || true
-            cp -r "${OUT_DIR}/completions" staging/ 2>/dev/null || true
+          # The `maestro` binary crate's build.rs writes man/ and completions/
+          # into its own OUT_DIR. Locate it by the man page path itself: the
+          # old `*/maestro-*/out` glob + `head -1` also matched maestro-core's
+          # OUT_DIR (no man/ or completions/), so tarballs shipped without
+          # them (#1675). Only the binary crate writes man/maestro.1, so match
+          # on that path alone: it works for both build-dir layouts
+          # (`build/maestro-<hash>/out` and `build/maestro/<hash>/out`).
+          # Newest match wins if the cache left stale hashes.
+          MAN=$(find "target/${{ matrix.target }}/release/build" -path "*/out/man/maestro.1" -type f -exec ls -t {} + | sed -n 1p)
+          if [ -z "${MAN}" ]; then
+            echo "::error::maestro.1 not found under target/${{ matrix.target }}/release/build"
+            exit 1
           fi
+          OUT_DIR=$(dirname "$(dirname "${MAN}")")
+          mkdir -p staging
+          cp "target/${{ matrix.target }}/release/maestro" staging/
+          cp "${MAN}" staging/
+          cp -r "${OUT_DIR}/completions" staging/
           tar czf "${ARCHIVE}" -C staging .
           echo "ARCHIVE=${ARCHIVE}" >> "$GITHUB_ENV"
+
+      # Fail the build (so nothing is published) when the Linux binary needs
+      # a glibc symbol version above the documented floor (#1673).
+      - name: Check glibc floor (Linux)
+        if: matrix.target == 'x86_64-unknown-linux-gnu'
+        shell: bash
+        env:
+          BIN: target/${{ matrix.target }}/release/maestro
+        run: |
+          NEEDED=$(objdump -T "${BIN}" | grep -o 'GLIBC_[0-9][0-9.]*' | sort -uV | tail -1)
+          NEEDED="${NEEDED#GLIBC_}"
+          if [ -z "${NEEDED}" ]; then
+            echo "::error::no GLIBC_* symbol versions found in ${BIN}; cannot verify the floor"
+            exit 1
+          fi
+          echo "Highest glibc symbol needed: ${NEEDED} (floor: ${GLIBC_FLOOR})"
+          HIGHEST=$(printf '%s\n%s\n' "${NEEDED}" "${GLIBC_FLOOR}" | sort -V | tail -1)
+          if [ "${HIGHEST}" != "${GLIBC_FLOOR}" ]; then
+            echo "::error::${BIN} needs GLIBC_${NEEDED}, above the floor GLIBC_${GLIBC_FLOOR}"
+            objdump -T "${BIN}" | grep "GLIBC_${NEEDED}" || true
+            exit 1
+          fi
+
+      # Run the packaged tarball on a clean image whose glibc is exactly the
+      # floor: proves the asset starts where the README says it does (#1673).
+      - name: Smoke test packaged tarball on floor glibc (Linux)
+        if: matrix.target == 'x86_64-unknown-linux-gnu'
+        shell: bash
+        run: |
+          mkdir smoke
+          tar xzf "${ARCHIVE}" -C smoke
+          docker run --rm -v "${PWD}/smoke:/smoke:ro" ubuntu:22.04 /smoke/maestro --version
 
       - name: Upload artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: maestro-${{ matrix.target }}
           path: ${{ env.ARCHIVE }}
+
+      # Fail the build (so `release` never runs) when the tarball lacks the
+      # man page or any completion the README promises (#1675). clap_complete
+      # names the zsh file `_maestro` (zsh autoload convention), not maestro.zsh.
+      - name: Verify tarball contents
+        shell: bash
+        run: |
+          LIST=$(tar tzf "${ARCHIVE}")
+          for f in maestro maestro.1 completions/maestro.bash completions/_maestro completions/maestro.fish; do
+            printf '%s\n' "${LIST}" | grep -qxF "./${f}" || {
+              echo "::error::${ARCHIVE} is missing ${f}"
+              exit 1
+            }
+          done
+          printf '%s\n' "${LIST}"
 
   release:
     name: Create Release
@@ -141,15 +211,49 @@ jobs:
         uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
         with:
           generate_release_notes: true
+          # Same test as `update-homebrew` below (#1674): any tag with a `-`
+          # suffix (`-nightly.N`, `-rc.N`, ...) is a pre-release. Keep the
+          # two expressions in sync.
+          prerelease: ${{ contains(github.ref_name, '-') }}
           files: |
             artifacts/*.tar.gz
             artifacts/sha256sums.txt
             artifacts/sha256sums.txt.minisig
 
+      # Every asset on the release must be covered by the signed
+      # sha256sums.txt (#1693). A stray asset uploaded outside this workflow
+      # (e.g. an unversioned tarball) has no signature, so fail instead of
+      # leaving it next to signed ones. Runs on every execution of the job,
+      # so re-runs and tag re-publishes are checked too; it only reads.
+      - name: Verify all release assets are in the signed checksums
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          EXPECTED=$({ awk '{sub(/^\.\//, "", $2); print $2}' artifacts/sha256sums.txt; echo sha256sums.txt; echo sha256sums.txt.minisig; } | sort -u)
+          ACTUAL=$(gh release view "${TAG}" --repo "${GITHUB_REPOSITORY}" --json assets --jq '.assets[].name' | sort -u)
+          echo "Expected assets:"; echo "${EXPECTED}"
+          echo "Actual assets:"; echo "${ACTUAL}"
+          UNSIGNED=$(comm -13 <(echo "${EXPECTED}") <(echo "${ACTUAL}"))
+          MISSING=$(comm -23 <(echo "${EXPECTED}") <(echo "${ACTUAL}"))
+          if [ -n "${UNSIGNED}" ]; then
+            echo "::error::release ${TAG} has assets not covered by the signed sha256sums.txt: $(echo "${UNSIGNED}" | tr '\n' ' ')"
+          fi
+          if [ -n "${MISSING}" ]; then
+            echo "::error::release ${TAG} is missing expected assets: $(echo "${MISSING}" | tr '\n' ' ')"
+          fi
+          [ -z "${UNSIGNED}${MISSING}" ]
+
   update-homebrew:
     name: Update Homebrew Tap
     needs: release
     runs-on: ubuntu-latest
+    # The tap's stable formula only ever tracks stable tags `vX.Y.Z` (#1674):
+    # a tag with a `-` suffix (`-nightly.N`, `-rc.N`) is skipped here, and
+    # `prerelease:` on the release step uses the same test.
+    if: >-
+      startsWith(github.ref, 'refs/tags/v') &&
+      !contains(github.ref_name, '-')
     env:
       TAG_REF: ${{ github.ref }}
       REPO_NAME: ${{ github.repository }}
