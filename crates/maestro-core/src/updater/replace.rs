@@ -230,8 +230,10 @@ mod tests {
     use tempfile::tempdir;
 
     /// A stand-in binary that answers `--version` like maestro does.
+    #[cfg(unix)]
     const GOOD_BINARY: &[u8] = b"#!/bin/sh\necho \"maestro 9.9.9\"\n";
 
+    #[cfg(unix)]
     #[test]
     fn atomic_replacer_round_trip_writes_bytes_and_sets_exec_permission() {
         let dir = tempdir().expect("tempdir");
@@ -266,6 +268,7 @@ mod tests {
         }
     }
 
+    #[cfg(unix)]
     #[test]
     fn atomic_replacer_leaves_no_tmp_file_on_success() {
         let dir = tempdir().expect("tempdir");
