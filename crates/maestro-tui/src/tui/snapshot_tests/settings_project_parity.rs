@@ -150,12 +150,12 @@ fn project_sync_flag_on_writes_repo_and_base_branch() -> anyhow::Result<()> {
     let mut fields = from_schema(&PROJECT_TABLE, &config);
 
     if let WidgetKind::TextInput(ref mut w) = fields[0].widget {
-        w.value = "new-owner/new-repo".to_string();
+        w.set_value("new-owner/new-repo");
     } else {
         anyhow::bail!("field[0] must be TextInput for repo");
     }
     if let WidgetKind::TextInput(ref mut w) = fields[1].widget {
-        w.value = "develop".to_string();
+        w.set_value("develop");
     } else {
         anyhow::bail!("field[1] must be TextInput for base_branch");
     }
@@ -174,7 +174,7 @@ fn project_sync_flag_on_preserves_other_config_sections() -> anyhow::Result<()> 
     let mut fields = from_schema(&PROJECT_TABLE, &config);
 
     if let WidgetKind::TextInput(ref mut w) = fields[0].widget {
-        w.value = "x/y".to_string();
+        w.set_value("x/y");
     }
 
     sync_to_config(&PROJECT_TABLE, &fields, &mut config)?;

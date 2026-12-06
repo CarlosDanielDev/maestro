@@ -10,7 +10,7 @@ use crate::config::schema::{DefaultValue, FieldKind, FieldSchema};
 use crate::tui::screens::settings::SettingsField;
 use crate::tui::screens::settings::schema_tab::teams_bindings::collapse_team_bindings_into_array;
 use crate::tui::screens::settings::schema_tab::widgets::{DynamicMapWidget, DynamicRowsWidget};
-use crate::tui::widgets::{Dropdown, ListEditor, NumberStepper, TextInput, Toggle, WidgetKind};
+use crate::tui::widgets::{Dropdown, ListEditor, NumberStepper, TextField, Toggle, WidgetKind};
 
 pub struct EntryState {
     pub id: String,
@@ -130,7 +130,7 @@ fn build_widget(label: String, fs: &FieldSchema, value: Option<&toml::Value>) ->
                 .and_then(|v| v.as_str())
                 .map(|s| s.to_string())
                 .unwrap_or_else(|| default_str(fs).to_string());
-            WidgetKind::TextInput(TextInput::new(label, v))
+            WidgetKind::TextInput(TextField::new(label, v))
         }
         FieldKind::Enum(variants) => {
             let current = value
@@ -194,7 +194,7 @@ fn build_widget(label: String, fs: &FieldSchema, value: Option<&toml::Value>) ->
             // NestedTable inside an entry stays a read-only placeholder
             // — no schema field exercises it today and lifting it
             // requires schema-walker design work tracked separately.
-            WidgetKind::TextInput(TextInput::new(label, String::new()).with_read_only())
+            WidgetKind::TextInput(TextField::new(label, String::new()).with_read_only())
         }
     }
 }
@@ -209,7 +209,7 @@ fn default_str(fs: &FieldSchema) -> &'static str {
 fn widget_value(widget: &WidgetKind) -> toml::Value {
     match widget {
         WidgetKind::Toggle(w) => toml::Value::Boolean(w.value),
-        WidgetKind::TextInput(w) => toml::Value::String(w.value.clone()),
+        WidgetKind::TextInput(w) => toml::Value::String(w.value()),
         WidgetKind::NumberStepper(w) => toml::Value::Integer(w.value),
         WidgetKind::Dropdown(w) => toml::Value::String(w.selected_value().to_string()),
         WidgetKind::ListEditor(w) => {

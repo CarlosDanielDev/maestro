@@ -11,7 +11,7 @@ use crate::config::Config;
 use crate::config::schema::{DefaultValue, FieldKind, FieldSchema, TableSchema};
 use crate::tui::screens::settings::SettingsField;
 use crate::tui::screens::settings::schema_tab::widgets::{DynamicMapWidget, DynamicRowsWidget};
-use crate::tui::widgets::{Dropdown, ListEditor, NumberStepper, TextInput, Toggle, WidgetKind};
+use crate::tui::widgets::{Dropdown, ListEditor, NumberStepper, TextField, Toggle, WidgetKind};
 
 /// Build a flat `Vec<SettingsField>` from a `TableSchema`.
 /// `FieldKind::NestedTable(inner)` is flattened: each inner field is emitted
@@ -167,7 +167,7 @@ fn widget_for_kind(
                 .and_then(|v| v.as_str())
                 .map(|s| s.to_string())
                 .unwrap_or_else(|| default_str(field.default).to_string());
-            WidgetKind::TextInput(TextInput::new(label, v))
+            WidgetKind::TextInput(TextField::new(label, v))
         }
         FieldKind::Enum(variants) => {
             let current = value

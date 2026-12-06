@@ -69,3 +69,53 @@ fn settings_sessions_wide_rows_show_schema_label_default_and_help() {
 fn settings_sessions_wide() {
     assert_snapshot!(sessions_wide_text());
 }
+
+/// A schema text field in edit mode draws its text with the real terminal
+/// cursor (#1725): after Left x4 on `owner/repo` it sits on the `r` of
+/// `repo`, and no fake cursor cell is painted. The snapshot carries the
+/// cursor position.
+#[test]
+fn settings_text_field_edit_cursor_mid_string() {
+    use crate::tui::navigation::InputMode;
+    use crate::tui::screens::test_helpers::key_event;
+    use crossterm::event::KeyCode;
+
+    let config: Config = toml::from_str(MINIMAL_TOML).expect("MINIMAL_TOML must parse");
+    let mut screen = SettingsScreen::new(config, FeatureFlags::default());
+    screen.jump_to_tab(SettingsTab::Project);
+    screen.handle_input(&key_event(KeyCode::Enter), InputMode::Normal);
+    for _ in 0..4 {
+        screen.handle_input(&key_event(KeyCode::Left), InputMode::Normal);
+    }
+    let theme = Theme::dark();
+    let mut terminal = Terminal::new(TestBackend::new(100, 20)).expect("backend must init");
+    terminal
+        .draw(|f| screen.draw(f, f.area(), &theme))
+        .expect("draw must succeed");
+
+    let pos = terminal.get_cursor_position().expect("cursor");
+    let buf = terminal.backend().buffer().clone();
+    let (y, x) = (0..buf.area.height)
+        .find_map(|y| {
+            let row: String = (0..buf.area.width)
+                .map(|x| buf[(x, y)].symbol().to_string())
+                .collect();
+            let at = row.find("repo: owner/repo")?;
+            let x = row[..at].chars().count() + "repo: owner/".len();
+            Some((y, x as u16))
+        })
+        .expect("the repo row shows its text");
+    assert_eq!((pos.x, pos.y), (x, y), "cursor on the `r` of `repo`");
+    assert!(
+        !buf[(x, y)]
+            .modifier
+            .contains(ratatui::style::Modifier::REVERSED),
+        "no fake cursor cell"
+    );
+    assert_snapshot!(format!(
+        "cursor: ({}, {})\n{}",
+        pos.x,
+        pos.y,
+        terminal.backend()
+    ));
+}

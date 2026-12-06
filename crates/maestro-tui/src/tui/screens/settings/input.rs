@@ -18,8 +18,8 @@ impl SettingsScreen {
 
 impl SettingsScreen {
     /// Bracketed paste goes to the field that takes text, when no confirm
-    /// is open (#972). Today only the add-entry modal of a DynamicMap /
-    /// DynamicRows widget takes it; `TextInput` follows in #1725.
+    /// is open: a text field being edited (#1725) or the add-entry modal of
+    /// a DynamicMap / DynamicRows widget (#972).
     fn handle_paste(&mut self, text: &str) -> ScreenAction {
         if self.save_review.is_some()
             || self.auto_merge_confirm.is_some()
