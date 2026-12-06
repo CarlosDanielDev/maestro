@@ -84,3 +84,15 @@ fn set_value_replaces_text() {
     w.set_value("new");
     assert_eq!(w.value(), "new");
 }
+
+#[test]
+fn multiline_value_is_kept_until_edited_then_flattened() {
+    let mut w = TextField::new("guardrail_prompt", "a\nb");
+    assert_eq!(w.value(), "a\nb", "untouched value stays byte-identical");
+    w.handle_input(key(KeyCode::Enter));
+    w.handle_input(key(KeyCode::Left));
+    assert_eq!(w.value(), "a\nb", "a cursor move is not an edit");
+    w.handle_input(key(KeyCode::End));
+    w.handle_input(key(KeyCode::Char('c')));
+    assert_eq!(w.value(), "a bc", "an edit takes the single-line text");
+}

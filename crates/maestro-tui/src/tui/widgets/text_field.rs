@@ -22,6 +22,10 @@ use super::{WidgetAction, focused_selection_style};
 pub struct TextField {
     pub label: String,
     input: Input,
+    /// The value as loaded or set, byte for byte, until the user edits it.
+    /// `Input` is single-line and collapses newlines, so reading it back
+    /// would flatten a multi-line config string nobody touched.
+    raw: Option<String>,
     pub editing: bool,
     /// Read-only display mode: never enters editing, ignores typing and
     /// paste. A placeholder for dynamic-kind entry fields with no editor.
@@ -30,9 +34,11 @@ pub struct TextField {
 
 impl TextField {
     pub fn new(label: impl Into<String>, value: impl Into<String>) -> Self {
+        let value = value.into();
         Self {
             label: label.into(),
-            input: Input::single_line(InputConfig::new().initial(value)),
+            input: Input::single_line(InputConfig::new().initial(value.as_str())),
+            raw: Some(value),
             editing: false,
             read_only: false,
         }
@@ -43,13 +49,15 @@ impl TextField {
         self
     }
 
+    /// The raw value until the first edit, then the `Input` text.
     pub fn value(&self) -> String {
-        self.input.text()
+        self.raw.clone().unwrap_or_else(|| self.input.text())
     }
 
     /// Replace the text; the cursor moves to the end.
     pub fn set_value(&mut self, value: &str) {
         self.input.set_text(value);
+        self.raw = Some(value.to_string());
     }
 
     pub fn handle_input(&mut self, key: KeyEvent) -> WidgetAction {
@@ -85,6 +93,7 @@ impl TextField {
         if self.input.text() == before {
             WidgetAction::None
         } else {
+            self.raw = None;
             WidgetAction::Changed
         }
     }
