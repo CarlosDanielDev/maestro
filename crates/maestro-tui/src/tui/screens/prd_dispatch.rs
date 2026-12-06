@@ -19,8 +19,10 @@ use crossterm::event::Event;
 use std::time::Instant;
 
 pub fn dispatch_input(app: &mut App, event: &Event) -> ScreenAction {
-    let Event::Key(key) = event else {
-        return ScreenAction::None;
+    let key = match event {
+        Event::Key(key) => key,
+        Event::Paste(_) => return paste_into_edit(app, event),
+        _ => return ScreenAction::None,
     };
 
     // Lazily seed in-memory PRD if missing — load from disk if present.
@@ -36,8 +38,11 @@ pub fn dispatch_input(app: &mut App, event: &Event) -> ScreenAction {
         return ScreenAction::None;
     }
 
-    // Top-level keys that aren't part of the focused-section editor.
+    // Top-level keys that aren't part of the focused-section editor. An
+    // open edit buffer takes them as text (#972).
+    let editing = (app.screen_state.prd_screen.as_ref()).is_some_and(|s| s.edit.is_some());
     match key.code {
+        _ if editing => {}
         crossterm::event::KeyCode::Char('o') => {
             app.prd_show_explore = true;
             app.prd_explore_cursor = 0;
@@ -58,6 +63,15 @@ pub fn dispatch_input(app: &mut App, event: &Event) -> ScreenAction {
     };
 
     let action = crate::tui::screens::prd::input::handle_key(screen, prd, *key);
+    drop_guard(action, app)
+}
+
+/// Bracketed paste goes to the open edit buffer only (#972).
+fn paste_into_edit(app: &mut App, event: &Event) -> ScreenAction {
+    let (Some(prd), Some(screen)) = (app.prd.as_mut(), app.screen_state.prd_screen.as_mut()) else {
+        return ScreenAction::None;
+    };
+    let action = crate::tui::screens::prd::input::handle_event(screen, prd, event.clone());
     drop_guard(action, app)
 }
 
@@ -271,6 +285,55 @@ mod tests {
             .as_ref()
             .is_some_and(|s| s.reset_confirm.is_some());
         assert!(open, "R must open the typed reset confirm");
+    }
+
+    /// App with the PRD screen open on Goals and `n` pressed (edit open).
+    fn app_editing_new_goal(name: &str) -> App {
+        use crate::tui::screens::prd::PrdSection;
+        let mut app = crate::tui::make_test_app(name);
+        app.tui_mode = crate::tui::app::TuiMode::Prd;
+        app.prd = Some(Prd::new());
+        let mut screen = PrdScreen::new();
+        screen.focus = PrdSection::Goals;
+        app.screen_state.prd_screen = Some(screen);
+        dispatch_input(&mut app, &key(KeyCode::Char('n')));
+        app
+    }
+
+    fn edit_text(app: &App) -> String {
+        use crate::tui::screens::prd::EditTarget;
+        match app
+            .screen_state
+            .prd_screen
+            .as_ref()
+            .and_then(|s| s.edit.as_ref())
+        {
+            Some(EditTarget::NewGoal { buffer }) => buffer.text(),
+            other => panic!("expected a NewGoal edit, got {}", other.is_some()),
+        }
+    }
+
+    #[test]
+    fn paste_reaches_edit_buffer_through_app() {
+        // #972: the run loop sends bracketed paste to `App::handle_paste`.
+        let mut app = app_editing_new_goal("prd-paste-972");
+        dispatch_input(&mut app, &key(KeyCode::Char('a')));
+        dispatch_input(&mut app, &key(KeyCode::Char('c')));
+        dispatch_input(&mut app, &key(KeyCode::Left));
+        app.handle_paste("bb");
+        assert_eq!(edit_text(&app), "abbc");
+    }
+
+    #[test]
+    fn o_and_r_type_into_edit_buffer() {
+        // #972: screen keys `o` (explore) and `R` (reset) must not fire
+        // while the goal field takes text.
+        let mut app = app_editing_new_goal("prd-type-or-972");
+        for c in "oR".chars() {
+            dispatch_input(&mut app, &key(KeyCode::Char(c)));
+        }
+        assert_eq!(edit_text(&app), "oR");
+        assert!(!app.prd_show_explore, "o must not open the explore panel");
     }
 
     // ── Export symlink hardening (#1313) ──────────────────────────────

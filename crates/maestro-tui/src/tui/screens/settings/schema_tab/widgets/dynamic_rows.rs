@@ -322,6 +322,15 @@ impl DynamicRowsWidget {
         }
     }
 
+    /// Bracketed paste goes to the open add-entry modal only (#972).
+    pub fn handle_paste(&mut self, text: &str) -> WidgetAction {
+        let Some(modal) = self.add_modal.as_mut() else {
+            return WidgetAction::None;
+        };
+        let action = modal.handle_event(crossterm::event::Event::Paste(text.to_string()));
+        self.dispatch_add(action)
+    }
+
     pub fn needs_insert_mode(&self) -> bool {
         self.add_modal.is_some()
     }

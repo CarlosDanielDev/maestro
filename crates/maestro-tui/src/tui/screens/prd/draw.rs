@@ -161,7 +161,7 @@ fn draw_goals(
         return;
     }
 
-    let mut items: Vec<ListItem> = prd
+    let items: Vec<ListItem> = prd
         .goals
         .iter()
         .enumerate()
@@ -182,16 +182,11 @@ fn draw_goals(
         })
         .collect();
 
-    if let Some(EditTarget::NewGoal { buffer }) = &screen.edit {
-        items.push(ListItem::new(Line::from(Span::styled(
-            format!("  + {}_", buffer.text()),
-            Style::default()
-                .fg(theme.accent_warning)
-                .add_modifier(Modifier::BOLD),
-        ))));
-    }
-
-    f.render_widget(List::new(items).block(block), area);
+    let buffer = match &screen.edit {
+        Some(EditTarget::NewGoal { buffer }) => Some(buffer),
+        _ => None,
+    };
+    super::edit_row::draw_list(f, area, block, items, buffer, theme);
 }
 
 fn draw_non_goals(
@@ -212,7 +207,7 @@ fn draw_non_goals(
         return;
     }
 
-    let mut items: Vec<ListItem> = prd
+    let items: Vec<ListItem> = prd
         .non_goals
         .iter()
         .enumerate()
@@ -227,16 +222,11 @@ fn draw_non_goals(
         })
         .collect();
 
-    if let Some(EditTarget::NewNonGoal { buffer }) = &screen.edit {
-        items.push(ListItem::new(Line::from(Span::styled(
-            format!("  + {}_", buffer.text()),
-            Style::default()
-                .fg(theme.accent_warning)
-                .add_modifier(Modifier::BOLD),
-        ))));
-    }
-
-    f.render_widget(List::new(items).block(block), area);
+    let buffer = match &screen.edit {
+        Some(EditTarget::NewNonGoal { buffer }) => Some(buffer),
+        _ => None,
+    };
+    super::edit_row::draw_list(f, area, block, items, buffer, theme);
 }
 
 fn draw_current_state(f: &mut Frame, area: Rect, block: Block<'_>, prd: &Prd, theme: &Theme) {

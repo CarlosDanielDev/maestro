@@ -17,14 +17,18 @@ pub fn handle_key(screen: &mut PrdScreen, prd: &mut Prd, key: KeyEvent) -> PrdAc
     handle_view_key(key, screen, prd)
 }
 
-/// Forward a raw event (key or paste) to the edit buffer (#972).
+/// Route a raw event from the PRD dispatch (#972): keys go through
+/// [`handle_key`]; a bracketed paste goes to the open edit buffer and is
+/// ignored when no buffer is open.
 pub fn handle_event(screen: &mut PrdScreen, prd: &mut Prd, event: Event) -> PrdAction {
-    screen.first_view = false;
-    if screen.edit.is_some() {
-        return handle_edit_event(screen, prd, event);
+    match event {
+        Event::Key(key) => handle_key(screen, prd, key),
+        Event::Paste(_) if screen.edit.is_some() => {
+            screen.first_view = false;
+            handle_edit_event(screen, prd, event)
+        }
+        _ => PrdAction::None,
     }
-    // Paste outside edit mode is ignored.
-    PrdAction::None
 }
 
 fn handle_edit_event(screen: &mut PrdScreen, prd: &mut Prd, event: Event) -> PrdAction {

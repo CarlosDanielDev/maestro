@@ -16,8 +16,32 @@ impl SettingsScreen {
     }
 }
 
+impl SettingsScreen {
+    /// Bracketed paste goes to the field that takes text, when no confirm
+    /// is open (#972). Today only the add-entry modal of a DynamicMap /
+    /// DynamicRows widget takes it; `TextInput` follows in #1725.
+    fn handle_paste(&mut self, text: &str) -> ScreenAction {
+        if self.save_review.is_some()
+            || self.auto_merge_confirm.is_some()
+            || !self.active_widget_needs_insert()
+        {
+            return ScreenAction::None;
+        }
+        let (tab, idx) = (self.active_tab, self.field_index);
+        if let Some(field) = self.fields_per_tab[tab].get_mut(idx) {
+            field.widget.handle_paste(text);
+        }
+        self.sync_widgets_to_config();
+        self.run_all_validations();
+        ScreenAction::None
+    }
+}
+
 impl Screen for SettingsScreen {
     fn handle_input(&mut self, event: &Event, _mode: InputMode) -> ScreenAction {
+        if let Event::Paste(text) = event {
+            return self.handle_paste(text);
+        }
         let Event::Key(KeyEvent {
             code,
             modifiers,

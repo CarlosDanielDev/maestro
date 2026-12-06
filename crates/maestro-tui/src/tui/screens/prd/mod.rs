@@ -9,6 +9,7 @@
 pub mod chips;
 pub mod doc_strip;
 pub mod draw;
+mod edit_row;
 pub mod explore;
 mod fit_hints;
 pub mod health;

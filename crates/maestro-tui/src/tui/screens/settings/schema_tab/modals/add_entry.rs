@@ -1,8 +1,8 @@
 //! Add-entry modal: prompts for an identifier, validates it inline, and
 //! returns a `ModalAction::Submit { id }` on success.
 //!
-//! Uses the canonical `Input` widget (#972) so mid-string edit, arrow keys,
-//! and paste work correctly — the old hand-rolled `String`+cursor could not.
+//! Uses the canonical `Input` widget (#972): Home/End, word-jump and
+//! bracketed paste now work, and keys share one editor with other fields.
 
 use crossterm::event::{Event, KeyCode, KeyEvent};
 use ratatui::{
@@ -215,8 +215,8 @@ mod tests {
     }
 
     // ── Mid-string edit + paste (#972) ────────────────────────────────────
-    // Hand-rolled String+cursor could not pass these: no arrow keys, no
-    // mid-string insert, no paste. Input::single_line handles all.
+    // The old modal already had Left/Right and mid-string insert, so the
+    // first test pins parity. Paste is new: the old modal took no paste.
 
     #[test]
     fn left_arrow_moves_cursor_mid_string() {

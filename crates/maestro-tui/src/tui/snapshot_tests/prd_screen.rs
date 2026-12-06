@@ -82,3 +82,48 @@ fn prd_export_footer_asks_second_enter_when_armed() {
     assert!(out.contains("again within 3s"), "footer when armed:\n{out}");
     assert!(!out.contains("⏎ to arm"), "footer when armed:\n{out}");
 }
+
+/// The new-goal row shows the real cursor: after Left it sits inside the
+/// text, not after it (#972). The snapshot carries the cursor position.
+#[test]
+fn prd_goal_edit_cursor_mid_string() {
+    use crate::tui::screens::prd::{EditTarget, PrdPane, PrdSection};
+    use crate::tui::widgets::input::{Input, InputConfig};
+    use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
+
+    let mut app = log_app(TuiMode::Prd);
+    let mut prd = Prd::new();
+    prd.add_goal("Ship the TUI redesign");
+    app.prd = Some(prd);
+    let mut buffer = Input::single_line(InputConfig::new());
+    buffer.set_text("Keep saves visible");
+    for _ in 0..3 {
+        buffer.input(Event::Key(KeyEvent::new(KeyCode::Left, KeyModifiers::NONE)));
+    }
+    let mut screen = PrdScreen::new();
+    screen.focus = PrdSection::Goals;
+    screen.pane = PrdPane::Content;
+    screen.edit = Some(EditTarget::NewGoal { buffer });
+    app.screen_state.prd_screen = Some(screen);
+
+    let mut terminal = draw(&mut app, 120, 30);
+    let pos = terminal.get_cursor_position().expect("cursor");
+    let out = format!("{}", terminal.backend());
+    assert!(!out.contains("visible_"), "no fake end cursor:\n{out}");
+    let (y, line) = out
+        .lines()
+        .enumerate()
+        .find(|(_, l)| l.contains("+ Keep saves visible"))
+        .expect("edit row");
+    // TestBackend wraps each row in quotes: drop the leading `"`.
+    let x = line[..line.find("ble").expect("ble")].chars().count() - 1;
+    assert_eq!(
+        (pos.x as usize, pos.y as usize),
+        (x, y),
+        "cursor before `ble`"
+    );
+    insta::assert_snapshot!(
+        "prd_goal_edit_cursor_mid_string",
+        format!("cursor: ({}, {})\n{}", pos.x, pos.y, terminal.backend())
+    );
+}

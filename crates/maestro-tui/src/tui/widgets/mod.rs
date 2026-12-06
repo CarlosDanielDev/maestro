@@ -86,6 +86,16 @@ impl WidgetKind {
         }
     }
 
+    /// Bracketed paste (#972). Only the dynamic widgets take it, for their
+    /// add-entry modal; `TextInput` moves to `Input` in #1725.
+    pub fn handle_paste(&mut self, text: &str) -> WidgetAction {
+        match self {
+            Self::DynamicMap(w) => w.handle_paste(text),
+            Self::DynamicRows(w) => w.handle_paste(text),
+            _ => WidgetAction::None,
+        }
+    }
+
     pub fn draw(
         &self,
         f: &mut Frame,
