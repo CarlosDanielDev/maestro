@@ -81,7 +81,9 @@ async fn digits_type_into_a_prd_goal_or_roadmap_filter() {
     app.prd = Some(crate::prd::model::Prd::new());
     let mut prd = PrdScreen::new();
     prd.edit = Some(EditTarget::NewGoal {
-        buffer: String::new(),
+        buffer: crate::tui::widgets::input::Input::single_line(
+            crate::tui::widgets::input::InputConfig::new(),
+        ),
     });
     app.screen_state.prd_screen = Some(prd);
     press(&mut app, '2').await;

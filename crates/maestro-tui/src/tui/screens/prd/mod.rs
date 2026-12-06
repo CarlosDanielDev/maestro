@@ -9,10 +9,13 @@
 pub mod chips;
 pub mod doc_strip;
 pub mod draw;
+mod edit_row;
 pub mod explore;
 mod fit_hints;
 pub mod health;
 pub mod input;
+#[cfg(test)]
+mod input_mid_string_tests;
 pub mod state;
 
 #[allow(unused_imports)]

@@ -8,7 +8,7 @@
 
 use std::sync::Arc;
 
-use crossterm::event::{KeyCode, KeyEvent};
+use crossterm::event::{Event, KeyCode, KeyEvent};
 use ratatui::{Frame, layout::Rect};
 
 use crate::config::schema::FieldSchema;
@@ -221,6 +221,24 @@ impl DynamicMapWidget {
                     return action;
                 }
             }
+        }
+        WidgetAction::None
+    }
+
+    /// Bracketed paste (#972): the open add-entry modal takes it, else a
+    /// focused entry field that is taking text (a nested modal).
+    pub fn handle_paste(&mut self, text: &str) -> WidgetAction {
+        if let Some(modal) = self.add_modal.as_mut() {
+            let action = modal.handle_event(Event::Paste(text.to_string()));
+            return self.dispatch_add(action);
+        }
+        if let MapFocus::EntryField(n) = self.focus
+            && let Some(active) = self.active_idx
+            && let Some(entry) = self.entries.get_mut(active)
+            && let Some(field) = entry.fields.get_mut(n)
+            && field.widget.needs_insert_mode()
+        {
+            return field.widget.handle_paste(text);
         }
         WidgetAction::None
     }

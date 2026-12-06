@@ -273,10 +273,8 @@ const HAND_ROLLED_INPUT_ALLOWLIST: &[&str] = &[
     "crates/maestro-tui/src/tui/screens/interaction/diff_review.rs",
     "crates/maestro-tui/src/tui/screens/issue_browser/draw.rs",
     "crates/maestro-tui/src/tui/screens/pr_review/mod.rs",
-    "crates/maestro-tui/src/tui/screens/prd/input.rs",
     "crates/maestro-tui/src/tui/screens/roadmap_dispatch.rs",
     "crates/maestro-tui/src/tui/screens/settings/input.rs",
-    "crates/maestro-tui/src/tui/screens/settings/schema_tab/modals/add_entry.rs",
     "crates/maestro-tui/src/tui/widgets/list_editor.rs",
     "crates/maestro-tui/src/tui/widgets/text_input.rs",
 ];

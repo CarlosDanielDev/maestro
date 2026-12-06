@@ -88,10 +88,30 @@ impl PrdPane {
 }
 
 /// Currently-edited target. `None` means view-mode.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// Uses the canonical `Input` widget (#972) so mid-string edit, arrow keys,
+/// and paste work correctly — the old hand-rolled `String`+cursor could not.
 pub enum EditTarget {
-    NewGoal { buffer: String },
-    NewNonGoal { buffer: String },
+    NewGoal {
+        buffer: crate::tui::widgets::input::Input,
+    },
+    NewNonGoal {
+        buffer: crate::tui::widgets::input::Input,
+    },
+}
+
+impl std::fmt::Debug for EditTarget {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::NewGoal { buffer } => f
+                .debug_struct("NewGoal")
+                .field("buffer", &buffer.text())
+                .finish(),
+            Self::NewNonGoal { buffer } => f
+                .debug_struct("NewNonGoal")
+                .field("buffer", &buffer.text())
+                .finish(),
+        }
+    }
 }
 
 /// Action returned by `input::handle_key` for the App to enact.
@@ -198,7 +218,7 @@ impl PrdScreen {
         let Some(EditTarget::NewGoal { buffer }) = self.edit.take() else {
             return false;
         };
-        let trimmed = buffer.trim();
+        let trimmed = buffer.text().trim().to_string();
         if trimmed.is_empty() {
             return false;
         }
@@ -212,11 +232,11 @@ impl PrdScreen {
         let Some(EditTarget::NewNonGoal { buffer }) = self.edit.take() else {
             return false;
         };
-        let trimmed = buffer.trim();
+        let trimmed = buffer.text().trim().to_string();
         if trimmed.is_empty() {
             return false;
         }
-        prd.non_goals.push(trimmed.to_string());
+        prd.non_goals.push(trimmed);
         self.dirty = true;
         true
     }
@@ -302,10 +322,11 @@ mod tests {
 
     #[test]
     fn commit_new_goal_appends_and_marks_dirty() {
+        use crate::tui::widgets::input::{Input, InputConfig};
         let (mut s, mut p) = fresh();
-        s.edit = Some(EditTarget::NewGoal {
-            buffer: "Ship v1".into(),
-        });
+        let mut buf = Input::single_line(InputConfig::new());
+        buf.set_text("Ship v1");
+        s.edit = Some(EditTarget::NewGoal { buffer: buf });
         assert!(s.commit_new_goal(&mut p));
         assert_eq!(p.goals.len(), 1);
         assert_eq!(p.goals[0].text, "Ship v1");
@@ -315,10 +336,11 @@ mod tests {
 
     #[test]
     fn commit_new_goal_with_empty_buffer_no_ops() {
+        use crate::tui::widgets::input::{Input, InputConfig};
         let (mut s, mut p) = fresh();
-        s.edit = Some(EditTarget::NewGoal {
-            buffer: "   ".into(),
-        });
+        let mut buf = Input::single_line(InputConfig::new());
+        buf.set_text("   ");
+        s.edit = Some(EditTarget::NewGoal { buffer: buf });
         assert!(!s.commit_new_goal(&mut p));
         assert!(p.goals.is_empty());
         assert!(!s.dirty);
@@ -326,10 +348,11 @@ mod tests {
 
     #[test]
     fn commit_new_non_goal_appends_and_marks_dirty() {
+        use crate::tui::widgets::input::{Input, InputConfig};
         let (mut s, mut p) = fresh();
-        s.edit = Some(EditTarget::NewNonGoal {
-            buffer: "Multi-tenant".into(),
-        });
+        let mut buf = Input::single_line(InputConfig::new());
+        buf.set_text("Multi-tenant");
+        s.edit = Some(EditTarget::NewNonGoal { buffer: buf });
         assert!(s.commit_new_non_goal(&mut p));
         assert_eq!(p.non_goals, vec!["Multi-tenant"]);
         assert!(s.dirty);

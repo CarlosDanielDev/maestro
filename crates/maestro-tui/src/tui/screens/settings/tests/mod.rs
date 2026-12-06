@@ -58,6 +58,7 @@ mod dirty;
 mod flags_validation;
 mod integration;
 mod keybinds_save_caveman;
+mod paste;
 mod save_review;
 mod sidebar_search;
 mod teams_tab;

@@ -135,7 +135,9 @@ fn on_prd_edit() -> App {
     app.prd = Some(crate::prd::model::Prd::new());
     let mut prd = PrdScreen::new();
     prd.edit = Some(EditTarget::NewGoal {
-        buffer: String::new(),
+        buffer: crate::tui::widgets::input::Input::single_line(
+            crate::tui::widgets::input::InputConfig::new(),
+        ),
     });
     app.screen_state.prd_screen = Some(prd);
     app

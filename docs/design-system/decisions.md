@@ -1181,3 +1181,11 @@ first. One entry per decision.
 - **Section:** `§02` Home Actions; ⌃K palette.
 - **Rejected:** a second Home key table for Settings (the two tables would drift again; `home_key_tables_in_sync` pins one source); a new palette command next to `CompleteModal` (both open Settings, so one entry is enough).
 - **Source:** #1678.
+
+## 2026-12-06 — PRD goal row and Settings add-entry modal edit with the canonical `Input`
+
+- **What:** (1) The PRD new goal / non-goal row draws the canonical `Input` through `widgets::input::render` after a `  + ` marker (`screens/prd/edit_row.rs`). The terminal cursor sits where the next key lands; the fake `_` at the end is gone, and the typed text uses `text_primary` (the marker keeps the warning colour and bold). (2) Bracketed paste reaches both fields in the running app: `prd_dispatch` sends `Event::Paste` to the open edit buffer, and `SettingsScreen` sends it through `WidgetKind::handle_paste` to the DynamicMap / DynamicRows add-entry modal. (3) While the PRD edit buffer is open, `o` and `R` type into it instead of opening the explore panel or the reset confirm. (4) The add-entry modal behaves a little differently: a non-ASCII char now enters the buffer and is refused on `⏎` by the same `validate_identifier` (before, it was dropped as typed); `←`/`→` clear the inline error, because `Input::input` reports cursor moves as changes; Home/End, word-jump, Tab and the TextArea `⌃` editing keys now reach the editor.
+- **Why:** #972 moves these fields to `Input` so arrows, mid-string edit and paste work. Once arrows moved the real cursor, the fake end cursor lied about where text lands. Paste was wired only in tests; the run loop sends it to `App::handle_paste`, which the PRD and Settings screens dropped. `o`/`R` were screen keys checked before the edit buffer.
+- **Section:** `§02.5 PRD` (Goals / Non-Goals edit row); `§02` Settings, Providers and completion-gates add-entry modal.
+- **Rejected:** keeping the `_` and moving it inside the string (still a hand-rolled cursor, which the text-input rule forbids); filtering non-ASCII keys before `Input` (a second key filter next to the editor; `validate_identifier` already refuses the id with a clear message); routing paste into the Settings `TextInput` fields too (that widget moves to `Input` in #1725).
+- **Source:** #972.
