@@ -373,14 +373,18 @@ fn trust_inventory_lists_whitespace_only_commands() {
         ]
     );
 }
-// #1721: Unicode whitespace is a valid binary name for execvp; only truly empty command is exempt.
 #[test]
 fn trust_inventory_lists_whitespace_only_agent_commands() {
+    fn a(t: &str) -> crate::config::AgentConfig {
+        toml::from_str(t).unwrap()
+    }
     let mut c = minimal();
-    let nbsp: crate::config::AgentConfig = toml::from_str("kind = \"claude\"\ncommand = \"\u{00A0}\"").unwrap();
-    let ideo: crate::config::AgentConfig = toml::from_str("kind = \"qwen\"\ncommand = \"\u{3000}\"").unwrap();
-    c.agents.entries.insert("nbsp".into(), nbsp);
-    c.agents.entries.insert("ideo".into(), ideo);
+    let e = &mut c.agents.entries;
+    e.insert(
+        "nbsp".into(),
+        a("kind = \"claude\"\ncommand = \"\u{00A0}\""),
+    );
+    e.insert("ideo".into(), a("kind = \"qwen\"\ncommand = \"\u{3000}\""));
     let inv = inventory(&c);
     let k: Vec<_> = inv.iter().map(|f| f.key.as_str()).collect();
     assert!(k.contains(&"agents.nbsp.command"), "NBSP: {k:?}");
@@ -388,13 +392,12 @@ fn trust_inventory_lists_whitespace_only_agent_commands() {
 }
 #[test]
 fn trust_inventory_keeps_empty_agent_extra_args() {
-    // #1682 judge: the empty-command exemption must not reach agent findings.
-    // `extra_args = [""]` joins to "" yet still hands the child an argument.
-    let mut config = minimal();
-    let agent: crate::config::AgentConfig =
-        toml::from_str("kind = \"claude\"\nextra_args = [\"\"]").unwrap();
-    config.agents.entries.insert("claude".to_string(), agent);
-    let keys: Vec<String> = inventory(&config).into_iter().map(|f| f.key).collect();
+    let mut c = minimal();
+    c.agents.entries.insert(
+        "claude".into(),
+        toml::from_str("kind = \"claude\"\nextra_args = [\"\"]").unwrap(),
+    );
+    let keys: Vec<String> = inventory(&c).into_iter().map(|f| f.key).collect();
     assert_eq!(keys, vec!["agents.claude.extra_args"]);
-    assert!(has_executable_keys(&config));
+    assert!(has_executable_keys(&c));
 }
