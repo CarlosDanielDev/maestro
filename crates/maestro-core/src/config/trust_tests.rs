@@ -294,3 +294,95 @@ fn refuse_untrusted_errors_and_trusted_passes() {
     store.record(&path, &content_hash(EXECUTABLE_TOML)).unwrap();
     assert!(refuse_untrusted(&path, &config, &store).is_ok());
 }
+
+#[test]
+fn trust_inventory_ignores_empty_commands() {
+    // #1682: an empty command runs nothing, so it needs no consent.
+    let config = config_from(
+        r#"
+            [project]
+            repo = "owner/repo"
+            base_branch = "main"
+            [sessions]
+            [budget]
+            per_session_usd = 5.0
+            total_usd = 50.0
+            alert_threshold_pct = 80
+            [notifications]
+            [gates]
+            test_command = ""
+            [[plugins]]
+            name = "bell"
+            on = "session_completed"
+            run = ""
+            [[sessions.completion_gates.commands]]
+            name = "fmt"
+            run = ""
+            [review]
+            command = ""
+            [[review.reviewers]]
+            name = "sec"
+            command = ""
+            "#,
+    );
+    assert_eq!(inventory(&config), Vec::new());
+    assert!(!has_executable_keys(&config));
+}
+
+#[test]
+fn trust_inventory_lists_whitespace_only_commands() {
+    // #1682 judge: only a truly empty command is exempt. `str::trim` strips
+    // Unicode spaces (U+00A0, U+3000) that a shell keeps as a command name,
+    // so whitespace-only values still need consent — ASCII spaces included.
+    let config = config_from(
+        r#"
+            [project]
+            repo = "owner/repo"
+            base_branch = "main"
+            [sessions]
+            [budget]
+            per_session_usd = 5.0
+            total_usd = 50.0
+            alert_threshold_pct = 80
+            [notifications]
+            [gates]
+            test_command = "\u00A0"
+            [[plugins]]
+            name = "bell"
+            on = "session_completed"
+            run = "\u3000"
+            [[sessions.completion_gates.commands]]
+            name = "fmt"
+            run = " "
+            [review]
+            command = "\u00A0"
+            [[review.reviewers]]
+            name = "sec"
+            command = "  "
+        "#,
+    );
+    let keys: Vec<String> = inventory(&config).into_iter().map(|f| f.key).collect();
+    assert_eq!(
+        keys,
+        vec![
+            "plugins.bell.run",
+            "sessions.completion_gates.fmt",
+            "gates.test_command",
+            "review.command",
+            "review.reviewers.sec.command",
+        ]
+    );
+}
+
+#[test]
+fn trust_inventory_keeps_empty_agent_extra_args() {
+    // #1682 judge: the empty-command exemption must not reach agent findings.
+    // `extra_args = [""]` joins to "" yet still hands the child an argument.
+    let mut config = minimal();
+    let agent: crate::config::AgentConfig =
+        toml::from_str("kind = \"claude\"\nextra_args = [\"\"]").unwrap();
+    config.agents.entries.insert("claude".to_string(), agent);
+    let keys: Vec<String> = inventory(&config).into_iter().map(|f| f.key).collect();
+    assert_eq!(keys, vec!["agents.claude.extra_args"]);
+    assert!(has_executable_keys(&config));
+}
