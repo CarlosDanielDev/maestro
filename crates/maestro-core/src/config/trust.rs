@@ -79,6 +79,7 @@ pub fn inventory(config: &crate::config::Config) -> Vec<ExecutableFinding> {
             });
         }
     }
+    let agent_findings = out.len();
     for plugin in &config.plugins {
         out.push(ExecutableFinding {
             key: format!("plugins.{}.run", plugin.name),
@@ -109,11 +110,11 @@ pub fn inventory(config: &crate::config::Config) -> Vec<ExecutableFinding> {
             value: reviewer.command.clone(),
         });
     }
-    // #1682: a blank command runs nothing, so it needs no consent. Agent
-    // env/extra_args stay listed: they reach the child even when blank.
-    out.retain(|f| {
-        !f.value.trim().is_empty() || f.key.ends_with(".env") || f.key.ends_with(".extra_args")
-    });
+    // #1682: an empty command runs nothing, so it needs no consent. Only
+    // exactly empty: `str::trim` strips Unicode spaces a shell keeps. Agent
+    // findings are left alone: env/extra_args reach the child even when blank.
+    let commands = out.split_off(agent_findings);
+    out.extend(commands.into_iter().filter(|f| !f.value.is_empty()));
     out
 }
 

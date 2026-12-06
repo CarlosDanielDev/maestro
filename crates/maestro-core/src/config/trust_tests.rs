@@ -297,7 +297,7 @@ fn refuse_untrusted_errors_and_trusted_passes() {
 
 #[test]
 fn trust_inventory_ignores_empty_commands() {
-    // #1682: an empty or blank command runs nothing, so it needs no consent.
+    // #1682: an empty command runs nothing, so it needs no consent.
     let config = config_from(
         r#"
             [project]
@@ -314,7 +314,7 @@ fn trust_inventory_ignores_empty_commands() {
             [[plugins]]
             name = "bell"
             on = "session_completed"
-            run = " "
+            run = ""
             [[sessions.completion_gates.commands]]
             name = "fmt"
             run = ""
@@ -322,9 +322,54 @@ fn trust_inventory_ignores_empty_commands() {
             command = ""
             [[review.reviewers]]
             name = "sec"
-            command = "  "
+            command = ""
             "#,
     );
     assert_eq!(inventory(&config), Vec::new());
     assert!(!has_executable_keys(&config));
+}
+
+#[test]
+fn trust_inventory_lists_whitespace_only_commands() {
+    // #1682 judge: only a truly empty command is exempt. `str::trim` strips
+    // Unicode spaces (U+00A0, U+3000) that a shell keeps as a command name,
+    // so whitespace-only values still need consent — ASCII spaces included.
+    let config = config_from(
+        r#"
+            [project]
+            repo = "owner/repo"
+            base_branch = "main"
+            [sessions]
+            [budget]
+            per_session_usd = 5.0
+            total_usd = 50.0
+            alert_threshold_pct = 80
+            [notifications]
+            [gates]
+            test_command = "\u00A0"
+            [[plugins]]
+            name = "bell"
+            on = "session_completed"
+            run = "\u3000"
+            [[sessions.completion_gates.commands]]
+            name = "fmt"
+            run = " "
+            [review]
+            command = "\u00A0"
+            [[review.reviewers]]
+            name = "sec"
+            command = "  "
+        "#,
+    );
+    let keys: Vec<String> = inventory(&config).into_iter().map(|f| f.key).collect();
+    assert_eq!(
+        keys,
+        vec![
+            "plugins.bell.run",
+            "sessions.completion_gates.fmt",
+            "gates.test_command",
+            "review.command",
+            "review.reviewers.sec.command",
+        ]
+    );
 }
