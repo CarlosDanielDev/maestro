@@ -292,7 +292,46 @@ pub fn run_all_checks_for_agent_with_trust(
     }
 
     checks.push(check_config_exists());
+    // `maestro.toml` exists but did not load: the caller had no config to give.
+    let config_invalid = config.is_none() && Path::new("maestro.toml").exists();
+    checks.extend(config_dependent_checks(
+        config,
+        config_invalid,
+        agent_id,
+        workspace_trust,
+    ));
 
+    if provider_kind == ProviderKind::Github
+        && checks.iter().any(|c| c.name == "gh auth" && c.passed)
+    {
+        checks.push(check_gh_repo_accessible());
+    }
+
+    DoctorReport { checks }
+}
+
+/// Rows that read `maestro.toml`: provider, agent config schema, agent runtimes.
+fn config_dependent_checks(
+    config: Option<&Config>,
+    config_invalid: bool,
+    agent_id: Option<&str>,
+    workspace_trust: crate::config::trust::TrustDecision,
+) -> Vec<CheckResult> {
+    if config_invalid {
+        let agent_row = agent_id.map_or("agents unknown".to_string(), |id| format!("agent {id}"));
+        return ["provider", "agent config", agent_row.as_str()]
+            .into_iter()
+            .map(|name| {
+                CheckResult::fail(
+                    name,
+                    "skipped: maestro.toml invalid",
+                    CheckSeverity::Optional,
+                )
+            })
+            .collect();
+    }
+
+    let mut checks = Vec::new();
     if let Some(cfg) = config {
         checks.push(check_provider_matches_remote(cfg.provider.kind));
     }
@@ -311,14 +350,7 @@ pub fn run_all_checks_for_agent_with_trust(
             workspace_trust,
         ));
     }
-
-    if provider_kind == ProviderKind::Github
-        && checks.iter().any(|c| c.name == "gh auth" && c.passed)
-    {
-        checks.push(check_gh_repo_accessible());
-    }
-
-    DoctorReport { checks }
+    checks
 }
 
 /// Pure, testable core of the claude cli check.
@@ -1459,6 +1491,43 @@ mod tests {
             render_closing(&report, false)
         );
         assert!(!out.contains('\x1b') && !out.contains('\x07'), "{out:?}");
+    }
+
+    fn invalid_config_rows(agent_id: Option<&str>) -> Vec<CheckResult> {
+        config_dependent_checks(
+            None,
+            true,
+            agent_id,
+            crate::config::trust::TrustDecision::Trusted,
+        )
+    }
+
+    #[test]
+    fn doctor_invalid_config_rows_skipped() {
+        let rows = invalid_config_rows(None);
+
+        let names: Vec<&str> = rows.iter().map(|c| c.name.as_str()).collect();
+        assert!(names.contains(&"provider"), "{names:?}");
+        assert!(names.contains(&"agent config"), "{names:?}");
+        for row in &rows {
+            assert!(!row.passed, "row must not say OK: {row:?}");
+            assert_eq!(row.message, "skipped: maestro.toml invalid", "{row:?}");
+        }
+        let out = render_checks(&DoctorReport { checks: rows }, false);
+        assert!(!out.contains(" OK "), "{out}");
+    }
+
+    #[test]
+    fn doctor_invalid_config_keeps_agent_row_names() {
+        let names =
+            |rows: Vec<CheckResult>| -> Vec<String> { rows.into_iter().map(|c| c.name).collect() };
+
+        let all = names(invalid_config_rows(None));
+        assert!(all.contains(&"agents unknown".to_string()), "{all:?}");
+        assert!(!all.contains(&"claude cli".to_string()), "{all:?}");
+
+        let one = names(invalid_config_rows(Some("codex")));
+        assert!(one.contains(&"agent codex".to_string()), "{one:?}");
     }
 
     #[test]
