@@ -52,7 +52,7 @@ pub fn inventory(config: &crate::config::Config) -> Vec<ExecutableFinding> {
     let mut out = Vec::new();
     for (id, agent) in &config.agents.entries {
         if let Some(command) = agent.command.as_deref()
-            && !command.trim().is_empty()
+            && !command.is_empty()
             && !(agent.kind.is_subprocess() && is_builtin_agent_binary(command))
         {
             out.push(ExecutableFinding {
@@ -133,7 +133,7 @@ pub fn has_executable_agent_config(config: &crate::config::Config) -> bool {
     config.agents.entries.values().any(|agent| {
         agent.enabled
             && (agent.command.as_deref().is_some_and(|c| {
-                !(c.trim().is_empty() || agent.kind.is_subprocess() && is_builtin_agent_binary(c))
+                !(c.is_empty() || agent.kind.is_subprocess() && is_builtin_agent_binary(c))
             }) || !agent.env.is_empty()
                 || !agent.extra_args.is_empty())
     })
