@@ -172,7 +172,8 @@ mod tests {
         });
 
         assert!(result.is_ok(), "expected Ok, got: {result:?}");
-        assert_eq!(calls, 3);
+        // The real spawn on call 3 can itself hit ETXTBSY and be retried.
+        assert!(calls >= 3, "expected at least 3 spawn calls, got {calls}");
     }
 
     #[test]
