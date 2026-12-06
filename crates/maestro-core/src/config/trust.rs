@@ -32,7 +32,9 @@ pub fn content_hash(content: &str) -> String {
 /// an attacker can use — resolution goes through the user's own PATH — so
 /// these values are exempt from the trust gate.
 pub fn is_builtin_agent_binary(command: &str) -> bool {
-    matches!(command.trim(), "claude" | "codex" | "qwen" | "opencode")
+    // Exact match: a padded name (`"\u{3000}claude"`, `"claude "`) is a
+    // different PATH lookup, so it must not pass as the built-in (#1721).
+    matches!(command, "claude" | "codex" | "qwen" | "opencode")
 }
 
 /// One executable-bearing value found in a repo config, kept verbatim so
@@ -52,7 +54,7 @@ pub fn inventory(config: &crate::config::Config) -> Vec<ExecutableFinding> {
     let mut out = Vec::new();
     for (id, agent) in &config.agents.entries {
         if let Some(command) = agent.command.as_deref()
-            && !command.trim().is_empty()
+            && !command.is_empty()
             && !(agent.kind.is_subprocess() && is_builtin_agent_binary(command))
         {
             out.push(ExecutableFinding {
@@ -133,7 +135,7 @@ pub fn has_executable_agent_config(config: &crate::config::Config) -> bool {
     config.agents.entries.values().any(|agent| {
         agent.enabled
             && (agent.command.as_deref().is_some_and(|c| {
-                !(c.trim().is_empty() || agent.kind.is_subprocess() && is_builtin_agent_binary(c))
+                !(c.is_empty() || agent.kind.is_subprocess() && is_builtin_agent_binary(c))
             }) || !agent.env.is_empty()
                 || !agent.extra_args.is_empty())
     })
@@ -341,3 +343,7 @@ pub use trust_consent::{
 #[cfg(test)]
 #[path = "trust_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "trust_agent_name_tests.rs"]
+mod agent_name_tests;
