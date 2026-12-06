@@ -376,17 +376,15 @@ fn trust_inventory_lists_whitespace_only_commands() {
 // #1721: Unicode whitespace is a valid binary name for execvp; only truly empty command is exempt.
 #[test]
 fn trust_inventory_lists_whitespace_only_agent_commands() {
-    let mut config = minimal();
-    let nbsp: crate::config::AgentConfig =
-        toml::from_str("kind = \"claude\"\ncommand = \"\u{00A0}\"").unwrap();
-    let ideo: crate::config::AgentConfig =
-        toml::from_str("kind = \"qwen\"\ncommand = \"\u{3000}\"").unwrap();
-    config.agents.entries.insert("nbsp".into(), nbsp);
-    config.agents.entries.insert("ideo".into(), ideo);
-    let inv = inventory(&config);
-    let keys: Vec<_> = inv.iter().map(|f| f.key.as_str()).collect();
-    assert!(keys.contains(&"agents.nbsp.command"), "NBSP: {keys:?}");
-    assert!(keys.contains(&"agents.ideo.command"), "U+3000: {keys:?}");
+    let mut c = minimal();
+    let nbsp: crate::config::AgentConfig = toml::from_str("kind = \"claude\"\ncommand = \"\u{00A0}\"").unwrap();
+    let ideo: crate::config::AgentConfig = toml::from_str("kind = \"qwen\"\ncommand = \"\u{3000}\"").unwrap();
+    c.agents.entries.insert("nbsp".into(), nbsp);
+    c.agents.entries.insert("ideo".into(), ideo);
+    let inv = inventory(&c);
+    let k: Vec<_> = inv.iter().map(|f| f.key.as_str()).collect();
+    assert!(k.contains(&"agents.nbsp.command"), "NBSP: {k:?}");
+    assert!(k.contains(&"agents.ideo.command"), "U+3000: {k:?}");
 }
 #[test]
 fn trust_inventory_keeps_empty_agent_extra_args() {
