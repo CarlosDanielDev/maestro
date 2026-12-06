@@ -119,7 +119,7 @@ fn notifications_sync_flag_on_writes_all_fields() {
         w.value = true;
     }
     if let WidgetKind::TextInput(ref mut w) = fields[2].widget {
-        w.value = "https://hooks.example/new".into();
+        w.set_value("https://hooks.example/new");
     }
     if let WidgetKind::NumberStepper(ref mut w) = fields[3].widget {
         w.value = 30;
@@ -144,7 +144,7 @@ fn notifications_sync_flag_on_empty_slack_url_collapses_to_none() {
     let fields = &mut screen.fields_per_tab[NOTIFICATIONS_TAB_INDEX];
 
     if let WidgetKind::TextInput(ref mut w) = fields[2].widget {
-        w.value = String::new();
+        w.set_value("");
     }
     screen.sync_widgets_to_config();
 

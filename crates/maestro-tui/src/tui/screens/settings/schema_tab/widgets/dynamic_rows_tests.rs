@@ -302,7 +302,7 @@ fn insert_row_populates_first_string_field_with_identifier() {
     // String column must mirror the typed identifier so the user sees a
     // labeled row instead of a blank cell.
     let value = match &entry.fields[1].widget {
-        WidgetKind::TextInput(t) => t.value.clone(),
+        WidgetKind::TextInput(t) => t.value(),
         other => panic!(
             "expected TextInput at idx 1, got {:?}",
             std::mem::discriminant(other)

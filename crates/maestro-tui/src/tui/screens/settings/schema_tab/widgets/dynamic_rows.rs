@@ -288,7 +288,7 @@ impl DynamicRowsWidget {
             && let Some(sf) = entry.fields.get_mut(idx)
             && let WidgetKind::TextInput(t) = &mut sf.widget
         {
-            t.value = id;
+            t.set_value(&id);
         }
         let new_idx = self.rows.len();
         self.rows.push(entry);

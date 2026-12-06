@@ -42,7 +42,7 @@ impl DynamicMapWidget {
             .find(|(_, fs)| fs.key == "kind")
             .and_then(|(sf, _)| match &sf.widget {
                 WidgetKind::Dropdown(d) => Some(d.selected_value().to_string()),
-                WidgetKind::TextInput(t) => Some(t.value.clone()),
+                WidgetKind::TextInput(t) => Some(t.value()),
                 _ => None,
             })
             .unwrap_or_default();

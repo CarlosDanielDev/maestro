@@ -1189,3 +1189,11 @@ first. One entry per decision.
 - **Section:** `§02.5 PRD` (Goals / Non-Goals edit row); `§02` Settings, Providers and completion-gates add-entry modal.
 - **Rejected:** keeping the `_` and moving it inside the string (still a hand-rolled cursor, which the text-input rule forbids); filtering non-ASCII keys before `Input` (a second key filter next to the editor; `validate_identifier` already refuses the id with a clear message); routing paste into the Settings `TextInput` fields too (that widget moves to `Input` in #1725).
 - **Source:** #972.
+
+## 2026-12-06 — Settings schema text fields edit with the canonical `Input`
+
+- **What:** (1) `WidgetKind::TextInput` now holds `TextField` (`widgets/text_field.rs`): the label, an `Input::single_line`, and the same `editing` / `read_only` flags. Enter starts and ends the edit, Esc ends it, as before. (2) While editing, the row draws `label: ` and then the canonical `Input` through `widgets::input::render`: the text is `text_primary` on the normal background and the terminal cursor sits where the next key lands. The old green fill (`selection_fg` on `accent_success`) and the reversed fake cursor cell are gone. The row out of edit mode is unchanged. (3) Bracketed paste reaches the field being edited through `App::handle_paste` → `SettingsScreen` → `WidgetKind::handle_paste`; newlines collapse to a space. (4) The editor keys are the `Input` keys: word-jump and the TextArea `⌃`/`Alt` editing chords now reach the field, where the old widget typed the bare letter of any chord. A non-ASCII char is typed as a char; the old byte-index cursor could split it. Settings keys never fire while a field is edited: the screen sends every key to the widget first (`active_widget_needs_insert`), as before.
+- **Why:** #1725 (split from #972): the schema fields were the last Settings text fields on the hand-rolled `TextInput`; next to the add-entry modal they had a second, weaker editing behaviour and dropped paste.
+- **Section:** `§02` Settings, schema rows.
+- **Rejected:** keeping the green fill behind `Input` (a second edit look next to the add-entry modal and the PRD row, which both draw plain `Input`); rewriting `TextInput` in place (its file is the one #973 deletes, and it would keep a hand-rolled file on the allowlist).
+- **Source:** #1725.

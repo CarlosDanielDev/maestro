@@ -53,7 +53,7 @@ fn build_string_field_produces_text_input_with_default_value() {
     let WidgetKind::TextInput(t) = &fields[3].widget else {
         panic!("expected TextInput");
     };
-    assert_eq!(t.value, "hello");
+    assert_eq!(t.value(), "hello");
     assert_eq!(t.label, "name_a");
 }
 
@@ -162,7 +162,7 @@ fn apply_to_toml_float_writes_float_value() {
 fn apply_to_toml_string_writes_string_value() {
     let mut fields = from_schema(&SYNTH_TABLE, &default_config());
     if let WidgetKind::TextInput(ref mut t) = fields[3].widget {
-        t.value = "world".into();
+        t.set_value("world");
     }
     let mut root = empty_toml_table();
     apply_to_toml(&SYNTH_TABLE, &fields, &mut root).unwrap();
@@ -324,7 +324,7 @@ fn sync_to_config_end_to_end_project_table_mutates_repo_only() {
         .position(|f| f.widget.label() == "repo")
         .unwrap();
     if let WidgetKind::TextInput(ref mut t) = fields[repo_idx].widget {
-        t.value = "new_owner/new_repo".into();
+        t.set_value("new_owner/new_repo");
     }
     let mut config_copy = config.clone();
     sync_to_config(project_schema, &fields, &mut config_copy).unwrap();

@@ -1,0 +1,25 @@
+---
+source: crates/maestro-tui/src/tui/snapshot_tests/settings_schema_rows.rs
+expression: "format!(\"cursor: ({}, {})\\n{}\", pos.x, pos.y, terminal.backend())"
+---
+cursor: (32, 1)
+"┌─────────────────────────────────────[ Settings [Modified] ]──────────────────────────────────────┐"
+"│Search: press /   │repo: owner/repo                                                               │"
+"│──────────────────│  Repository · default "" · GitHub `owner/repo` or Azure DevOps project — used │"
+"│  Advanced        │base_branch: main                                                              │"
+"│  Providers       │  Base Branch · default main · Default branch worktrees fork from              │"
+"│  Budget          │language:                                                                      │"
+"│  Flags           │  Primary Language · default "" · Primary detected stack id (e.g. `rust`, `node│"
+"│  Gates           │languages:                                                                     │"
+"│  GitHub          │  Detected Languages · default [] · All detected stack ids when the project is │"
+"│  Layout          │build_command:                                                                 │"
+"│  Modes           │  Build Command · default "" · Stack-appropriate build command (e.g. `cargo bui│"
+"│  Notifications   │test_command:                                                                  │"
+"│▸ Project         │  Test Command · default "" · Stack-appropriate test command (e.g. `cargo test`│"
+"│  Review          │run_command:                                                                   │"
+"│  Sessions        │  Run Command · default "" · Stack-appropriate run command (e.g. `cargo run`, `│"
+"│  Teams           │○ Reset Settings (re-detect project stack)                                     │"
+"│  Theme           │○ Normalize Agent Config (add [agents])                                        │"
+"│  TurboQuant      │                                                                               │"
+"│                                                                                                  │"
+"└──────────────────────────────────────────────────────────────────────────────────────────────────┘"

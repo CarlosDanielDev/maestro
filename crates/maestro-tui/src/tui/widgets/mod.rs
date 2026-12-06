@@ -15,6 +15,9 @@ mod list_editor;
 mod number_stepper;
 pub mod preset_card;
 pub mod stats_bar;
+mod text_field;
+// No production callers since #1725; #973 deletes it.
+#[allow(dead_code)]
 mod text_input;
 mod toggle;
 pub mod wizard_frame;
@@ -25,7 +28,7 @@ pub use dropdown::Dropdown;
 pub use empty_state::EmptyState;
 pub use list_editor::ListEditor;
 pub use number_stepper::NumberStepper;
-pub use text_input::TextInput;
+pub use text_field::TextField;
 pub use toggle::Toggle;
 pub use wizard_frame::{
     WizardChecklist, WizardFrame, WizardFrameFooter, WizardFrameHeader, WizardLayout,
@@ -65,7 +68,8 @@ pub enum WidgetAction {
 /// Enum-dispatch container for all form widget types.
 pub enum WidgetKind {
     Toggle(Toggle),
-    TextInput(TextInput),
+    /// Single-line text setting, backed by the canonical `Input` (#1725).
+    TextInput(TextField),
     NumberStepper(NumberStepper),
     Dropdown(Dropdown),
     ListEditor(ListEditor),
@@ -86,10 +90,11 @@ impl WidgetKind {
         }
     }
 
-    /// Bracketed paste (#972). Only the dynamic widgets take it, for their
-    /// add-entry modal; `TextInput` moves to `Input` in #1725.
+    /// Bracketed paste (#972): a text field being edited (#1725), or the
+    /// dynamic widgets' add-entry modal.
     pub fn handle_paste(&mut self, text: &str) -> WidgetAction {
         match self {
+            Self::TextInput(w) => w.handle_paste(text),
             Self::DynamicMap(w) => w.handle_paste(text),
             Self::DynamicRows(w) => w.handle_paste(text),
             _ => WidgetAction::None,
@@ -202,7 +207,7 @@ mod tests {
 
     #[test]
     fn edit_hint_text_input() {
-        let w = WidgetKind::TextInput(TextInput::new("x", ""));
+        let w = WidgetKind::TextInput(TextField::new("x", ""));
         assert_eq!(w.edit_hint(), &[("Enter", "Edit")]);
     }
 

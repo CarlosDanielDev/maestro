@@ -64,3 +64,35 @@ fn paste_reaches_completion_gates_add_entry_modal() {
         "paste must land mid-string, got {ids:?}"
     );
 }
+
+/// A schema text field (#1725): Enter edits `project.repo` (`owner/repo`),
+/// Left x4 puts the cursor before `repo`, and the run loop's paste lands
+/// there through `App::handle_paste`. Enter ends the edit.
+#[test]
+fn paste_reaches_schema_text_field() {
+    let mut screen = SettingsScreen::new(make_config(), make_flags());
+    screen.jump_to_tab(SettingsTab::Project);
+    let tab = screen.active_tab;
+    screen.handle_input(&key_event(KeyCode::Enter), InputMode::Normal);
+    for _ in 0..4 {
+        screen.handle_input(&key_event(KeyCode::Left), InputMode::Normal);
+    }
+
+    let mut app = crate::tui::make_test_app("settings-paste-1725");
+    app.screen_state.settings_screen = Some(screen);
+    app.tui_mode = TuiMode::Settings;
+    app.handle_paste("my-");
+
+    let mut screen = app
+        .screen_state
+        .settings_screen
+        .take()
+        .expect("settings screen");
+    screen.handle_input(&key_event(KeyCode::Enter), InputMode::Normal);
+
+    let WidgetKind::TextInput(w) = &screen.fields_per_tab[tab][0].widget else {
+        panic!("expected the project.repo text field at idx 0");
+    };
+    assert_eq!(w.value(), "owner/my-repo", "paste must land mid-string");
+    assert_eq!(screen.config.project.repo, "owner/my-repo");
+}

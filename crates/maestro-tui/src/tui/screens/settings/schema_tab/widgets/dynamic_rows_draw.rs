@@ -118,7 +118,7 @@ fn widget_display(widget: &WidgetKind) -> String {
                 "no".into()
             }
         }
-        WidgetKind::TextInput(w) => w.value.clone(),
+        WidgetKind::TextInput(w) => w.value(),
         WidgetKind::NumberStepper(w) => w.value.to_string(),
         WidgetKind::Dropdown(w) => w.selected_value().to_string(),
         WidgetKind::ListEditor(w) => w.items.join(","),

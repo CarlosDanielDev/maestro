@@ -144,7 +144,7 @@ fn review_sync_flag_on_writes_enabled_and_command() -> anyhow::Result<()> {
         anyhow::bail!("field[0] must be Toggle for enabled");
     }
     if let WidgetKind::TextInput(ref mut w) = fields[1].widget {
-        w.value = "cargo nextest run".to_string();
+        w.set_value("cargo nextest run");
     } else {
         anyhow::bail!("field[1] must be TextInput for command");
     }
@@ -164,7 +164,7 @@ fn review_sync_flag_on_preserves_other_config_sections() -> anyhow::Result<()> {
     let mut fields = from_schema(table, &config);
 
     if let WidgetKind::TextInput(ref mut w) = fields[1].widget {
-        w.value = "make test".to_string();
+        w.set_value("make test");
     }
 
     sync_to_config(table, &fields, &mut config)?;

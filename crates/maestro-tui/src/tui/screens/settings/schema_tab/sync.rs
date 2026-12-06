@@ -168,7 +168,7 @@ fn widget_to_toml(widget: &WidgetKind, kind: &FieldKind) -> toml::Value {
             toml::Value::Float(w.value as f64 / scale)
         }
         (WidgetKind::NumberStepper(w), _) => toml::Value::Integer(w.value),
-        (WidgetKind::TextInput(w), _) => toml::Value::String(w.value.clone()),
+        (WidgetKind::TextInput(w), _) => toml::Value::String(w.value()),
         (WidgetKind::Dropdown(w), _) => toml::Value::String(w.selected_value().to_string()),
         (WidgetKind::ListEditor(w), _) => {
             toml::Value::Array(w.items.iter().cloned().map(toml::Value::String).collect())

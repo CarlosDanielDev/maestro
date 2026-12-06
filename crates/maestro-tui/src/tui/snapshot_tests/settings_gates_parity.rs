@@ -132,7 +132,7 @@ fn gates_sync_flag_on_writes_outer_and_nested_fields() -> anyhow::Result<()> {
         w.value = false;
     }
     if let WidgetKind::TextInput(ref mut w) = fields[1].widget {
-        w.value = "cargo nextest run".into();
+        w.set_value("cargo nextest run");
     }
     if let WidgetKind::NumberStepper(ref mut w) = fields[2].widget {
         w.value = 60;
