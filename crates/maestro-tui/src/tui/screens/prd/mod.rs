@@ -13,6 +13,8 @@ pub mod explore;
 mod fit_hints;
 pub mod health;
 pub mod input;
+#[cfg(test)]
+mod input_mid_string_tests;
 pub mod state;
 
 #[allow(unused_imports)]

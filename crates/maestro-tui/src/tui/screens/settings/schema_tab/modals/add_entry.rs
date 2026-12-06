@@ -1,7 +1,10 @@
 //! Add-entry modal: prompts for an identifier, validates it inline, and
 //! returns a `ModalAction::Submit { id }` on success.
+//!
+//! Uses the canonical `Input` widget (#972) so mid-string edit, arrow keys,
+//! and paste work correctly — the old hand-rolled `String`+cursor could not.
 
-use crossterm::event::{KeyCode, KeyEvent};
+use crossterm::event::{Event, KeyCode, KeyEvent};
 use ratatui::{
     Frame,
     layout::{Alignment, Constraint, Direction, Layout, Rect},
@@ -11,14 +14,14 @@ use ratatui::{
 };
 
 use crate::tui::theme::Theme;
+use crate::tui::widgets::input::{Input, InputConfig, render as input_render};
 
 use super::super::widgets::identifier::{IdentifierError, validate_identifier};
 use super::{ModalAction, centered_rect};
 
 pub struct AddEntryModal {
     pub title: String,
-    pub buffer: String,
-    pub cursor: usize,
+    pub buffer: Input,
     pub last_error: Option<IdentifierError>,
     pub existing_ids: Vec<String>,
 }
@@ -27,8 +30,7 @@ impl AddEntryModal {
     pub fn new(title: impl Into<String>, existing_ids: Vec<String>) -> Self {
         Self {
             title: title.into(),
-            buffer: String::new(),
-            cursor: 0,
+            buffer: Input::single_line(InputConfig::new()),
             last_error: None,
             existing_ids,
         }
@@ -38,43 +40,38 @@ impl AddEntryModal {
         match key.code {
             KeyCode::Esc => ModalAction::Cancel,
             KeyCode::Enter => {
+                let text = self.buffer.text();
                 let existing_refs: Vec<&str> =
                     self.existing_ids.iter().map(|s| s.as_str()).collect();
-                match validate_identifier(&self.buffer, &existing_refs) {
-                    Ok(()) => ModalAction::Submit {
-                        id: self.buffer.clone(),
-                    },
+                match validate_identifier(&text, &existing_refs) {
+                    Ok(()) => ModalAction::Submit { id: text },
                     Err(e) => {
                         self.last_error = Some(e);
                         ModalAction::None
                     }
                 }
             }
-            KeyCode::Backspace => {
-                if self.cursor > 0 {
-                    self.cursor -= 1;
-                    self.buffer.remove(self.cursor);
+            _ => {
+                // Forward everything else (chars, arrows, backspace, delete,
+                // home, end, word-jump) to the canonical Input editor.
+                let changed = self.buffer.input(Event::Key(key));
+                if changed {
                     self.last_error = None;
                 }
                 ModalAction::None
             }
-            KeyCode::Left => {
-                self.cursor = self.cursor.saturating_sub(1);
-                ModalAction::None
-            }
-            KeyCode::Right => {
-                if self.cursor < self.buffer.len() {
-                    self.cursor += 1;
+        }
+    }
+
+    /// Forward a raw event (key or paste) to the modal (#972).
+    pub fn handle_event(&mut self, event: Event) -> ModalAction {
+        match &event {
+            Event::Key(key) => self.handle_input(*key),
+            Event::Paste(_) => {
+                let changed = self.buffer.input(event);
+                if changed {
+                    self.last_error = None;
                 }
-                ModalAction::None
-            }
-            KeyCode::Char(c) => {
-                if !c.is_ascii() {
-                    return ModalAction::None;
-                }
-                self.buffer.insert(self.cursor, c);
-                self.cursor += 1;
-                self.last_error = None;
                 ModalAction::None
             }
             _ => ModalAction::None,
@@ -107,33 +104,18 @@ impl AddEntryModal {
         )));
         f.render_widget(prompt, chunks[0]);
 
-        let cursor_char = if self.cursor < self.buffer.len() {
-            &self.buffer[self.cursor..]
-        } else {
-            ""
-        };
-        let before = &self.buffer[..self.cursor];
-        let after_cursor = cursor_char
-            .chars()
-            .next()
-            .map(|c| c.to_string())
-            .unwrap_or_else(|| " ".to_string());
-        let after_rest = if cursor_char.len() > after_cursor.len() {
-            &cursor_char[after_cursor.len()..]
-        } else {
-            ""
-        };
-
-        let input_line = Line::from(vec![
-            Span::raw("> "),
-            Span::raw(before),
-            Span::styled(
-                after_cursor,
-                Style::default().add_modifier(Modifier::REVERSED),
-            ),
-            Span::raw(after_rest),
-        ]);
-        f.render_widget(Paragraph::new(input_line), chunks[1]);
+        // Render the canonical Input with "> " prefix. The cursor is placed
+        // by input_render when focused (always true in this modal).
+        let input_area = chunks[1];
+        let prefix = Span::styled("> ", Style::default().fg(theme.text_primary));
+        f.render_widget(Paragraph::new(Line::from(prefix)), input_area);
+        let field_area = Rect::new(
+            input_area.x + 2,
+            input_area.y,
+            input_area.width.saturating_sub(2),
+            input_area.height,
+        );
+        input_render(&self.buffer, f, field_area, theme, true);
 
         if let Some(err) = &self.last_error {
             let err_line = Line::from(Span::styled(
@@ -173,7 +155,7 @@ mod tests {
         let mut m = AddEntryModal::new("Add agent", vec![]);
         assert_eq!(m.handle_input(ev(KeyCode::Char('a'))), ModalAction::None);
         assert_eq!(m.handle_input(ev(KeyCode::Char('b'))), ModalAction::None);
-        assert_eq!(m.buffer, "ab");
+        assert_eq!(m.buffer.text(), "ab");
     }
 
     #[test]
@@ -230,5 +212,35 @@ mod tests {
         assert!(m.last_error.is_some());
         m.handle_input(ev(KeyCode::Backspace));
         assert!(m.last_error.is_none());
+    }
+
+    // ── Mid-string edit + paste (#972) ────────────────────────────────────
+    // Hand-rolled String+cursor could not pass these: no arrow keys, no
+    // mid-string insert, no paste. Input::single_line handles all.
+
+    #[test]
+    fn left_arrow_moves_cursor_mid_string() {
+        let mut m = AddEntryModal::new("Add agent", vec![]);
+        for c in "abc".chars() {
+            m.handle_input(ev(KeyCode::Char(c)));
+        }
+        // Move cursor left once: between 'b' and 'c'.
+        m.handle_input(ev(KeyCode::Left));
+        // Insert 'X' at cursor: result should be "abXc".
+        m.handle_input(ev(KeyCode::Char('X')));
+        assert_eq!(m.buffer.text(), "abXc");
+    }
+
+    #[test]
+    fn paste_inserts_at_cursor_position() {
+        let mut m = AddEntryModal::new("Add agent", vec![]);
+        for c in "ac".chars() {
+            m.handle_input(ev(KeyCode::Char(c)));
+        }
+        // Move cursor left once (between 'a' and 'c').
+        m.handle_input(ev(KeyCode::Left));
+        // Paste "bb" at cursor: result should be "abbc".
+        m.handle_event(Event::Paste("bb".into()));
+        assert_eq!(m.buffer.text(), "abbc");
     }
 }

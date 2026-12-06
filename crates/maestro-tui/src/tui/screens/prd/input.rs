@@ -4,76 +4,71 @@
 
 use crate::prd::model::Prd;
 use crate::tui::screens::prd::state::{EditTarget, PrdAction, PrdPane, PrdScreen, PrdSection};
-use crossterm::event::{KeyCode, KeyEvent};
+use crate::tui::widgets::input::{Input, InputConfig};
+use crossterm::event::{Event, KeyCode, KeyEvent};
 
 pub fn handle_key(screen: &mut PrdScreen, prd: &mut Prd, key: KeyEvent) -> PrdAction {
     // First user interaction dismisses the welcome banner so it stops
     // taking screen real-estate after they've gotten oriented.
     screen.first_view = false;
-    if let Some(edit) = screen.edit.as_ref() {
-        let mode = screen_edit_target(edit);
-        return handle_edit_key(mode, key, screen, prd);
+    if screen.edit.is_some() {
+        return handle_edit_event(screen, prd, Event::Key(key));
     }
     handle_view_key(key, screen, prd)
 }
 
-fn screen_edit_target(target: &EditTarget) -> EditMode {
-    match target {
-        EditTarget::NewGoal { .. } => EditMode::NewGoal,
-        EditTarget::NewNonGoal { .. } => EditMode::NewNonGoal,
+/// Forward a raw event (key or paste) to the edit buffer (#972).
+pub fn handle_event(screen: &mut PrdScreen, prd: &mut Prd, event: Event) -> PrdAction {
+    screen.first_view = false;
+    if screen.edit.is_some() {
+        return handle_edit_event(screen, prd, event);
     }
+    // Paste outside edit mode is ignored.
+    PrdAction::None
+}
+
+fn handle_edit_event(screen: &mut PrdScreen, prd: &mut Prd, event: Event) -> PrdAction {
+    // Enter and Esc are commit/cancel — do not forward to the editor.
+    if let Event::Key(key) = &event {
+        match key.code {
+            KeyCode::Esc => {
+                screen.edit = None;
+                return PrdAction::None;
+            }
+            KeyCode::Enter => {
+                let mode = match &screen.edit {
+                    Some(EditTarget::NewGoal { .. }) => EditMode::NewGoal,
+                    Some(EditTarget::NewNonGoal { .. }) => EditMode::NewNonGoal,
+                    None => return PrdAction::None,
+                };
+                let committed = match mode {
+                    EditMode::NewGoal => screen.commit_new_goal(prd),
+                    EditMode::NewNonGoal => screen.commit_new_non_goal(prd),
+                };
+                return if committed {
+                    PrdAction::Save
+                } else {
+                    PrdAction::None
+                };
+            }
+            _ => {}
+        }
+    }
+    // Forward everything else (chars, arrows, backspace, paste) to Input.
+    if let Some(target) = screen.edit.as_mut() {
+        let buf = match target {
+            EditTarget::NewGoal { buffer } => buffer,
+            EditTarget::NewNonGoal { buffer } => buffer,
+        };
+        buf.input(event);
+    }
+    PrdAction::None
 }
 
 #[derive(Copy, Clone)]
 enum EditMode {
     NewGoal,
     NewNonGoal,
-}
-
-fn handle_edit_key(
-    mode: EditMode,
-    key: KeyEvent,
-    screen: &mut PrdScreen,
-    prd: &mut Prd,
-) -> PrdAction {
-    match key.code {
-        KeyCode::Esc => {
-            screen.edit = None;
-            PrdAction::None
-        }
-        KeyCode::Enter => {
-            let committed = match mode {
-                EditMode::NewGoal => screen.commit_new_goal(prd),
-                EditMode::NewNonGoal => screen.commit_new_non_goal(prd),
-            };
-            if committed {
-                PrdAction::Save
-            } else {
-                PrdAction::None
-            }
-        }
-        KeyCode::Backspace => {
-            if let Some(target) = screen.edit.as_mut() {
-                let buf = match target {
-                    EditTarget::NewGoal { buffer } => buffer,
-                    EditTarget::NewNonGoal { buffer } => buffer,
-                };
-                buf.pop();
-            }
-            PrdAction::None
-        }
-        KeyCode::Char(c) => {
-            if let Some(target) = screen.edit.as_mut() {
-                let buf = match target {
-                    EditTarget::NewGoal { buffer } => buffer,
-                    EditTarget::NewNonGoal { buffer } => buffer,
-                };
-                buf.push(c);
-            }
-            PrdAction::None
-        }
-        _ => PrdAction::None,
-    }
 }
 
 fn handle_view_key(key: KeyEvent, screen: &mut PrdScreen, prd: &mut Prd) -> PrdAction {
@@ -115,10 +110,10 @@ fn handle_view_key(key: KeyEvent, screen: &mut PrdScreen, prd: &mut Prd) -> PrdA
         KeyCode::Char('n') => {
             screen.edit = Some(match screen.focus {
                 PrdSection::Goals => EditTarget::NewGoal {
-                    buffer: String::new(),
+                    buffer: Input::single_line(InputConfig::new()),
                 },
                 PrdSection::NonGoals => EditTarget::NewNonGoal {
-                    buffer: String::new(),
+                    buffer: Input::single_line(InputConfig::new()),
                 },
                 _ => return PrdAction::None,
             });
@@ -285,7 +280,7 @@ mod tests {
         handle_key(&mut s, &mut p, key(KeyCode::Char('h')));
         handle_key(&mut s, &mut p, key(KeyCode::Char('i')));
         if let Some(EditTarget::NewGoal { buffer }) = &s.edit {
-            assert_eq!(buffer, "hi");
+            assert_eq!(buffer.text(), "hi");
         } else {
             panic!("expected NewGoal edit target");
         }
@@ -330,7 +325,7 @@ mod tests {
         handle_key(&mut s, &mut p, key(KeyCode::Char('b')));
         handle_key(&mut s, &mut p, key(KeyCode::Backspace));
         if let Some(EditTarget::NewGoal { buffer }) = &s.edit {
-            assert_eq!(buffer, "a");
+            assert_eq!(buffer.text(), "a");
         } else {
             panic!("expected edit target");
         }

@@ -184,7 +184,7 @@ fn draw_goals(
 
     if let Some(EditTarget::NewGoal { buffer }) = &screen.edit {
         items.push(ListItem::new(Line::from(Span::styled(
-            format!("  + {buffer}_"),
+            format!("  + {}_", buffer.text()),
             Style::default()
                 .fg(theme.accent_warning)
                 .add_modifier(Modifier::BOLD),
@@ -229,7 +229,7 @@ fn draw_non_goals(
 
     if let Some(EditTarget::NewNonGoal { buffer }) = &screen.edit {
         items.push(ListItem::new(Line::from(Span::styled(
-            format!("  + {buffer}_"),
+            format!("  + {}_", buffer.text()),
             Style::default()
                 .fg(theme.accent_warning)
                 .add_modifier(Modifier::BOLD),
