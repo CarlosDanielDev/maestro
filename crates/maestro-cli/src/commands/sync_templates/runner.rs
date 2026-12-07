@@ -107,6 +107,10 @@ pub struct SyncRunner<'a> {
     repo_root: &'a Path,
     cache_root: &'a Path,
     fs: Box<dyn SyncFs + 'a>,
+    /// Implicit selection when `--provider` is absent: ids enabled in
+    /// `[agents]`. Empty means the registry default (all providers) —
+    /// only tests construct the runner without a config.
+    default_providers: Vec<&'static str>,
 }
 
 impl<'a> SyncRunner<'a> {
@@ -115,7 +119,15 @@ impl<'a> SyncRunner<'a> {
             repo_root,
             cache_root,
             fs: Box::new(RealFs),
+            default_providers: Vec::new(),
         }
+    }
+
+    /// Restrict the implicit (no `--provider`) selection to these provider
+    /// ids — the ones enabled in `[agents]`. Empty means all providers.
+    pub fn with_default_providers(mut self, ids: Vec<&'static str>) -> Self {
+        self.default_providers = ids;
+        self
     }
 
     #[cfg(test)]
@@ -124,6 +136,7 @@ impl<'a> SyncRunner<'a> {
             repo_root,
             cache_root,
             fs,
+            default_providers: Vec::new(),
         }
     }
 
@@ -134,7 +147,16 @@ impl<'a> SyncRunner<'a> {
             return Err(SyncTemplatesError::UnknownProvider(filter.to_string()));
         }
 
-        let mut plans = self.build_plans(args.provider.as_deref())?;
+        let mut plans = Vec::new();
+        match args.provider.as_deref() {
+            Some(filter) => plans.extend(self.build_plans(Some(filter))?),
+            None if self.default_providers.is_empty() => plans.extend(self.build_plans(None)?),
+            None => {
+                for id in &self.default_providers {
+                    plans.extend(self.build_plans(Some(id))?);
+                }
+            }
+        }
         plans.extend(self.build_golden_rules_plans(args.provider.as_deref())?);
 
         if args.check {

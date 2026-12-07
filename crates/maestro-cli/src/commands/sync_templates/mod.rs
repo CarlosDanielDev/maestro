@@ -22,6 +22,10 @@ mod runner_tests;
 use anyhow::{Context, Result};
 use std::path::PathBuf;
 
+use maestro_core::config::Config;
+
+use registry::configured_provider_ids;
+
 pub use runner::{SyncOutcome, SyncRunner, SyncTemplatesError};
 
 pub struct SyncTemplatesArgs {
@@ -35,13 +39,29 @@ pub fn cmd_sync_templates(args: SyncTemplatesArgs) -> Result<()> {
     let cwd = std::env::current_dir().context("reading current working directory")?;
     let cache_root = default_cache_root()
         .context("resolving XDG cache directory (set HOME or run from a configured environment)")?;
-    let runner = SyncRunner::new(&cwd, &cache_root);
+    // Default selection: providers enabled in [agents] of maestro.toml
+    // (#1683). No config file → builtin claude default, matching
+    // `Config::resolve_agent(None)`'s semantics.
+    let default_providers = load_default_providers(&cwd);
+    let runner = SyncRunner::new(&cwd, &cache_root).with_default_providers(default_providers);
     let outcome = runner.run(&args)?;
     print_outcome(&outcome);
     if outcome.exit_code() != 0 {
         std::process::exit(outcome.exit_code());
     }
     Ok(())
+}
+
+/// Load `maestro.toml` from `cwd` (if present) and return the provider ids
+/// enabled in `[agents]`. Unreadable/invalid config is not an error here —
+/// the command stays a read-only renderer; an explicit `--provider` still
+/// works, and any real failure surfaces where the config is actually used.
+fn load_default_providers(cwd: &std::path::Path) -> Vec<&'static str> {
+    let path = cwd.join("maestro.toml");
+    let Ok(config) = Config::load(&path) else {
+        return Vec::new();
+    };
+    configured_provider_ids(&config.agents)
 }
 
 fn default_cache_root() -> Result<PathBuf> {

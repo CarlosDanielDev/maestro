@@ -210,6 +210,29 @@ fn run_with_dry_run_makes_no_writes() {
 }
 
 #[test]
+fn run_with_default_providers_renders_only_those() {
+    let repo = repo_root();
+    let cache = cache_root();
+    let fs = FakeFs::default();
+    let runner = make_runner(&repo, &cache, fs.clone()).with_default_providers(vec!["claude"]);
+    let outcome = runner.run(&default_args()).expect("run");
+    if let SyncOutcome::Wrote(paths) | SyncOutcome::DryRunPlanned(paths) = &outcome {
+        for p in paths {
+            assert!(
+                !p.to_string_lossy().contains("codex"),
+                "codex must not render when only claude is configured: {p:?}"
+            );
+        }
+    }
+    let snap = fs.snapshot();
+    let codex_cache = cache.join("codex");
+    assert!(
+        !snap.keys().any(|p| p.starts_with(&codex_cache)),
+        "codex renders to cache — must be absent"
+    );
+}
+
+#[test]
 fn run_with_unknown_provider_returns_unknown_provider_error() {
     let repo = repo_root();
     let cache = cache_root();

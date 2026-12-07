@@ -13,6 +13,24 @@ use crate::templates::{
     TemplateProviderRules, null_rules,
     provider_rules::{claude_rules, codex_rules, http_generic_rules},
 };
+use maestro_core::config::AgentsConfig;
+
+/// Provider ids enabled in `[agents]` (default selection).
+///
+/// Matches `Config::resolve_agent(None)`'s semantics: an empty `[agents]`
+/// table means the builtin `claude` default; disabled entries are skipped.
+/// Ids unknown to the registry are skipped too — `--provider` is how a user
+/// forces a render for a provider maestro cannot map.
+pub fn configured_provider_ids(agents: &AgentsConfig) -> Vec<&'static str> {
+    if agents.entries.is_empty() {
+        return vec!["claude"];
+    }
+    PROVIDERS
+        .iter()
+        .filter(|e| agents.entries.get(e.id).is_some_and(|a| a.enabled))
+        .map(|e| e.id)
+        .collect()
+}
 
 pub struct ProviderEntry {
     pub id: &'static str,
@@ -60,6 +78,7 @@ pub fn entries_for(filter: Option<&str>) -> impl Iterator<Item = &'static Provid
 #[cfg(test)]
 mod tests {
     use super::*;
+    use maestro_core::config::AgentsConfig;
 
     #[test]
     fn providers_const_contains_six_known_ids() {
@@ -95,6 +114,29 @@ mod tests {
         for expected in ["implement", "pushup", "plan-feature", "simplify"] {
             assert!(COMMANDS.contains(&expected), "missing command: {expected}");
         }
+    }
+
+    #[test]
+    fn configured_provider_ids_skips_disabled_entries() {
+        let agents: AgentsConfig = toml::from_str(
+            "default = \"claude\"\n\n[claude]\nkind = \"claude\"\n\n[codex]\nkind = \"codex\"\n\n[opencode]\nkind = \"opencode\"\nenabled = false\n",
+        )
+        .expect("parse agents config");
+        assert_eq!(
+            super::configured_provider_ids(&agents),
+            vec!["claude", "codex"],
+            "only enabled [agents] entries are selected; disabled ones are skipped"
+        );
+    }
+
+    #[test]
+    fn configured_provider_ids_defaults_to_claude_without_entries() {
+        let agents = AgentsConfig::default();
+        assert_eq!(
+            super::configured_provider_ids(&agents),
+            vec!["claude"],
+            "no [agents] table matches resolve_agent's builtin claude default"
+        );
     }
 
     #[test]
