@@ -1,5 +1,6 @@
 ---
 source: crates/maestro-tui/src/tui/snapshot_tests/text_fit_80col.rs
+assertion_line: 233
 expression: "draw(&mut prd_app(), 80, 24).backend()"
 ---
 " MAESTRO  0.33.1 │ ○ no agents │ $0.00 spent │ TQ:OFF                           "

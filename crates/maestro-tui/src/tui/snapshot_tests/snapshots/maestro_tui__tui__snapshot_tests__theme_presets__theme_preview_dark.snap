@@ -1,5 +1,6 @@
 ---
 source: crates/maestro-tui/src/tui/snapshot_tests/theme_presets.rs
+assertion_line: 44
 expression: "render_theme_preview(ThemePreset::Dark, \"dark\")"
 ---
 Buffer {
