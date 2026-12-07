@@ -343,6 +343,10 @@ When you run the Claude provider, Maestro wraps — not replaces — your existi
 
 [`ROADMAP.md`](ROADMAP.md) is the single source of truth for shipped and upcoming work; [`CHANGELOG.md`](CHANGELOG.md) has detailed release notes. Browse open milestones at [github.com/CarlosDanielDev/maestro/milestones](https://github.com/CarlosDanielDev/maestro/milestones); the latest released binary is always at [releases/latest](https://github.com/CarlosDanielDev/maestro/releases/latest).
 
+## Debugging
+
+A command that fails prints one line, `Error: <message>: <cause>…`, with no stack trace, even when `RUST_BACKTRACE=1` is exported. To see the full anyhow report with its backtrace (useful for an internal error), run the command again with `MAESTRO_BACKTRACE=1` (together with `RUST_BACKTRACE=1`). Panics are unchanged: they still follow `RUST_BACKTRACE`.
+
 ## Contributing
 
 Contributions are welcome. The full developer guide lives in [Wiki › Contributing](https://github.com/CarlosDanielDev/maestro/wiki/Contributing).
