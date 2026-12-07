@@ -36,27 +36,25 @@ impl PrGroup {
 }
 
 /// A PR that is not maestro's (a fork, or no session has its number) is
-/// still ours to look at when its state needs attention (#1692): a failed
-/// check, requested changes or a conflict needs you, whatever wrote it.
-/// It is only "From others" when nothing is wrong. A stale `[Maestro]` PR
-/// from an earlier run (clean, no live session) groups under its own
-/// header so it reads differently from a hand-opened PR; the merge gate
-/// still applies to every group.
-/// For maestro's own live-session PRs: a failed check or requested changes
-/// needs you first; a running check, or no checks yet, waits; only a clean
-/// merge gate is ready.
+/// "From others" whatever its checks say: it is not ours to act on here.
+/// The list row still shows its state (#1692). A same-repo `[Maestro]` PR
+/// from an earlier run groups apart from other authors' PRs, but it is not
+/// trusted any more than them: the merge dialog refuses both (#1608).
+/// For maestro's own PRs: a failed check or requested changes needs you
+/// first; a running check, or no checks yet, waits; only a clean merge gate
+/// is ready.
 pub fn group_of(pr: &PullRequest, sessions: &[SessionLink]) -> PrGroup {
-    let linked = session_for_pr(pr, sessions).is_some();
+    if session_for_pr(pr, sessions).is_none() {
+        return if is_stale_maestro_pr(pr) {
+            PrGroup::StaleMaestro
+        } else {
+            PrGroup::FromOthers
+        };
+    }
     let running = pr.checks.iter().any(check_running);
     let failed = pr.checks.iter().any(check_failed);
     if failed || pr.review_decision == "CHANGES_REQUESTED" || pr.merge_state_status == "DIRTY" {
         return PrGroup::NeedsYou;
-    }
-    if !linked {
-        if is_stale_maestro_pr(pr) {
-            return PrGroup::StaleMaestro;
-        }
-        return PrGroup::FromOthers;
     }
     // No checks yet counts as waiting: GitHub may not have reported them.
     if running || pr.checks.is_empty() {
@@ -196,6 +194,13 @@ mod tests {
     }
 
     #[test]
+    fn fork_pr_with_failed_check_is_from_others() {
+        let mut fork = numbered(1, "maestro/issue-1", &[("build", "FAILURE")]);
+        fork.is_cross_repository = true;
+        assert_eq!(group_of(&fork, &[linked(1)]), PrGroup::FromOthers);
+    }
+
+    #[test]
     fn not_ours_pr_waiting_on_ci_is_from_others() {
         let running = numbered(5, "feature/x", &[("build", "")]);
         assert_eq!(group_of(&running, &[]), PrGroup::FromOthers);
@@ -203,32 +208,26 @@ mod tests {
         assert_eq!(group_of(&no_checks_yet, &[]), PrGroup::FromOthers);
     }
 
-    // #1692: state stays visible whatever the provenance.
     #[test]
-    fn pr_review_foreign_pr_shows_state() {
+    fn not_ours_pr_needing_changes_is_from_others() {
         let mut changes = numbered(7, "feature/z", &[("build", "FAILURE")]);
         changes.review_decision = "CHANGES_REQUESTED".into();
-        assert_eq!(group_of(&changes, &[]), PrGroup::NeedsYou);
+        assert_eq!(group_of(&changes, &[]), PrGroup::FromOthers);
         let mut dirty = numbered(8, "feature/w", &[("build", "SUCCESS")]);
         dirty.merge_state_status = "DIRTY".into();
-        assert_eq!(group_of(&dirty, &[]), PrGroup::NeedsYou);
-        let mut fork_dirty = numbered(9, "fork/w", &[("build", "FAILURE")]);
-        fork_dirty.is_cross_repository = true;
-        assert_eq!(group_of(&fork_dirty, &[]), PrGroup::NeedsYou);
+        assert_eq!(group_of(&dirty, &[]), PrGroup::FromOthers);
     }
 
-    // #1692: a stale `[Maestro]` PR from an earlier run is not "From others".
+    // #1692: a `[Maestro]` PR from an earlier run is not "From others".
     #[test]
-    fn pr_review_own_prs_not_from_others() {
-        let mut stale = numbered(10, "maestro/issue-10", &[("build", "SUCCESS")]);
+    fn earlier_maestro_run_pr_groups_apart() {
+        let mut stale = numbered(10, "maestro/issue-10", &[("build", "FAILURE")]);
         stale.title = "[Maestro] #3 Add tests".into();
         assert_eq!(group_of(&stale, &[]), PrGroup::StaleMaestro);
-        // A fork with the same prefix is still From others.
         let mut fork_stale = stale.clone();
         fork_stale.is_cross_repository = true;
         assert_eq!(group_of(&fork_stale, &[]), PrGroup::FromOthers);
-        // With a live session it follows the normal maestro flow.
-        assert_eq!(group_of(&stale, &[linked(10)]), PrGroup::ReadyToMerge);
+        assert_eq!(group_of(&stale, &[linked(10)]), PrGroup::NeedsYou);
     }
 
     #[test]

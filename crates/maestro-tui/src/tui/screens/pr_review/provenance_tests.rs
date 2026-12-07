@@ -21,27 +21,32 @@ fn session(number: u64) -> SessionLink {
 fn titled(number: u64, title: &str, checks: Vec<crate::provider::types::PrCheck>) -> PullRequest {
     let mut p = pr(number, &format!("maestro/issue-{number}"), checks);
     p.title = title.into();
+    p.author = "CarlosDanielDev".into();
     p
 }
 
 /// The issue's repo: no running session, `[Maestro]` PRs from earlier runs
 /// (one conflicting), and PRs opened by hand (one with a failed check).
 fn issue_repo() -> Vec<PullRequest> {
-    let mut conflicting = titled(6, "[Maestro] #3 Add tests", vec![]);
+    let mut conflicting = titled(6, "[Maestro] #3 Add tests for the list output format", vec![]);
     conflicting.merge_state_status = "DIRTY".into();
     conflicting.mergeable = false;
-    let mut by_hand_red = titled(24, "Add remove command", vec![check("build", "FAILURE", "")]);
+    let mut by_hand_red = titled(24, "Add remove <n> command to delete a to-do by number", vec![check("build", "FAILURE", "")]);
     by_hand_red.head_branch = "feature/remove".into();
-    let mut by_hand = titled(23, "Add count command", vec![check("build", "SUCCESS", "")]);
+    let mut by_hand = titled(23, "Add count command printing total and done to-dos", vec![check("build", "SUCCESS", "")]);
     by_hand.head_branch = "feature/count".into();
-    let mut changes = titled(22, "Add version flag", vec![check("build", "SUCCESS", "")]);
+    let mut changes = titled(22, "Add --version flag printing the package version", vec![check("build", "SUCCESS", "")]);
     changes.head_branch = "feature/version".into();
     changes.review_decision = "CHANGES_REQUESTED".into();
     vec![
         by_hand_red,
         by_hand,
         changes,
-        titled(17, "[Maestro] #13 Add version", vec![check("build", "SUCCESS", "")]),
+        titled(
+            17,
+            "[Maestro] #13 Add `--version` flag printing the package version",
+            vec![check("build", "SUCCESS", "")],
+        ),
         conflicting,
     ]
 }
@@ -65,11 +70,14 @@ fn line_index(screen: &str, needle: &str) -> usize {
 fn pr_review_foreign_pr_shows_state() {
     let mut screen = PrReviewScreen::new();
     screen.set_prs(issue_repo());
-    let out = render(&mut screen, 140, 16);
-    assert!(row_of(&out, 6).contains("conflict"), "{out}");
-    assert!(row_of(&out, 24).contains("CI failed"), "{out}");
-    assert!(row_of(&out, 22).contains("changes requested"), "{out}");
-    assert!(!row_of(&out, 23).contains("conflict"), "{out}");
+    // At 80 columns a long title is cut, never the state after it.
+    for width in [140, 80] {
+        let out = render(&mut screen, width, 16);
+        assert!(row_of(&out, 6).contains("conflict"), "{out}");
+        assert!(row_of(&out, 24).contains("CI failed"), "{out}");
+        assert!(row_of(&out, 22).contains("changes requested"), "{out}");
+        assert!(!row_of(&out, 23).contains("conflict"), "{out}");
+    }
 }
 
 #[test]

@@ -1,0 +1,28 @@
+---
+source: crates/maestro-tui/src/tui/screens/pr_review/provenance_tests.rs
+expression: "render(&mut screen, 80, 24)"
+---
+┌────────────────────────────[ Pull Requests (5) ]─────────────────────────────┐
+│  From maestro (stale)                                                        │
+│  #17 [Maestro] #13 Add `--v... @CarlosDanielDev  no session  CI passed +10 -5│
+│  #6 [Maestro] #3 Add ... @CarlosDanielDev  no session  no CI  conflict +10 -5│
+│  From others                                                                 │
+│  #24 Add remove <n> command... @CarlosDanielDev  no session  CI failed +10 -5│
+│  #23 Add count command prin... @CarlosDanielDev  no session  CI passed +10 -5│
+│  #22 Add... @CarlosDanielDev  no session  CI passed  changes requested +10 -5│
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+└──────────────────────────────────────────────────────────────────────────────┘

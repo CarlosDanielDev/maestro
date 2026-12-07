@@ -172,9 +172,20 @@ fn draw_pr_list(screen: &PrReviewScreen, f: &mut Frame, area: Rect, theme: &Them
         let session = format!(
             "  {}  {}",
             draw_gate::list_session_label(pr, &screen.sessions),
-            draw_gate::ci_word(pr)
+            draw_gate::list_state_label(pr)
         );
         let draft = draft_tag.to_string();
+        // #1692: cut a long title, never the state after it.
+        let room = (inner.width as usize).saturating_sub(
+            prefix.width()
+                + number.as_str().width()
+                + 1
+                + author.as_str().width()
+                + session.as_str().width()
+                + stats.as_str().width()
+                + draft.as_str().width(),
+        );
+        let title = crate::tui::ui::truncate_str(&title, room).into_owned();
         let content_width = prefix.width()
             + number.as_str().width()
             + 1
@@ -289,7 +300,7 @@ fn draw_pr_detail(screen: &PrReviewScreen, f: &mut Frame, area: Rect, theme: &Th
         ]),
         draw_gate::session_line(pr, &screen.sessions, theme),
         draw_gate::checks_line(pr, theme),
-        draw_gate::gate_line(pr, theme),
+        draw_gate::gate_line(pr, &screen.sessions, theme),
         Line::from(vec![Span::styled(
             "  ─".to_string() + &"─".repeat(inner.width.saturating_sub(4) as usize),
             Style::default().fg(theme.border_inactive),

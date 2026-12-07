@@ -1,6 +1,7 @@
 //! Write dialogs on the PR screen: merge and re-run. Both are armed writes
 //! (`ds::armed`): the first Enter arms, a second Enter within the window commits.
 
+use super::session::{SessionLink, session_for_pr};
 use crate::provider::merge_gate::{MergeBlocker, merge_gate};
 use crate::provider::types::PullRequest;
 use crate::tui::ds::armed::ArmedEnter;
@@ -23,12 +24,13 @@ pub struct MergeDialog {
 }
 
 impl MergeDialog {
-    /// Opens the dialog. A red or running check, a conflict, a draft or an
-    /// unknown head commit blocks the write: Enter does nothing until fixed.
-    pub fn open(pr: &PullRequest) -> Self {
+    /// Opens the dialog. A PR no session wrote (#1608), a red or running
+    /// check, a conflict, a draft or an unknown head commit blocks the write:
+    /// Enter does nothing until fixed.
+    pub fn open(pr: &PullRequest, sessions: &[SessionLink]) -> Self {
         let blockers = merge_gate(pr).err().unwrap_or_default();
         let mut armed = ArmedEnter::new();
-        if let Some(reason) = blocked_reason(&blockers, &pr.head_ref_oid) {
+        if let Some(reason) = merge_block_reason(pr, sessions) {
             armed.block(reason);
         }
         Self {
@@ -46,6 +48,17 @@ impl MergeDialog {
             crate::tui::ds::armed::ArmedState::Blocked(_)
         )
     }
+}
+
+/// Why Merge refuses this PR, or `None` when it may run. A PR that is not
+/// maestro's (a fork, or no session has its number) is refused first,
+/// whatever its checks say: its title or branch proves nothing (#1608).
+pub fn merge_block_reason(pr: &PullRequest, sessions: &[SessionLink]) -> Option<String> {
+    if session_for_pr(pr, sessions).is_none() {
+        return Some("Blocked: not from a maestro session".to_string());
+    }
+    let blockers = merge_gate(pr).err().unwrap_or_default();
+    blocked_reason(&blockers, &pr.head_ref_oid)
 }
 
 /// One line that names every reason the merge cannot run, or `None`.

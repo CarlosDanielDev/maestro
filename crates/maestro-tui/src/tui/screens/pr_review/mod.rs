@@ -131,7 +131,7 @@ impl PrReviewScreen {
     }
 
     fn open_merge_dialog(&mut self, pr: &PullRequest) {
-        self.start_dialog(PrModal::Merge(MergeDialog::open(pr)));
+        self.start_dialog(PrModal::Merge(MergeDialog::open(pr, &self.sessions)));
     }
 
     fn handle_modal_input(&mut self, code: KeyCode) -> ScreenAction {

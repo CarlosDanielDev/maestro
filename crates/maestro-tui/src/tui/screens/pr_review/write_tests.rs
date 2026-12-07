@@ -55,8 +55,17 @@ pub(super) fn press(screen: &mut PrReviewScreen, code: KeyCode) -> ScreenAction 
     screen.handle_input(&key_event(code), InputMode::Normal)
 }
 
+/// The detail of a maestro PR: a session has its number, so only the
+/// checks and the head commit gate the merge (#1608).
 fn detail(pr: PullRequest) -> PrReviewScreen {
     let mut screen = PrReviewScreen::new();
+    screen.set_sessions(vec![SessionLink {
+        issue_number: pr.number,
+        pr_number: Some(pr.number),
+        model: "opus".into(),
+        cost_usd: 0.0,
+        worktree: None,
+    }]);
     screen.set_prs(vec![pr.clone()]);
     screen.set_pr_detail(pr);
     screen
