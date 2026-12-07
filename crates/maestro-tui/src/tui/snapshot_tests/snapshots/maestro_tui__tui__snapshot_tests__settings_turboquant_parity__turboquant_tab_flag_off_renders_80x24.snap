@@ -1,5 +1,5 @@
 ---
-source: src/tui/snapshot_tests/settings_turboquant_parity.rs
+source: crates/maestro-tui/src/tui/snapshot_tests/settings_turboquant_parity.rs
 expression: "format!(\"{buf:?}\")"
 ---
 Buffer {
