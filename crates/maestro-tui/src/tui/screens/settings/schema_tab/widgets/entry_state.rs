@@ -8,6 +8,7 @@
 
 use crate::config::schema::{DefaultValue, FieldKind, FieldSchema};
 use crate::tui::screens::settings::SettingsField;
+use crate::tui::screens::settings::schema_tab::sync::is_empty_optional;
 use crate::tui::screens::settings::schema_tab::teams_bindings::collapse_team_bindings_into_array;
 use crate::tui::screens::settings::schema_tab::widgets::{DynamicMapWidget, DynamicRowsWidget};
 use crate::tui::widgets::{Dropdown, ListEditor, NumberStepper, TextField, Toggle, WidgetKind};
@@ -15,6 +16,12 @@ use crate::tui::widgets::{Dropdown, ListEditor, NumberStepper, TextField, Toggle
 pub struct EntryState {
     pub id: String,
     pub fields: Vec<SettingsField>,
+    /// Per field: the widget's built value when the key was absent from a
+    /// loaded entry, else `None`. Such a key stays absent on serialize
+    /// until the user changes the widget, so a no-edit sync keeps the
+    /// loaded config as it was (#1729). New entries (`existing == None`)
+    /// record nothing and keep writing their defaults.
+    absent_at_load: Vec<Option<toml::Value>>,
 }
 
 impl EntryState {
@@ -33,15 +40,23 @@ impl EntryState {
         let collapsed = collapse_team_bindings_into_array(section_path, existing);
         let existing = collapsed.as_ref().or(existing);
         let mut fields = Vec::with_capacity(entry_fields.len());
+        let mut absent_at_load = Vec::with_capacity(entry_fields.len());
         for fs in entry_fields {
             let label = label_for(section_path, &id, fs.key);
             let value = existing.and_then(|v| v.get(fs.key));
+            let widget = build_widget(label, fs, value);
+            let absent = existing.is_some() && value.is_none();
+            absent_at_load.push(absent.then(|| widget_value(&widget)));
             fields.push(SettingsField {
-                widget: build_widget(label, fs, value),
+                widget,
                 schema: None,
             });
         }
-        Self { id, fields }
+        Self {
+            id,
+            fields,
+            absent_at_load,
+        }
     }
 
     pub fn label_for(&self, section_path: &str, key: &str) -> String {
@@ -95,7 +110,12 @@ impl EntryState {
                 }
                 continue;
             }
-            table.insert(fs.key.to_string(), widget_value(&sf.widget));
+            let v = widget_value(&sf.widget);
+            let untouched_absent =
+                self.absent_at_load.get(idx).and_then(Option::as_ref) == Some(&v);
+            if !untouched_absent && !is_empty_optional(&fs.kind, &v) {
+                table.insert(fs.key.to_string(), v);
+            }
         }
         toml::Value::Table(table)
     }

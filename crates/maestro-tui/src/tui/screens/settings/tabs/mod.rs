@@ -201,4 +201,6 @@ fn sync_advanced_caveman(screen: &mut SettingsScreen) {
 }
 
 #[cfg(test)]
+mod optional_entry_tests;
+#[cfg(test)]
 mod optional_string_tests;
