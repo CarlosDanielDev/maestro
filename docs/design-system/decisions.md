@@ -22,6 +22,14 @@ first. One entry per decision.
 
 ---
 
+## 2026-12-07 — Budget box omits the "What happens" header when no threshold row fits
+
+- **What:** the Budget · this run panel draws its `What happens` header only when at least one threshold row fits under it (`inner.height >= 4`); in a short box it shows `Spent`, the bar and the first threshold row instead of an orphaned header.
+- **Why:** #1689 — at 80x24 the box was 5 rows tall: the header announced a list that was never shown.
+- **Section:** `§02.14 Usage` (Budget panel).
+- **Rejected:** giving the panel more rows at short sizes (steals rows from Spend by session and still cannot fit the whole list).
+- **Source:** `#1689`.
+
 ## 2026-12-07 — Release Notes opens on the newest release; empty `[Unreleased]` sections are dropped
 
 - **What:** the Release Notes screen opens scrolled to the first `## [x.y.z]` heading instead of the top of the file, and version sections whose body is only blank lines (an empty `[Unreleased]`) are not rendered at all. `Home` still jumps to the file start.
