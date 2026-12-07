@@ -1039,15 +1039,16 @@ fn handle_global_shortcuts(app: &mut App, key: &KeyEvent) -> bool {
         return true;
     }
 
-    // #1263: Ctrl+L opens the log drawer on any screen (`handle_key`
-    // closes it while shown). Under a modal the key goes to the modal.
+    // #1263: Ctrl+L opens the log drawer (`handle_key` closes it while
+    // shown); #1701: not where the Activity pane is drawn — there it toasts.
+    // Under a modal the key goes to the modal.
     if key.code == KeyCode::Char('l')
         && key.modifiers.contains(KeyModifiers::CONTROL)
         && !crate::tui::ui::log_drawer_blocked(app)
     {
-        // #1701: screens that draw the Activity pane have no drawer; the
+        // #1701: where the Activity pane is drawn there is no drawer; the
         // key still answers so it does not fall through to a screen action.
-        if crate::tui::ui::shows_log_pane(app) {
+        if crate::tui::ui::log_pane_visible(app) {
             app.push_toast(
                 Toast::new(
                     Severity::Info,

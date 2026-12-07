@@ -234,8 +234,28 @@ async fn ctrl_l_on_activity_screens_feedback() {
         let view = app
             .toasts
             .visible(Instant::now())
-            .expect("{mode:?}: Ctrl+L raises a toast");
+            .unwrap_or_else(|| panic!("{mode:?}: Ctrl+L raises a toast"));
         assert!(view.message.contains("already"), "{:?}", view.message);
+    }
+}
+
+/// #1701: with the Activity pane hidden (`d`), Home and Dashboard draw no
+/// log, so `Ctrl+L` must still open the drawer — otherwise the log is
+/// unreachable there.
+#[tokio::test]
+async fn ctrl_l_opens_drawer_when_activity_pane_hidden() {
+    for mode in [TuiMode::Landing, TuiMode::Dashboard] {
+        let mut app = log_app(mode);
+        app.show_activity_log = false;
+        let _ = handle_key(&mut app, ctrl_l()).await;
+        assert!(
+            app.activity_log.drawer_open,
+            "{mode:?}: Ctrl+L opens the drawer when the pane is hidden"
+        );
+        assert!(
+            crate::tui::ui::log_drawer_shown(&app),
+            "{mode:?}: the drawer is drawn when the pane is hidden"
+        );
     }
 }
 

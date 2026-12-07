@@ -36,6 +36,12 @@ fn shows_landing(app: &App) -> bool {
     }
 }
 
+/// #1701: the Activity pane is actually drawn: a pane screen with the pane
+/// not hidden by `d` (`show_activity_log`).
+pub(crate) fn log_pane_visible(app: &App) -> bool {
+    app.show_activity_log && shows_log_pane(app)
+}
+
 /// #1263: the Activity pane lives on Home and Dashboard only. A modal
 /// keeps the screen under it.
 pub(crate) fn shows_log_pane(app: &App) -> bool {
@@ -92,9 +98,9 @@ pub(crate) fn log_drawer_blocked(app: &App) -> bool {
 }
 
 /// The log drawer is open and on screen. #1701: never over a screen that
-/// already draws the Activity pane — the pane is the log there.
+/// is drawing the Activity pane — the pane is the log there.
 pub(crate) fn log_drawer_shown(app: &App) -> bool {
-    app.activity_log.drawer_open && !log_drawer_blocked(app) && !shows_log_pane(app)
+    app.activity_log.drawer_open && !log_drawer_blocked(app) && !log_pane_visible(app)
 }
 
 /// Rows for the Activity pane and the log drawer, from
@@ -176,7 +182,7 @@ pub fn draw(f: &mut Frame, app: &mut App) {
         return;
     }
 
-    let log_pane = app.show_activity_log && shows_log_pane(app);
+    let log_pane = log_pane_visible(app);
     let log_height = if !log_pane {
         0
     } else if shows_landing(app) && f.area().height < LANDING_COMPACT_LOG_BELOW_ROWS {
