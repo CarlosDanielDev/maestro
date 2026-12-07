@@ -215,15 +215,7 @@ fn run_with_default_providers_renders_only_those() {
     let cache = cache_root();
     let fs = FakeFs::default();
     let runner = make_runner(&repo, &cache, fs.clone()).with_default_providers(vec!["claude"]);
-    let outcome = runner.run(&default_args()).expect("run");
-    if let SyncOutcome::Wrote(paths) | SyncOutcome::DryRunPlanned(paths) = &outcome {
-        for p in paths {
-            assert!(
-                !p.to_string_lossy().contains("codex"),
-                "codex must not render when only claude is configured: {p:?}"
-            );
-        }
-    }
+    runner.run(&default_args()).expect("run");
     let snap = fs.snapshot();
     let codex_cache = cache.join("codex");
     assert!(
