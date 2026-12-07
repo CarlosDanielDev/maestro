@@ -36,15 +36,47 @@ fn screen_letter(c: char) -> bool {
     !registry::is_global(Chord::key(KeyCode::Char(c)))
 }
 
+/// Every screen letter whose own input handler pushes another screen from
+/// `start` (`dispatch_to_active_screen`, the step `handle_key` runs after
+/// the global keys). This reads the keys a screen hard-codes, such as `n`
+/// Release Notes, not only its tables.
+fn probed(start: TuiMode) -> Vec<(char, Dest)> {
+    use crate::tui::screen_dispatch::dispatch_to_active_screen;
+    use crate::tui::screens::ScreenAction;
+    use crossterm::event::{Event, KeyEvent, KeyModifiers};
+
+    let mut out = Vec::new();
+    for c in ('a'..='z').chain('A'..='Z').filter(|c| screen_letter(*c)) {
+        // A fresh app per key: `g` on the Dashboard opens Deps, which then
+        // takes every key.
+        let mut app = crate::tui::make_test_app("letters-1698-probe");
+        app.screen_state.home_screen = Some(super::HomeScreen::new(
+            super::ProjectInfo {
+                repo: "owner/repo".into(),
+                branch: "main".into(),
+                username: None,
+            },
+            vec![],
+            vec![],
+        ));
+        app.tui_mode = start;
+        let key = Event::Key(KeyEvent::new(KeyCode::Char(c), KeyModifiers::NONE));
+        if let Some(ScreenAction::Push(mode)) = dispatch_to_active_screen(&mut app, &key) {
+            out.push((c, Dest::Push(mode)));
+        }
+    }
+    out
+}
+
 fn home_letters() -> Vec<(char, Dest)> {
-    MENU_ITEMS
+    let menu = MENU_ITEMS
         .iter()
         .filter(|item| screen_letter(item.shortcut))
         .map(|item| {
             let LandingTarget::Push(mode) = item.target;
             (item.shortcut, Dest::Push(mode))
-        })
-        .collect()
+        });
+    menu.chain(probed(TuiMode::Landing)).collect()
 }
 
 fn dashboard_letters() -> Vec<(char, Dest)> {
@@ -68,6 +100,7 @@ fn dashboard_letters() -> Vec<(char, Dest)> {
     quick
         .chain(keys)
         .filter(|(c, _)| screen_letter(*c))
+        .chain(probed(TuiMode::Dashboard))
         .collect()
 }
 
@@ -77,13 +110,23 @@ fn letter_registry(
     dashboard: &[(char, Dest)],
 ) -> BTreeMap<char, (Vec<Dest>, Vec<Dest>)> {
     let mut map: BTreeMap<char, (Vec<Dest>, Vec<Dest>)> = BTreeMap::new();
+    let add = |v: &mut Vec<Dest>, d: Dest| {
+        if !v.contains(&d) {
+            v.push(d);
+        }
+    };
     for &(c, d) in home {
-        map.entry(c).or_default().0.push(d);
+        add(&mut map.entry(c).or_default().0, d);
     }
     for &(c, d) in dashboard {
-        map.entry(c).or_default().1.push(d);
+        add(&mut map.entry(c).or_default().1, d);
     }
     map
+}
+
+/// The same destinations, in any order.
+fn same(a: &[Dest], b: &[Dest]) -> bool {
+    a.len() == b.len() && a.iter().all(|d| b.contains(d))
 }
 
 /// Letters bound on both screens to different places and not excepted.
@@ -94,7 +137,7 @@ fn letter_conflicts(
 ) -> Vec<char> {
     letter_registry(home, dashboard)
         .into_iter()
-        .filter(|(_, (h, d))| !h.is_empty() && !d.is_empty() && h != d)
+        .filter(|(_, (h, d))| !h.is_empty() && !d.is_empty() && !same(h, d))
         .map(|(c, _)| c)
         .filter(|c| !exceptions.iter().any(|(e, _)| e == c))
         .collect()
