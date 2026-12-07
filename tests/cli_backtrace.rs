@@ -6,8 +6,8 @@
 //!
 //! - a user-facing error (`trust` refusing non-interactively) prints its
 //!   `Error:` message with NO anyhow `Stack backtrace`,
-//! - an internal error (config parse failure, which carries a cause chain)
-//!   keeps the backtrace.
+//! - a user error with a cause chain (malformed config) also prints no
+//!   backtrace; `MAESTRO_BACKTRACE=1` brings the backtrace back.
 //!
 //! Offline, hermetic (isolated HOME). Unix only (mirrors `e2e_run_once.rs`).
 #![cfg(unix)]
@@ -88,16 +88,15 @@ command = "./agent-stub"
     );
 }
 
-/// Internal errors keep the backtrace. Driven through the real binary: a
-/// config that fails to parse produces an anyhow error WITH a cause chain —
-/// the shape a genuine internal failure produces — so `main()` must keep
-/// rendering it with the backtrace under RUST_BACKTRACE=1.
+/// A user error that carries a cause chain (malformed maestro.toml wraps the
+/// toml error with `.with_context`) still prints one `Error:` line with its
+/// causes and NO backtrace (#1699 Expected: "plus cause chain").
 #[test]
-fn cli_internal_error_keeps_backtrace() {
+fn cli_user_error_with_cause_chain_has_no_backtrace() {
     let home = hermetic_home();
     let dir = home.path().join("ws");
     fs::create_dir_all(&dir).unwrap();
-    // Missing required `sessions` section → config parse error with a cause.
+    // Missing required `sessions` section → parse error wrapped with context.
     fs::write(
         dir.join("maestro.toml"),
         "[project]\nrepo = \"owner/repo\"\n",
@@ -106,17 +105,42 @@ fn cli_internal_error_keeps_backtrace() {
 
     let output = run_maestro(&dir, home.path(), &["trust"], &[]);
 
-    assert!(
-        !output.status.success(),
-        "internal error must exit non-zero"
-    );
+    assert!(!output.status.success(), "user error must exit non-zero");
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(
-        stderr.contains("parsing ./maestro.toml"),
-        "internal error message must survive: {stderr}"
+        stderr.contains("Error: parsing ./maestro.toml"),
+        "message must survive: {stderr}"
     );
     assert!(
+        stderr.contains("sessions"),
+        "the cause (missing `sessions`) must be printed: {stderr}"
+    );
+    assert!(
+        !stderr.contains("Stack backtrace"),
+        "user error with a cause chain must not print a backtrace: {stderr}"
+    );
+}
+
+/// Internal errors keep a way to get their backtrace: `MAESTRO_BACKTRACE=1`
+/// (on top of `RUST_BACKTRACE=1`) switches back to anyhow's full `Debug`
+/// rendering. Panics are untouched (the panic hook is not changed).
+#[test]
+fn cli_internal_error_keeps_backtrace() {
+    let home = hermetic_home();
+    let dir = home.path().join("ws");
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(
+        dir.join("maestro.toml"),
+        "[project]\nrepo = \"owner/repo\"\n",
+    )
+    .unwrap();
+
+    let output = run_maestro(&dir, home.path(), &["trust"], &[("MAESTRO_BACKTRACE", "1")]);
+
+    assert!(!output.status.success(), "error must exit non-zero");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
         stderr.contains("Stack backtrace"),
-        "internal error must keep the backtrace (RUST_BACKTRACE=1): {stderr}"
+        "MAESTRO_BACKTRACE=1 must keep the backtrace: {stderr}"
     );
 }
