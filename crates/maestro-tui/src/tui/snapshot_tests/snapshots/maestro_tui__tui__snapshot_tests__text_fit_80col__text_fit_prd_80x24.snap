@@ -1,12 +1,11 @@
 ---
 source: crates/maestro-tui/src/tui/snapshot_tests/text_fit_80col.rs
-assertion_line: 233
 expression: "draw(&mut prd_app(), 80, 24).backend()"
 ---
 " MAESTRO  0.33.1 │ ○ no agents │ $0.00 spent │ TQ:OFF                           "
 "  1 Home   2 Dashboard   3 Issues   4 Milestones   5 Roadmap   6 Stats   7 PRD  "
 "┌ 👋 Welcome to your PRD ──────────────────────────────────────────────────────┐" Hidden by multi-width symbols: [(3, " ")]
-"│Live document for your project. [Tab] switches pane, [j/k] moves rows, [n] add│"
+"│Live document for your project. [Tab] switches pane, [j/k] moves rows, [n] ad…│"
 "└──────────────────────────────────────────────────────────────────────────────┘"
 "┌ PRD — focus: Vision & Purpose ───────────────────────────────────────────────┐"
 "│ .maestro/prd.toml  ○ ○ ○ ○ ○ ○  0/6 complete                                 │"

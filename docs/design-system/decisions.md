@@ -1275,3 +1275,10 @@ first. One entry per decision.
 - **Rejected:** showing both keys on the row (`⏎/⌃S Launch`: wrong in Instructions, where `⏎` is a newline); keeping a dimmed launch key on the locked row (it names a key that does nothing).
 - **Source:** #1681.
 
+## 2026-12-07 — Roadmap, PRD, Settings and PR Review rows end with `…` at 80 columns, never a silent cut
+
+- **What:** (1) The Roadmap hint box uses the PRD `fit_hints`: it keeps the leading hints that fit and drops the rest whole (`… [/] filter label`, no `[a] filter`). (2) The PRD welcome line ends with `…` (`screens::landing::draw::ellipsize`). (3) `draw_schema_help` fits the Settings help line with `ds::fit::ellipsize_line`, so a clipped help ends with `…`; this replaces the 2026-12-07 #1700 note "cut at the pane edge". (4) A PR Review list row still cuts the title first (#1692); a row too wide even then (a very long author) ends with `…`. Snapshots updated: Roadmap (4), PRD (2), Settings help rows (7), `settings_screen_no_activity_pane`.
+- **Why:** #1688. At 80 columns these rows were cut mid-word with no mark (`[a] filter`, `[n] add`, `Maximum simultaneous heavy`), against the #1399 rule "no text cut without `…`".
+- **Section:** `§02` Roadmap and PRD hint rows, Settings schema row help line (#1278), `§02.12` Review PRs list row.
+- **Rejected:** wrapping the hint and help lines (changes box and row heights on every screen); shorter hint words per width (a second hint list to keep in sync with the keymap); an `…` on the Roadmap hint row (it cuts a key mid-word; dropping whole hints matches the PRD row from #1399).
+- **Source:** #1688.

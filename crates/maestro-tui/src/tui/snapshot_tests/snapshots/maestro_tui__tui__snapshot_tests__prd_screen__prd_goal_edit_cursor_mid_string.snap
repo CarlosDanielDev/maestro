@@ -6,7 +6,7 @@ cursor: (62, 10)
 " MAESTRO  0.33.1 │ ○ no agents │ $0.00 spent │ TQ:OFF                                                                   "
 "  1 Home   2 Dashboard   3 Issues   4 Milestones   5 Roadmap   6 Stats   7 PRD                                   ? help "
 "┌ 👋 Welcome to your PRD ──────────────────────────────────────────────────────────────────────────────────────────────┐" Hidden by multi-width symbols: [(3, " ")]
-"│Live document for your project. [Tab] switches pane, [j/k] moves rows, [n] adds items, [y] syncs, [s] saves, [Esc] exi│"
+"│Live document for your project. [Tab] switches pane, [j/k] moves rows, [n] adds items, [y] syncs, [s] saves, [Esc] ex…│"
 "└──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘"
 "┌ PRD — focus: Goals ──────────────────────────────────────────────────────────────────────────────────────────────────┐"
 "│ .maestro/prd.toml  ○ ! ○ ○ ○ ○  0/6 complete                                                                         │"
