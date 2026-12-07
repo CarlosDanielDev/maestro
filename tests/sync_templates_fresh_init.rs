@@ -108,3 +108,76 @@ fn sync_templates_missing_skill_error_names_provider() {
         "path is not repeated: {line}"
     );
 }
+
+/// The single non-empty stderr line of a failed run.
+fn one_error_line(out: &Output) -> String {
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(!out.status.success(), "run must fail: {stderr}");
+    let lines: Vec<&str> = stderr.lines().filter(|l| !l.trim().is_empty()).collect();
+    assert_eq!(lines.len(), 1, "error must be one line:\n{stderr}");
+    lines[0].to_string()
+}
+
+#[test]
+fn sync_templates_reads_agents_from_dot_maestro_config() {
+    let (proj, home) = fresh_project();
+    enable_codex(proj.path());
+    std::fs::rename(
+        proj.path().join("maestro.toml"),
+        proj.path().join(".maestro/config.toml"),
+    )
+    .expect("move config to .maestro/config.toml");
+    let out = maestro(proj.path(), home.path(), &["sync-templates", "--dry-run"]);
+    let line = one_error_line(&out);
+    assert!(
+        line.contains("provider `codex`"),
+        "codex enabled in .maestro/config.toml must be selected: {line}"
+    );
+}
+
+#[test]
+fn sync_templates_invalid_config_is_reported() {
+    let (proj, home) = fresh_project();
+    std::fs::write(proj.path().join("maestro.toml"), "[agents\nkind = 1\n")
+        .expect("write broken maestro.toml");
+    let out = maestro(proj.path(), home.path(), &["sync-templates", "--dry-run"]);
+    let line = one_error_line(&out);
+    assert!(
+        line.contains("maestro.toml"),
+        "names the config file: {line}"
+    );
+    assert!(line.contains("expected"), "keeps the parse message: {line}");
+}
+
+#[test]
+fn sync_templates_all_agents_disabled_is_reported() {
+    let (proj, home) = fresh_project();
+    let path = proj.path().join("maestro.toml");
+    let toml = std::fs::read_to_string(&path).expect("read maestro.toml");
+    let toml = toml.replacen(
+        "[agents.claude]\nkind = \"claude\"\nenabled = true\n",
+        "[agents.claude]\nkind = \"claude\"\nenabled = false\n",
+        1,
+    );
+    assert!(toml.contains("enabled = false"), "fixture edit applied");
+    std::fs::write(&path, toml).expect("write maestro.toml");
+    // Not a silent empty render: the config itself is rejected.
+    let out = maestro(proj.path(), home.path(), &["sync-templates", "--dry-run"]);
+    let line = one_error_line(&out);
+    assert!(line.contains("disabled"), "says what is wrong: {line}");
+}
+
+#[test]
+fn sync_templates_missing_skill_hint_names_agent_table() {
+    let (proj, home) = fresh_project();
+    let path = proj.path().join("maestro.toml");
+    let mut toml = std::fs::read_to_string(&path).expect("read maestro.toml");
+    toml.push_str("\n[agents.reviewer]\nkind = \"codex\"\n");
+    std::fs::write(&path, toml).expect("write maestro.toml");
+    let out = maestro(proj.path(), home.path(), &["sync-templates", "--dry-run"]);
+    let line = one_error_line(&out);
+    assert!(
+        line.contains("[agents.reviewer]"),
+        "hint names the table to disable: {line}"
+    );
+}

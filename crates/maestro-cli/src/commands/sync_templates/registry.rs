@@ -36,6 +36,25 @@ pub fn configured_provider_ids(agents: &AgentsConfig) -> Vec<&'static str> {
         .collect()
 }
 
+/// Hint for a missing skill file: name the enabled `[agents.<name>]`
+/// tables of that provider's kind, so the user knows what to disable.
+pub fn missing_skill_hint(agents: Option<&AgentsConfig>, provider: &str) -> String {
+    let tables: Vec<String> = agents
+        .into_iter()
+        .flat_map(|a| a.entries.iter())
+        .filter(|(_, a)| a.enabled && a.kind.as_str() == provider)
+        .map(|(name, _)| format!("[agents.{name}]"))
+        .collect();
+    if tables.is_empty() {
+        "add the skill file, or render another provider with `--provider <id>`".to_string()
+    } else {
+        format!(
+            "add the skill file, or disable {} in the maestro config",
+            tables.join(", ")
+        )
+    }
+}
+
 pub struct ProviderEntry {
     pub id: &'static str,
     pub rules: fn() -> &'static dyn TemplateProviderRules,
@@ -140,6 +159,16 @@ mod tests {
             vec!["claude"],
             "no [agents] table matches resolve_agent's builtin claude default"
         );
+    }
+
+    #[test]
+    fn missing_skill_hint_names_the_agents_tables_of_that_kind() {
+        let agents: AgentsConfig =
+            toml::from_str("[reviewer]\nkind = \"codex\"\n").expect("parse agents config");
+        let hint = super::missing_skill_hint(Some(&agents), "codex");
+        assert!(hint.contains("[agents.reviewer]"), "{hint}");
+        let hint = super::missing_skill_hint(None, "codex");
+        assert!(hint.contains("--provider"), "{hint}");
     }
 
     #[test]

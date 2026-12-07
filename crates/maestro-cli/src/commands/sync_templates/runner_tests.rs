@@ -214,7 +214,7 @@ fn run_with_default_providers_renders_only_those() {
     let repo = repo_root();
     let cache = cache_root();
     let fs = FakeFs::default();
-    let runner = make_runner(&repo, &cache, fs.clone()).with_default_providers(vec!["claude"]);
+    let runner = make_runner(&repo, &cache, fs.clone()).with_agents(Default::default());
     runner.run(&default_args()).expect("run");
     let snap = fs.snapshot();
     let codex_cache = cache.join("codex");

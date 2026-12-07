@@ -19,7 +19,10 @@ use super::banner::with_banner;
 use super::diff::line_diff;
 use super::golden_rules::{self, GoldenRulesError};
 use super::lockfile::{FileEntry, Lockfile, sha256_hex};
-use super::registry::{COMMANDS, PROVIDERS, ProviderEntry, entries_for};
+use super::registry::{
+    COMMANDS, PROVIDERS, ProviderEntry, configured_provider_ids, entries_for, missing_skill_hint,
+};
+use maestro_core::config::AgentsConfig;
 
 const LOCKFILE_RELPATH: &str = ".maestro/templates.lock";
 const TEMPLATES_ROOT: &str = ".maestro/templates";
@@ -33,14 +36,12 @@ pub enum SyncTemplatesError {
         #[source]
         source: Box<TemplateError>,
     },
-    #[error(
-        "provider `{provider}` needs `{}` to render `{command}`; hint: add the skill file, or disable `{provider}` in [agents] of maestro.toml",
-        path.display()
-    )]
+    #[error("provider `{provider}` needs `{}` to render `{command}`; hint: {hint}", path.display())]
     MissingSkill {
         provider: String,
         command: String,
         path: PathBuf,
+        hint: String,
     },
     #[error("unknown provider `{0}` (known: claude, codex, opencode, qwen, ollama, minimax)")]
     UnknownProvider(String),
@@ -116,10 +117,9 @@ pub struct SyncRunner<'a> {
     repo_root: &'a Path,
     cache_root: &'a Path,
     fs: Box<dyn SyncFs + 'a>,
-    /// Implicit selection when `--provider` is absent: ids enabled in
-    /// `[agents]`. `None` means every registered provider — only tests
-    /// construct the runner without a config.
-    default_providers: Option<Vec<&'static str>>,
+    /// `[agents]`: the selection when `--provider` is absent. `None` (tests
+    /// only) means every registered provider.
+    agents: Option<AgentsConfig>,
 }
 
 impl<'a> SyncRunner<'a> {
@@ -128,14 +128,13 @@ impl<'a> SyncRunner<'a> {
             repo_root,
             cache_root,
             fs: Box::new(RealFs),
-            default_providers: None,
+            agents: None,
         }
     }
 
-    /// Restrict the implicit (no `--provider`) selection to these provider
-    /// ids — the ones enabled in `[agents]`.
-    pub fn with_default_providers(mut self, ids: Vec<&'static str>) -> Self {
-        self.default_providers = Some(ids);
+    /// Without `--provider`, render only the providers enabled in `[agents]`.
+    pub fn with_agents(mut self, agents: AgentsConfig) -> Self {
+        self.agents = Some(agents);
         self
     }
 
@@ -145,7 +144,7 @@ impl<'a> SyncRunner<'a> {
             repo_root,
             cache_root,
             fs,
-            default_providers: None,
+            agents: None,
         }
     }
 
@@ -157,11 +156,11 @@ impl<'a> SyncRunner<'a> {
         }
 
         let mut plans = Vec::new();
-        match (args.provider.as_deref(), &self.default_providers) {
+        match (args.provider.as_deref(), &self.agents) {
             (Some(filter), _) => plans.extend(self.build_plans(Some(filter))?),
             (None, None) => plans.extend(self.build_plans(None)?),
-            (None, Some(ids)) => {
-                for id in ids {
+            (None, Some(agents)) => {
+                for id in configured_provider_ids(agents) {
                     plans.extend(self.build_plans(Some(id))?);
                 }
             }
@@ -216,7 +215,7 @@ impl<'a> SyncRunner<'a> {
             }
             for command in COMMANDS {
                 let rendered = render_command_for_rules(&templates_root, rules, command)
-                    .map_err(|e| render_error(entry.id, command, e))?;
+                    .map_err(|e| render_error(entry.id, command, e, self.agents.as_ref()))?;
                 let content = with_banner(&rendered, command);
                 let target = self.resolve_target(entry, rules, command);
                 plans.push(RenderPlan {
@@ -318,15 +317,20 @@ impl<'a> SyncRunner<'a> {
     }
 }
 
-/// Map a render failure; a missing `.claude/skills/<name>/SKILL.md` gets its
-/// own one-line error naming the provider and file (#1683).
-fn render_error(provider: &str, command: &str, e: TemplateError) -> SyncTemplatesError {
+/// Map a render failure; a missing skill file gets the one-line `MissingSkill`.
+fn render_error(
+    provider: &str,
+    command: &str,
+    e: TemplateError,
+    agents: Option<&AgentsConfig>,
+) -> SyncTemplatesError {
     match e {
         TemplateError::FileMissing { path } if path.starts_with(".claude/skills") => {
             SyncTemplatesError::MissingSkill {
                 provider: provider.to_string(),
                 command: command.to_string(),
                 path,
+                hint: missing_skill_hint(agents, provider),
             }
         }
         e => SyncTemplatesError::Render {
