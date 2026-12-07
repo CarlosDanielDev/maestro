@@ -310,3 +310,60 @@ fn scan_orphans_errors_when_git_worktree_list_fails() {
     );
     assert!(x.exists(), "the scan never touches the directory");
 }
+
+/// #1746: `maestro clean` saves an orphan's uncommitted files as a local
+/// WIP commit and reports the line it prints, with the push command.
+#[test]
+fn orphan_cleanup_reports_what_it_saved_locally() {
+    let (_tmp, repo, orphan) = repo_with_worktree();
+    std::fs::write(orphan.path.join("work.txt"), "agent work\n").expect("write");
+
+    let report = CleanupManager::new(&repo)
+        .remove_orphans(std::slice::from_ref(&orphan))
+        .expect("cleanup");
+
+    let line = "saved 1 uncommitted file locally on maestro/issue-7, not pushed \
+                — run `git push -u origin maestro/issue-7` to share";
+    assert_eq!(report.saved, vec![line.to_string()]);
+    assert_eq!(report.removed, 1);
+    assert!(
+        branch_exists(&repo, "maestro/issue-7"),
+        "the WIP branch is kept"
+    );
+}
+
+/// #1746 judge round 2: an orphan whose uncommitted files cannot be
+/// committed (a pre-commit hook refuses) stays on disk, and `maestro clean`
+/// gets the "kept worktree …: could not save (…)" line to print.
+#[test]
+fn orphan_cleanup_reports_a_worktree_it_could_not_save() {
+    let (tmp, repo, orphan) = repo_with_worktree();
+    let hooks = tmp.path().join("refuse-hooks");
+    std::fs::create_dir(&hooks).expect("mkdir hooks");
+    let hook = hooks.join("pre-commit");
+    std::fs::write(&hook, "#!/bin/sh\nexit 1\n").expect("hook");
+    let chmod = Command::new("chmod")
+        .arg("+x")
+        .arg(&hook)
+        .status()
+        .expect("chmod");
+    assert!(chmod.success());
+    git(
+        &repo,
+        &["config", "core.hooksPath", hooks.to_str().expect("utf-8")],
+    );
+    std::fs::write(orphan.path.join("work.txt"), "agent work\n").expect("write");
+
+    let report = CleanupManager::new(&repo)
+        .remove_orphans(std::slice::from_ref(&orphan))
+        .expect("cleanup");
+
+    assert_eq!(report.removed, 0);
+    let canon = orphan.path.canonicalize().expect("still there");
+    let start = format!("kept worktree {}: could not save (", canon.display());
+    assert!(
+        report.refused.len() == 1 && report.refused[0].starts_with(&start),
+        "{:?}",
+        report.refused
+    );
+}

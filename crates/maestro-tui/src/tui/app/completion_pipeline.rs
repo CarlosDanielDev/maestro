@@ -290,6 +290,8 @@ impl App {
                 self.progress_tracker.remove(id);
             }
         }
+        // #1746: Kill finalizes outside this sweep; its notices land here.
+        self.log_wip_notices();
 
         // Medium tier: work assigner tick (every ~10s)
         let work_tick_interval = self

@@ -11,4 +11,5 @@ pub mod run_ledger;
 pub mod run_plan;
 pub mod types;
 pub mod unique_commits;
+pub mod wip_save;
 pub mod worktree_teardown;

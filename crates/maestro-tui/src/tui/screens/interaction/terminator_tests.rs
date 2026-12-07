@@ -16,6 +16,7 @@ use super::view_state::CloseReason;
 use crate::session::interaction::{TurnRecord, TurnRole};
 use crate::tui::activity_log::LogLevel;
 use crate::tui::screens::ScreenAction;
+use crate::work::wip_save::WipSave;
 use crate::work::worktree_teardown::TeardownError;
 use crossterm::event::KeyCode;
 use std::path::PathBuf;
@@ -140,7 +141,11 @@ fn quit_teardown_wipes_once_and_terminates_userquit() {
             .content
             .contains("worktree removed at /tmp/maestro/issue-42")
     );
-    assert!(sys[1].content.contains("branch feat/issue-42 deleted"));
+    assert!(
+        sys[1]
+            .content
+            .contains("branch feat/issue-42 deleted unless it has its own commits")
+    );
 }
 
 // ── RC4 (2026-06-14) → #1293: quit must not silently discard unpushed work ──
@@ -255,12 +260,71 @@ fn quit_teardown_failure_keeps_worktree_and_surfaces_error() {
     );
 }
 
+// ── #1746: quit never destroys unsaved work, and says what it did ──────────
+
+#[test]
+fn quit_teardown_reports_uncommitted_files_saved_as_wip() {
+    let teardown = Rc::new(MockTeardown::saving(2));
+    let mut screen = wired_screen(Rc::clone(&teardown), FakeClock::new());
+
+    screen.begin_quit_teardown();
+    let action = resolve_teardown(&mut screen, &teardown);
+
+    let saved = "saved 2 uncommitted files locally on feat/issue-42, not pushed \
+                 — run `git push -u origin feat/issue-42` to share";
+    let sys = system_turns(&screen);
+    assert!(
+        sys.iter().any(|t| t.content == saved),
+        "an in-screen System turn says what was saved"
+    );
+    assert!(
+        sys.iter().any(|t| t
+            .content
+            .ends_with("branch feat/issue-42 kept with the WIP commit")),
+        "the branch holding the WIP commit is kept"
+    );
+    match action {
+        Some(ScreenAction::LogActivity { message, level, .. }) => {
+            assert!(message.contains(saved), "activity log: {message}");
+            assert_eq!(level, LogLevel::Info);
+        }
+        other => panic!("expected LogActivity, got {other:?}"),
+    }
+}
+
+#[test]
+fn quit_teardown_that_cannot_save_never_suggests_removing_the_worktree() {
+    let err = TeardownError::Unsaved {
+        path: PathBuf::from("/tmp/maestro/issue-42"),
+        reason: "git push failed".into(),
+    };
+    let teardown = Rc::new(MockTeardown::failing(err));
+    let mut screen = wired_screen(Rc::clone(&teardown), FakeClock::new());
+
+    screen.begin_quit_teardown();
+    let _ = resolve_teardown(&mut screen, &teardown);
+
+    let sys = system_turns(&screen);
+    let last = sys.last().expect("a System turn");
+    assert!(
+        last.content
+            .contains("kept worktree /tmp/maestro/issue-42: could not save (git push failed)"),
+        "got {:?}",
+        last.content
+    );
+    assert!(
+        !last.content.contains("git worktree remove"),
+        "removing it would destroy the unsaved work: {:?}",
+        last.content
+    );
+}
+
 #[test]
 fn stale_teardown_result_is_ignored() {
     let teardown = Rc::new(MockTeardown::ok());
     let mut screen = wired_screen(Rc::clone(&teardown), FakeClock::new());
 
-    let action = screen.apply_teardown_result(Ok(()));
+    let action = screen.apply_teardown_result(Ok(WipSave::Clean));
 
     assert!(matches!(action, ScreenAction::None));
     assert!(

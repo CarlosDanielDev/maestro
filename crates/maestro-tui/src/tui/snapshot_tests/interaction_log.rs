@@ -78,7 +78,7 @@ fn interaction_lifecycle_log_sequence_full_session() {
         "#42 resumed",
         "#42 PR #7 linked; session stays open",
         "#42 closing (reason: UserQuit); wiping worktree",
-        "#42 worktree removed at /tmp/maestro/issue-42; branch deleted",
+        "#42 worktree removed at /tmp/maestro/issue-42; branch deleted unless it has its own commits",
     ] {
         assert!(
             rendered.contains(needle),

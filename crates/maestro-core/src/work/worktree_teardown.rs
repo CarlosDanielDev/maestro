@@ -5,7 +5,7 @@
 //! wires into the UI lifecycle; this module exposes it and tests it in
 //! isolation — there is **no** automatic invocation here.
 //!
-//! Two non-negotiable safety properties:
+//! Three non-negotiable safety properties:
 //!
 //! 1. **Sanity-gated.** The worktree path must canonicalize to a location under
 //!    the configured `worktree_root`. A root of `/` or `$HOME` is refused
@@ -14,6 +14,10 @@
 //! 2. **Idempotent.** The terminator may fire twice across crashes, so a
 //!    missing path, an already-removed worktree, or a missing branch are all
 //!    treated as success, not error.
+//! 3. **Never loses work (#1746).** Uncommitted files become a local WIP
+//!    commit before the worktree goes, and a branch holding commits no
+//!    other ref has is never deleted. Nothing is pushed. A failed commit
+//!    keeps the worktree (`Unsaved`) — see [`super::wip_save`].
 
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -22,6 +26,7 @@ use std::time::Duration;
 
 use super::git_within::{GIT_COUNT_TIMEOUT, output_within};
 use super::unique_commits::unique_commit_count;
+use super::wip_save::{WipSave, save_before_remove};
 
 /// Typed failure modes for [`wipe_worktree`]. No path here ever panics; every
 /// fallible step maps to one of these variants.
@@ -55,18 +60,27 @@ pub enum TeardownError {
     /// `worktree_root` resolved to `/` or `$HOME` — refused as a misconfiguration.
     #[error("refusing to operate on unsafe worktree root: {}", _0.display())]
     UnsafeRoot(PathBuf),
+
+    /// The worktree holds work that exists nowhere else and saving it
+    /// failed, so it was not removed (#1746).
+    #[error("kept worktree {}: could not save ({reason})", path.display())]
+    Unsaved { path: PathBuf, reason: String },
 }
 
 /// Remove the worktree at `path` and delete `branch`, refusing to act unless
-/// `path` canonicalizes safely under `worktree_root`. Idempotent: a second call
-/// after the worktree is gone returns `Ok(())`.
+/// `path` canonicalizes safely under `worktree_root`. Uncommitted files are
+/// committed locally as WIP first, or the worktree is kept; `branch` is
+/// kept when it holds commits no other ref has (#1746, never pushed).
+/// Idempotent: a second call after the worktree is gone returns
+/// `Ok(WipSave::Clean)`.
 pub fn wipe_worktree(
     issue_number: u64,
     path: &Path,
     branch: &str,
     worktree_root: &Path,
-) -> Result<(), TeardownError> {
-    wipe(issue_number, path, branch, worktree_root, false)
+) -> Result<WipSave, TeardownError> {
+    // #1746: a branch with local-only commits is never deleted.
+    wipe(issue_number, path, branch, worktree_root, true)
 }
 
 /// How many commits only `branch` holds (`None`: unknown), read from a
@@ -85,7 +99,7 @@ pub(super) fn wipe(
     branch: &str,
     worktree_root: &Path,
     keep_unpushed: bool,
-) -> Result<(), TeardownError> {
+) -> Result<WipSave, TeardownError> {
     let count: CountUnique = &unique_commit_count;
     let keep = keep_unpushed.then_some(count);
     wipe_counting(
@@ -109,7 +123,7 @@ fn wipe_counting(
     worktree_root: &Path,
     keep_unpushed: Option<CountUnique>,
     missing: IsMissing,
-) -> Result<(), TeardownError> {
+) -> Result<WipSave, TeardownError> {
     // Lifecycle span (#742): every git call below runs inside it, and the
     // outcome is recorded before return.
     let span = tracing::info_span!(
@@ -136,21 +150,23 @@ fn wipe_counting(
             // delete — it may have survived a partial earlier teardown.
             tracing::warn!(issue_number, path = %path.display(), "worktree path already absent; skipping remove");
             delete_branch(worktree_root, branch, keep_unpushed, missing)?;
-            Ok(())
+            Ok(WipSave::Clean)
         }
         Some(canon_path) => {
+            // #1746: never remove work that exists nowhere else.
+            let saved = save_before_remove(issue_number, &canon_path)?;
             run_git_worktree_remove(worktree_root, &canon_path)?;
             delete_branch(worktree_root, branch, keep_unpushed, missing)?;
             if canon_path.exists() {
                 return Err(TeardownError::PathStillExists(canon_path));
             }
-            Ok(())
+            Ok(saved)
         }
     })();
     span.record(
         "outcome",
         match &result {
-            Ok(()) => "ok",
+            Ok(_) => "ok",
             Err(_) => "failed",
         },
     );

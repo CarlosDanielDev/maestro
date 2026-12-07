@@ -132,9 +132,10 @@ impl App {
     /// #1456: what Kill does to the session's work, read from the real
     /// teardown. A Killed session is finalized on the next tick, and
     /// `pool.finalize` keeps the worktree only for FailedGates and Errored,
-    /// so its worktree (`git worktree remove --force`) goes, and its
-    /// uncommitted files with it. #1469: the local branch is deleted only
-    /// when it holds no unpushed commit; otherwise it is kept.
+    /// so its worktree (`git worktree remove --force`) goes. #1746: its
+    /// uncommitted files become a local WIP commit first (never pushed).
+    /// #1469: the local branch is deleted only when it holds no unpushed
+    /// commit (a WIP commit is one); otherwise it is kept.
     /// `uncommitted` is [`Self::uncommitted_files`] and `unpushed`
     /// [`Self::unpushed_commits`]; `None` reads "unknown", never "nothing".
     pub(crate) fn kill_teardown_rows(
@@ -186,8 +187,20 @@ impl App {
             Some(branch) => format!("branch {branch}"),
             None => "its branch".to_string(),
         };
+        // #1746: uncommitted files become a local WIP commit, which keeps
+        // the branch. An unknown count may hide files, so it keeps it too.
+        let files = uncommitted.map(|l| l.uncommitted);
         rows.extend(match unpushed {
-            Some(0) => vec![("gone".into(), format!("the worktree and {branch}"))],
+            Some(0) if files == Some(0) => {
+                vec![("gone".into(), format!("the worktree and {branch}"))]
+            }
+            Some(0) => {
+                let wip = if files.is_some() { "the" } else { "any" };
+                vec![
+                    ("gone".into(), "the worktree".into()),
+                    ("kept".into(), format!("{branch}, with {wip} WIP commit")),
+                ]
+            }
             Some(n) => {
                 let s = if n == 1 { "" } else { "s" };
                 let kept = format!("{branch}, {n} unpushed commit{s}");
@@ -204,20 +217,23 @@ impl App {
                 ]
             }
         });
-        let turn = if no_turn {
-            ""
-        } else {
-            ", the turn in progress"
+        // #1746: teardown commits uncommitted files locally as WIP, never
+        // pushed (or keeps the worktree), so they are kept, not lost.
+        // An unknown count is saved like a known one; if git cannot read
+        // the worktree the save fails and the worktree stays.
+        let saved = match files {
+            Some(0) => None,
+            Some(1) => Some("1 uncommitted file, saved locally, not pushed".to_string()),
+            Some(n) => Some(format!("{n} uncommitted files, saved locally, not pushed")),
+            None => Some("any uncommitted files (count unknown), saved locally".to_string()),
         };
-        let lost = match uncommitted.map(|l| l.uncommitted) {
-            Some(0) if no_turn => "nothing uncommitted".to_string(),
-            Some(0) => "the turn in progress".to_string(),
-            Some(1) => format!("1 uncommitted file{turn}"),
-            Some(n) => format!("{n} uncommitted files{turn}"),
-            None if no_turn => "uncommitted files (count unknown)".to_string(),
-            None => "uncommitted files (count unknown), turn in progress".to_string(),
+        let lost = match (&saved, no_turn) {
+            (None, true) => "nothing uncommitted",
+            (_, true) => "nothing",
+            (_, false) => "the turn in progress",
         };
-        rows.push(("lost".into(), lost));
+        rows.extend(saved.map(|text| ("kept".into(), text)));
+        rows.push(("lost".into(), lost.into()));
         // #1471: teardown deletes git-ignored files too. Their own row, so
         // build output (`target/`, one entry per folder) never reads as
         // lost work.

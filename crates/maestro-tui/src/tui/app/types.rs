@@ -617,7 +617,7 @@ pub enum TuiDataEvent {
     /// screen sanitizes at ingestion.
     InteractionTeardownResult {
         issue_number: u64,
-        result: Result<(), String>,
+        result: Result<crate::work::wip_save::WipSave, String>,
     },
     /// The Code health scan finished (#1276).
     CodeHealthScanned(anyhow::Result<crate::sanitize::ScanResult>),

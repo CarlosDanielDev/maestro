@@ -14,6 +14,9 @@ use crate::session::transition::TransitionReason;
 use crate::session::types::{Session, SessionStatus};
 use crate::session::worktree::{GitWorktreeManager, WorktreeManager};
 
+#[path = "pool_wip_tests.rs"]
+mod wip;
+
 fn git(dir: &Path, args: &[&str]) -> bool {
     std::process::Command::new("git")
         .args(args)

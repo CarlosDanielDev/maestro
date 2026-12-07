@@ -168,10 +168,14 @@ impl super::InteractionScreen {
             // Labels fit the dialog's 6-column label slot ("deleted" does not).
             rows.push(("lost".into(), "worktree".into()));
             rows.push((String::new(), fit_tail(&path, ROW_TEXT_COLS)));
+            // #1746: uncommitted files become a local WIP commit (never
+            // pushed), and a branch with commits of its own is kept.
             if !self.branch.is_empty() {
-                rows.push(("lost".into(), format!("local branch {}", self.branch)));
+                let branch = format!("local branch {} if it has new commits", self.branch);
+                rows.push(("kept".into(), branch));
             }
-            rows.push(("lost".into(), "unpushed commits, uncommitted files".into()));
+            let saved = "uncommitted files, as a local WIP commit, not pushed";
+            rows.push(("kept".into(), saved.into()));
         }
         rows.push(match self.view.pr_linked {
             Some(pr) => ("kept".into(), format!("PR #{pr} and its remote branch")),

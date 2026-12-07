@@ -40,9 +40,12 @@ fn repo() -> TempDir {
         &["config", "user.email", "ci@example.com"],
         &["config", "user.name", "CI"],
         &["commit", "-q", "--allow-empty", "-m", "init"],
+        &["init", "-q", "--bare", ".git/origin.git"], // #1746: proves nothing is pushed
     ] {
         assert!(git(repo.path(), args), "git {args:?}");
     }
+    let origin = repo.path().join(".git/origin.git").display().to_string();
+    assert!(git(repo.path(), &["remote", "add", "origin", &origin]));
     repo
 }
 
@@ -93,12 +96,14 @@ async fn kill_dialog_tells_the_truth_about_worktrees() {
     assert!(matches!(app.tui_mode, TuiMode::ConfirmKill(_)));
     let out = draw(&mut app);
     assert!(
-        out.contains("gone   the worktree and branch maestro/issue-1456"),
-        "the dialog names what Kill deletes:\n{out}"
+        out.contains("gone   the worktree "),
+        "Kill deletes it:\n{out}"
     );
     assert!(
-        out.contains("lost   1 uncommitted file, the turn in progress"),
-        "the uncommitted file is listed as lost:\n{out}"
+        out.contains("kept   branch maestro/issue-1456, with the WIP commit")
+            && out.contains("kept   1 uncommitted file, saved locally, not pushed")
+            && out.contains("lost   the turn in progress"),
+        "#1746: the uncommitted file is saved locally, not lost:\n{out}"
     );
     assert!(
         !out.contains("kept   the worktree"),
@@ -115,13 +120,10 @@ async fn kill_dialog_tells_the_truth_about_worktrees() {
 
     // What the dialog said is what happened.
     assert!(!worktree.exists(), "the worktree is deleted");
-    assert!(
-        !git(
-            repo.path(),
-            &["rev-parse", "--verify", "-q", "maestro/issue-1456"]
-        ),
-        "the local branch, with no commit of its own, is deleted"
-    );
+    let wip = ["cat-file", "-e", "maestro/issue-1456:work.txt"];
+    assert!(git(repo.path(), &wip), "kept on the branch");
+    let origin = ["ls-remote", "--exit-code", "origin", "maestro/issue-1456"];
+    assert!(!git(repo.path(), &origin), "#1746: nothing is pushed");
 }
 
 /// A clean worktree has nothing uncommitted to lose: no count is shown.
@@ -137,8 +139,8 @@ async fn kill_dialog_on_a_clean_worktree_counts_no_files() {
     assert!(out.contains("gone   the worktree"), "{out}");
 }
 
-/// Git cannot read the worktree (the path is gone): the dialog still warns,
-/// with the count unknown, and never says nothing is lost.
+/// Git cannot read the worktree (the path is gone): the count is unknown.
+/// #1746: any such files are saved locally, or the worktree stays.
 #[tokio::test]
 async fn kill_dialog_with_an_unreadable_worktree_says_unknown() {
     let repo = repo();
@@ -150,7 +152,8 @@ async fn kill_dialog_with_an_unreadable_worktree_says_unknown() {
     press(&mut app, KeyCode::Char('X')).await;
     let out = draw(&mut app);
     assert!(
-        out.contains("lost   uncommitted files (count unknown), turn in progress"),
+        out.contains("kept   any uncommitted files (count unknown), saved locally")
+            && out.contains("lost   the turn in progress"),
         "{out}"
     );
     assert!(out.contains("gone   the worktree"), "{out}");
@@ -276,7 +279,7 @@ async fn kill_count_times_out() {
     assert!(matches!(app.tui_mode, TuiMode::ConfirmKill(_)));
     let out = draw(&mut app);
     assert!(
-        out.contains("lost   uncommitted files (count unknown), turn in progress"),
+        out.contains("kept   any uncommitted files (count unknown), saved locally"),
         "a git that does not answer reads unknown, never nothing:\n{out}"
     );
 }
@@ -304,7 +307,7 @@ async fn kill_count_includes_ignored_files() {
     assert!(matches!(app.tui_mode, TuiMode::ConfirmKill(_)));
     let out = draw(&mut app);
     assert!(
-        out.contains("lost   2 uncommitted files, the turn in progress"),
+        out.contains("kept   2 uncommitted files, saved locally, not pushed"),
         "untracked files count one per file, ignored ones not among them:\n{out}"
     );
     assert!(
