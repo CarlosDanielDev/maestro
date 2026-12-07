@@ -22,6 +22,14 @@ first. One entry per decision.
 
 ---
 
+## 2026-12-07 — Budget box omits the "What happens" header when no threshold row fits
+
+- **What:** the Budget · this run panel draws its `What happens` header only when at least one threshold row fits under it (`inner.height >= 4`); in a short box it shows `Spent`, the bar and the first threshold row instead of an orphaned header.
+- **Why:** #1689 — at 80x24 the box was 5 rows tall: the header announced a list that was never shown.
+- **Section:** `§02.14 Usage` (Budget panel).
+- **Rejected:** giving the panel more rows at short sizes (steals rows from Spend by session and still cannot fit the whole list).
+- **Source:** `#1689`.
+
 ## 2026-12-07 — Release Notes opens on the newest release; empty `[Unreleased]` sections are dropped
 
 - **What:** the Release Notes screen opens scrolled to the first `## [x.y.z]` heading instead of the top of the file, and version sections whose body is only blank lines (an empty `[Unreleased]`) are not rendered at all. `Home` still jumps to the file start.
@@ -1241,3 +1249,11 @@ first. One entry per decision.
 - **Rejected:** moving a no-session PR with a conflict or failed check into Needs you (an earlier run of this task did; it reverses the 2026-12-02 decision and pulls fork PRs into Needs you); checking the PR author against the signed-in `gh` user (needs a new `gh api user` call and still trusts any PR that user opened by hand); letting a stale `[Maestro]` PR merge (the title proves nothing, #1608).
 - **Differs from the target:** the target list has separate review and merge-state columns; here they are words after the CI word. The target has no stale-maestro group.
 - **Source:** #1692.
+
+## 2026-12-07 — Launch dialog button row names the launch key for the current focus
+
+- **What:** the button row reads `⌃S Launch` while Instructions has focus and `⏎ Launch` only when Mode has focus (with `n` sessions, `⌃S Launch n` / `⏎ Launch n`). A locked dialog drops the dimmed `⏎ launch` and keeps only `⊘ locked: <reason>` and `Esc cancel`.
+- **Why:** #1681. `Enter` is a newline in Instructions (footer `⌃S Launch   Enter New line`), but the row still said `⏎ Launch`; a user who pressed it inserted a newline. Footer and row now name the same key for each focus. A locked dialog accepts no launch key, so it names none (target: "Locked states … never accept `⏎`").
+- **Section:** `§02.8` Issues browser, "Launch dialog `widgets::launch_dialog` shared", button row.
+- **Rejected:** showing both keys on the row (`⏎/⌃S Launch`: wrong in Instructions, where `⏎` is a newline); keeping a dimmed launch key on the locked row (it names a key that does nothing).
+- **Source:** #1681.
