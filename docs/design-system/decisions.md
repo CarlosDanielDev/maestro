@@ -1241,3 +1241,11 @@ first. One entry per decision.
 - **Rejected:** moving a no-session PR with a conflict or failed check into Needs you (an earlier run of this task did; it reverses the 2026-12-02 decision and pulls fork PRs into Needs you); checking the PR author against the signed-in `gh` user (needs a new `gh api user` call and still trusts any PR that user opened by hand); letting a stale `[Maestro]` PR merge (the title proves nothing, #1608).
 - **Differs from the target:** the target list has separate review and merge-state columns; here they are words after the CI word. The target has no stale-maestro group.
 - **Source:** #1692.
+
+## 2026-12-07 — Launch dialog button row names the launch key for the current focus
+
+- **What:** the button row reads `⌃S Launch` while Instructions has focus and `⏎ Launch` only when Mode has focus (with `n` sessions, `⌃S Launch n` / `⏎ Launch n`). A locked dialog drops the dimmed `⏎ launch` and keeps only `⊘ locked: <reason>` and `Esc cancel`.
+- **Why:** #1681. `Enter` is a newline in Instructions (footer `⌃S Launch   Enter New line`), but the row still said `⏎ Launch`; a user who pressed it inserted a newline. Footer and row now name the same key for each focus. A locked dialog accepts no launch key, so it names none (target: "Locked states … never accept `⏎`").
+- **Section:** `§02.8` Issues browser, "Launch dialog `widgets::launch_dialog` shared", button row.
+- **Rejected:** showing both keys on the row (`⏎/⌃S Launch`: wrong in Instructions, where `⏎` is a newline); keeping a dimmed launch key on the locked row (it names a key that does nothing).
+- **Source:** #1681.

@@ -348,8 +348,10 @@ fn launch_dialog_row_matches_focus() {
     locked.set_launch_budget(budget(49.8));
     locked.open_launch_overlay_for_selected();
     let text = render_screen(&mut locked);
-    assert!(!text.contains("⌃S Launch"), "{text}");
-    assert!(!text.contains("⏎ Launch"), "{text}");
+    // Any case: the old locked row drew a dimmed `⏎ launch`.
+    let lower = text.to_lowercase();
+    assert!(!lower.contains("⌃s launch"), "{text}");
+    assert!(!lower.contains("⏎ launch"), "{text}");
     assert!(text.contains("⊘ locked:"), "{text}");
 }
 
@@ -414,11 +416,12 @@ fn launch_dialog_footer_row_consistent() {
                     assert!(!text.contains("⌃S Launch"), "{text}");
                 }
                 None => {
+                    let lower = text.to_lowercase();
                     assert!(
-                        !text.contains("⌃S Launch"),
+                        !lower.contains("⌃s launch"),
                         "locked row names no launch key: {text}"
                     );
-                    assert!(!text.contains("⏎ Launch"), "{text}");
+                    assert!(!lower.contains("⏎ launch"), "{text}");
                 }
                 _ => unreachable!("only ⌃S/Enter/None expected"),
             }
