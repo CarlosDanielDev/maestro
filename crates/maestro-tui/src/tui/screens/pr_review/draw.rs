@@ -209,7 +209,8 @@ fn draw_pr_list(screen: &PrReviewScreen, f: &mut Frame, area: Rect, theme: &Them
         if trailing > 0 {
             spans.push(Span::styled(" ".repeat(trailing), row_style));
         }
-        let line = Line::from(spans);
+        // #1688: a row too wide even with the title cut ends with `…`.
+        let line = crate::tui::ds::fit::ellipsize_line(Line::from(spans), inner.width as usize);
         f.render_widget(Paragraph::new(line), row_area);
     }
 
