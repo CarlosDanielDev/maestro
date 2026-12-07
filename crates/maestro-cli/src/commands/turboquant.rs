@@ -245,34 +245,78 @@ mod tests {
         })
         .unwrap();
 
-        // One line per strategy phase: compressing, compression done, done.
+        // Each strategy reports its start, the end of compression, and its
+        // final result line.
         for strategy in ["turboquant", "polarquant", "qjl"] {
-            let started = messages
-                .iter()
-                .any(|m| m.contains(strategy) && m.contains("compressing"));
-            let done = messages
-                .iter()
-                .any(|m| m.contains(strategy) && m.contains("done"));
-            assert!(
-                started,
-                "missing 'compressing' progress for {strategy}: {messages:?}"
-            );
-            assert!(done, "missing 'done' progress for {strategy}: {messages:?}");
+            for phase in ["compressing", "compression done", "done (recall@10"] {
+                assert!(
+                    messages
+                        .iter()
+                        .any(|m| m.contains(&format!("{strategy}: {phase}"))),
+                    "missing '{phase}' progress for {strategy}: {messages:?}"
+                );
+            }
         }
     }
 
     #[test]
     fn turboquant_benchmark_default_is_bounded() {
-        // The defaults (1000 x 768, lowered from 10000 x 768 in this change)
-        // must complete quickly: recall is evaluated
-        // over a bounded subset, not all vectors, per (query, vector) pair.
-        let start = std::time::Instant::now();
-        run_benchmark(768, 1_000, 4, BenchmarkOutputFormat::Text, &mut |_| {}).unwrap();
-        assert!(
-            start.elapsed().as_secs_f64() < 60.0,
-            "default benchmark took {:?}, expected < 60s",
-            start.elapsed()
-        );
+        // #1686: 10000 x 768 ran past 300 s. The default is pinned here, read
+        // from the real clap definition, so raising it again fails this test.
+        use crate::cli::{Cli, Commands, TurboQuantAction};
+        use clap::Parser;
+        let cli = Cli::try_parse_from(["maestro", "turbo-quant", "benchmark"]).unwrap();
+        let Some(Commands::TurboQuant {
+            action: TurboQuantAction::Benchmark { dim, count, .. },
+        }) = cli.command
+        else {
+            panic!("expected the turbo-quant benchmark command");
+        };
+        assert_eq!((dim, count), (768, 1000));
+    }
+
+    #[test]
+    fn recall_ranks_every_vector() {
+        // Recall@10 must rank all vectors, not a subset: it is compared with
+        // the plain per-pair estimate over the whole set.
+        let mut rng = SmallRng::seed_from_u64(7);
+        let mut random = |n: usize| -> Vec<Vec<f32>> {
+            (0..n)
+                .map(|_| (0..16).map(|_| rng.r#gen::<f32>() * 2.0 - 1.0).collect())
+                .collect()
+        };
+        let vectors = random(60);
+        let queries = random(5);
+        for strategy in [QuantStrategy::TurboQuant, QuantStrategy::Qjl] {
+            let compressed: Vec<_> = vectors
+                .iter()
+                .map(|v| quantize_with_strategy(v, strategy, 4))
+                .collect();
+            let mut expected = 0.0;
+            for q in &queries {
+                let top = |mut scored: Vec<(usize, f32)>| -> Vec<usize> {
+                    scored.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap());
+                    scored.iter().take(10).map(|(i, _)| *i).collect()
+                };
+                let exact = top(vectors
+                    .iter()
+                    .enumerate()
+                    .map(|(i, v)| (i, q.iter().zip(v).map(|(a, b)| a * b).sum()))
+                    .collect());
+                let est = top(compressed
+                    .iter()
+                    .enumerate()
+                    .map(|(i, c)| (i, dot_product_with_strategy(q, c)))
+                    .collect());
+                expected += est.iter().filter(|i| exact.contains(i)).count() as f64 / 10.0;
+            }
+            expected /= queries.len() as f64;
+            assert_eq!(
+                recall_at_k(&queries, &vectors, &compressed, 10),
+                expected,
+                "{strategy:?}"
+            );
+        }
     }
 
     #[test]

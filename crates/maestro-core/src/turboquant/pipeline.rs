@@ -244,6 +244,29 @@ mod tests {
     }
 
     #[test]
+    fn dot_product_with_sketch_matches_strategy_path() {
+        let v: Vec<f32> = (0..100).map(|i| ((i * 7) % 11) as f32 - 5.0).collect();
+        let q: Vec<f32> = (0..100).map(|i| ((i * 5) % 13) as f32 - 6.0).collect();
+        for strategy in [
+            QuantStrategy::TurboQuant,
+            QuantStrategy::PolarQuant,
+            QuantStrategy::Qjl,
+        ] {
+            let c = quantize_with_strategy(&v, strategy, 4);
+            let expected = dot_product_with_strategy(&q, &c).to_bits();
+            let fitting = QjlQuerySketch::new(&q, c.residual.projection_dim, c.residual.seed);
+            assert_eq!(dot_product_with_sketch(&q, &fitting, &c).to_bits(), expected);
+            // A sketch built for another seed must not be used.
+            let stale = QjlQuerySketch::new(&q, c.residual.projection_dim, c.residual.seed + 1);
+            assert_eq!(
+                dot_product_with_sketch(&q, &stale, &c).to_bits(),
+                expected,
+                "{strategy:?} used a sketch that does not fit"
+            );
+        }
+    }
+
+    #[test]
     #[should_panic(expected = "turbo_quantize needs at least 2 bits")]
     fn turbo_quantize_rejects_1_bit() {
         turbo_quantize(&[1.0, 2.0], 1);

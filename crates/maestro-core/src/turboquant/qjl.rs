@@ -192,6 +192,37 @@ mod tests {
     }
 
     #[test]
+    fn query_sketch_matches_estimate_dot_exactly() {
+        // #1686: the sketch must give the very same number as the per-call
+        // path, including a projection size that is not a multiple of 64.
+        for (dim, seed) in [(4, 7u64), (64, 42), (100, 999), (130, 3)] {
+            let key: Vec<f32> = (0..dim).map(|i| ((i * 7) % 11) as f32 - 5.0).collect();
+            let query: Vec<f32> = (0..dim).map(|i| ((i * 5) % 13) as f32 - 6.0).collect();
+            let c = qjl_compress(&key, seed);
+            let sketch = QjlQuerySketch::new(&query, c.projection_dim, seed);
+            assert!(sketch.fits(&c));
+            assert_eq!(
+                sketch.estimate_dot(&c).to_bits(),
+                qjl_estimate_dot(&query, &c, seed).to_bits(),
+                "dim {dim} seed {seed}"
+            );
+        }
+    }
+
+    #[test]
+    fn query_sketch_fits_only_its_seed_and_size() {
+        let c = qjl_compress(&[1.0, 2.0, 3.0], 42);
+        assert!(!QjlQuerySketch::new(&[1.0, 1.0, 1.0], 3, 43).fits(&c));
+        assert!(!QjlQuerySketch::new(&[1.0, 1.0, 1.0], 4, 42).fits(&c));
+    }
+
+    #[test]
+    fn query_sketch_of_zero_query_estimates_zero() {
+        let c = qjl_compress(&[1.0, 2.0, 3.0], 42);
+        assert_eq!(QjlQuerySketch::new(&[0.0; 3], 3, 42).estimate_dot(&c), 0.0);
+    }
+
+    #[test]
     fn dimension_not_multiple_of_64() {
         let v = vec![1.0; 100]; // 100 is not a multiple of 64
         let c = qjl_compress(&v, 42);
