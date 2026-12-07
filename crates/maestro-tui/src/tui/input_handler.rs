@@ -1,5 +1,6 @@
 use crate::tui::activity_log::LogLevel;
 use crate::tui::app::{self, App};
+use crate::tui::ds::toast::{Severity, Toast};
 use crate::tui::screen_dispatch::{
     dispatch_to_active_screen_then_hook as dispatch_to_active_screen, handle_screen_action,
 };
@@ -1038,12 +1039,25 @@ fn handle_global_shortcuts(app: &mut App, key: &KeyEvent) -> bool {
         return true;
     }
 
-    // #1263: Ctrl+L opens the log drawer on any screen (`handle_key`
-    // closes it while shown). Under a modal the key goes to the modal.
+    // #1263: Ctrl+L opens the log drawer (`handle_key` closes it while
+    // shown); #1701: not where the Activity pane is drawn — there it toasts.
+    // Under a modal the key goes to the modal.
     if key.code == KeyCode::Char('l')
         && key.modifiers.contains(KeyModifiers::CONTROL)
         && !crate::tui::ui::log_drawer_blocked(app)
     {
+        // #1701: where the Activity pane is drawn there is no drawer; the
+        // key still answers so it does not fall through to a screen action.
+        if crate::tui::ui::log_pane_visible(app) {
+            app.push_toast(
+                Toast::new(
+                    Severity::Info,
+                    "Activity log is already on screen".to_string(),
+                ),
+                std::time::Instant::now(),
+            );
+            return true;
+        }
         app.activity_log.drawer_open = true;
         return true;
     }

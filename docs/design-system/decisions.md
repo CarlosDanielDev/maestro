@@ -22,6 +22,14 @@ first. One entry per decision.
 
 ---
 
+## 2026-12-07 — Ctrl+L does not open the log drawer over the Activity pane screens
+
+- **What:** `log_drawer_shown` is false whenever the screen already draws the Activity pane (Home/Dashboard), and `Ctrl+L` there raises an Info toast (`Activity log is already on screen`) instead of opening a second log box.
+- **Why:** #1701 — the drawer was documented for screens without the pane, but the `drawer_open && !blocked` check let it draw a duplicate `Activity Log` over the pane's own.
+- **Section:** `§03` overlays / log drawer (`ds::log_drawer`); no widget or token change.
+- **Rejected:** focusing or enlarging the pane on Ctrl+L (needs pane-focus state that does not exist; the issue allows "focus or toast" — the toast is the minimal visible feedback); silently ignoring the key (no visible feedback).
+- **Source:** #1701.
+
 ## 2026-12-07 — Budget box omits the "What happens" header when no threshold row fits
 
 - **What:** the Budget · this run panel draws its `What happens` header only when at least one threshold row fits under it (`inner.height >= 4`); in a short box it shows `Spent`, the bar and the first threshold row instead of an orphaned header.
@@ -29,6 +37,7 @@ first. One entry per decision.
 - **Section:** `§02.14 Usage` (Budget panel).
 - **Rejected:** giving the panel more rows at short sizes (steals rows from Spend by session and still cannot fit the whole list).
 - **Source:** `#1689`.
+
 
 ## 2026-12-07 — Release Notes opens on the newest release; empty `[Unreleased]` sections are dropped
 
