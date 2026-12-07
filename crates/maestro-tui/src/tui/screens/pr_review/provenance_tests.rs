@@ -28,14 +28,30 @@ fn titled(number: u64, title: &str, checks: Vec<crate::provider::types::PrCheck>
 /// The issue's repo: no running session, `[Maestro]` PRs from earlier runs
 /// (one conflicting), and PRs opened by hand (one with a failed check).
 fn issue_repo() -> Vec<PullRequest> {
-    let mut conflicting = titled(6, "[Maestro] #3 Add tests for the list output format", vec![]);
+    let mut conflicting = titled(
+        6,
+        "[Maestro] #3 Add tests for the list output format",
+        vec![],
+    );
     conflicting.merge_state_status = "DIRTY".into();
     conflicting.mergeable = false;
-    let mut by_hand_red = titled(24, "Add remove <n> command to delete a to-do by number", vec![check("build", "FAILURE", "")]);
+    let mut by_hand_red = titled(
+        24,
+        "Add remove <n> command to delete a to-do by number",
+        vec![check("build", "FAILURE", "")],
+    );
     by_hand_red.head_branch = "feature/remove".into();
-    let mut by_hand = titled(23, "Add count command printing total and done to-dos", vec![check("build", "SUCCESS", "")]);
+    let mut by_hand = titled(
+        23,
+        "Add count command printing total and done to-dos",
+        vec![check("build", "SUCCESS", "")],
+    );
     by_hand.head_branch = "feature/count".into();
-    let mut changes = titled(22, "Add --version flag printing the package version", vec![check("build", "SUCCESS", "")]);
+    let mut changes = titled(
+        22,
+        "Add --version flag printing the package version",
+        vec![check("build", "SUCCESS", "")],
+    );
     changes.head_branch = "feature/version".into();
     changes.review_decision = "CHANGES_REQUESTED".into();
     vec![
@@ -89,13 +105,23 @@ fn pr_review_own_prs_not_from_others() {
     let others = line_index(&out, "From others");
     for number in [6, 17] {
         let row = line_index(&out, &format!("#{number} "));
-        assert!(own < row && row < others, "#{number} under its own header:\n{out}");
+        assert!(
+            own < row && row < others,
+            "#{number} under its own header:\n{out}"
+        );
     }
     for number in [22, 23, 24] {
-        assert!(line_index(&out, &format!("#{number} ")) > others, "#{number}:\n{out}");
+        assert!(
+            line_index(&out, &format!("#{number} ")) > others,
+            "#{number}:\n{out}"
+        );
     }
     // A fork with the same title prefix is still another author's PR.
-    let mut fork = titled(30, "[Maestro] #9 Not ours", vec![check("build", "SUCCESS", "")]);
+    let mut fork = titled(
+        30,
+        "[Maestro] #9 Not ours",
+        vec![check("build", "SUCCESS", "")],
+    );
     fork.is_cross_repository = true;
     screen.set_prs(vec![fork]);
     let out = render(&mut screen, 140, 8);
@@ -117,7 +143,11 @@ fn pr_review_merge_still_gated() {
     let mut fork = titled(42, "[Maestro] #42 Fork", green());
     fork.is_cross_repository = true;
     let cases = [
-        ("stale maestro", titled(17, "[Maestro] #13 Add version", green()), vec![]),
+        (
+            "stale maestro",
+            titled(17, "[Maestro] #13 Add version", green()),
+            vec![],
+        ),
         ("by hand", titled(23, "Add count command", green()), vec![]),
         ("fork", fork, vec![session(42)]),
     ];
@@ -125,15 +155,24 @@ fn pr_review_merge_still_gated() {
         let mut list = PrReviewScreen::new();
         list.set_sessions(sessions.clone());
         list.set_prs(vec![refused.clone()]);
-        assert!(!merge_commits(&mut list), "{why}: M from the list must not merge");
+        assert!(
+            !merge_commits(&mut list),
+            "{why}: M from the list must not merge"
+        );
 
         let mut detail = PrReviewScreen::new();
         detail.set_sessions(sessions);
         detail.set_prs(vec![refused.clone()]);
         detail.set_pr_detail(refused);
         let out = render(&mut detail, 100, 24);
-        assert!(out.contains("Blocked: not from a maestro session"), "{why}:\n{out}");
-        assert!(!merge_commits(&mut detail), "{why}: M from the detail must not merge");
+        assert!(
+            out.contains("Blocked: not from a maestro session"),
+            "{why}:\n{out}"
+        );
+        assert!(
+            !merge_commits(&mut detail),
+            "{why}: M from the detail must not merge"
+        );
     }
 
     // The same green PR with its session still merges.
