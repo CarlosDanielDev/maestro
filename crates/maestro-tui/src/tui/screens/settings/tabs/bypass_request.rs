@@ -6,7 +6,7 @@
 use crate::config::Config;
 use crate::tui::screens::bypass_warning::BypassWarningState;
 use crate::tui::screens::settings::SettingsScreen;
-use crate::tui::widgets::{Dropdown, WidgetKind};
+use crate::tui::widgets::WidgetKind;
 
 use super::{BYPASS_LABEL, bypass_toggle_on};
 
@@ -68,26 +68,37 @@ fn mode_values(screen: &SettingsScreen) -> Vec<(&'static str, String, String)> {
     out
 }
 
-/// The dropdown of entry `id` on the `section` tab.
-fn mode_dropdown<'a>(
-    screen: &'a mut SettingsScreen,
-    section: &str,
-    id: &str,
-) -> Option<&'a mut Dropdown> {
-    let (tab, _) = MODE_TABS.into_iter().find(|(_, s)| *s == section)?;
-    for field in screen.fields_per_tab.get_mut(tab)? {
+/// Put the Permission Mode dropdown of entry `id` on the `section` tab
+/// back to `old`. An unset mode shows as the schema default, `default`,
+/// and stays unwritten (#1729): the cancelled pick is forgotten.
+fn restore_mode_dropdown(screen: &mut SettingsScreen, section: &str, id: &str, old: Option<&str>) {
+    let Some((tab, _)) = MODE_TABS.into_iter().find(|(_, s)| *s == section) else {
+        return;
+    };
+    let Some(fields) = screen.fields_per_tab.get_mut(tab) else {
+        return;
+    };
+    for field in fields {
         let WidgetKind::DynamicMap(map) = &mut field.widget else {
             continue;
         };
         let path = map.section_path.clone();
-        let entry = map.entries_mut().iter_mut().find(|e| e.id == id)?;
+        let Some(entry) = map.entries_mut().iter_mut().find(|e| e.id == id) else {
+            return;
+        };
         let label = entry.label_for(&path, "permission_mode");
-        return entry.fields.iter_mut().find_map(|f| match &mut f.widget {
+        let shown = old.unwrap_or("default");
+        if let Some(d) = entry.fields.iter_mut().find_map(|f| match &mut f.widget {
             WidgetKind::Dropdown(d) if d.label == label => Some(d),
             _ => None,
-        });
+        }) {
+            d.selected = d.options.iter().position(|o| o == shown).unwrap_or(0);
+        }
+        if old.is_none() {
+            entry.forget_change(&label);
+        }
+        return;
     }
-    None
 }
 
 impl SettingsScreen {
@@ -198,11 +209,7 @@ impl SettingsScreen {
             };
             let old = own_mode(&self.original_config, section, id);
             set_own_mode(&mut self.config, section, id, old.clone());
-            // An unset mode shows as the schema default, `default`.
-            let old = old.unwrap_or_else(|| "default".to_string());
-            if let Some(d) = mode_dropdown(self, section, id) {
-                d.selected = d.options.iter().position(|o| *o == old).unwrap_or(0);
-            }
+            restore_mode_dropdown(self, section, id, old.as_deref());
         }
         if !sessions {
             return;

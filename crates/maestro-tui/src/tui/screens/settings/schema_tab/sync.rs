@@ -87,7 +87,7 @@ fn write_field(
 /// written as an absent key, so it deserializes back to `None`. This keeps
 /// a no-edit sync from turning `None` into `Some("")` (#1727) and makes a
 /// user clearing the field remove the key.
-fn is_empty_optional(kind: &FieldKind, value: &toml::Value) -> bool {
+pub(super) fn is_empty_optional(kind: &FieldKind, value: &toml::Value) -> bool {
     match kind {
         FieldKind::OptionalString => value.as_str().is_some_and(str::is_empty),
         FieldKind::OptionalStringList => value.as_array().is_some_and(Vec::is_empty),
