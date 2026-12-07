@@ -94,9 +94,7 @@ pub(crate) fn log_drawer_blocked(app: &App) -> bool {
 /// The log drawer is open and on screen. #1701: never over a screen that
 /// already draws the Activity pane — the pane is the log there.
 pub(crate) fn log_drawer_shown(app: &App) -> bool {
-    app.activity_log.drawer_open
-        && !log_drawer_blocked(app)
-        && !shows_log_pane(app)
+    app.activity_log.drawer_open && !log_drawer_blocked(app) && !shows_log_pane(app)
 }
 
 /// Rows for the Activity pane and the log drawer, from
