@@ -9,7 +9,7 @@ use crate::flags::store::FeatureFlags;
 use crate::tui::screens::settings::SettingsScreen;
 use crate::tui::screens::settings::schema_tab::widgets::DynamicMapWidget;
 use crate::tui::screens::settings::schema_tab::widgets::entry_state::EntryState;
-use crate::tui::widgets::{ListEditor, TextField, WidgetKind};
+use crate::tui::widgets::{Dropdown, ListEditor, TextField, WidgetKind};
 
 const AGENTS_TAB: usize = 7;
 const TEAMS_TAB: usize = 9;
@@ -265,4 +265,99 @@ fn new_entry_still_writes_its_defaults() {
     assert_eq!(v.get("kind").and_then(|v| v.as_str()), Some("claude"));
     assert_eq!(v.get("enabled").and_then(|v| v.as_bool()), Some(true));
     assert!(v.get("model").is_none(), "empty optional stays omitted");
+}
+
+fn claude_dropdown_mut<'a>(screen: &'a mut SettingsScreen, key: &str) -> &'a mut Dropdown {
+    let label = format!("agents.claude.{key}");
+    dynamic_map_mut(screen, AGENTS_TAB)
+        .entries_mut()
+        .iter_mut()
+        .find(|e| e.id == "claude")
+        .expect("agent entry claude must exist")
+        .fields
+        .iter_mut()
+        .find_map(|f| match &mut f.widget {
+            WidgetKind::Dropdown(d) if d.label == label => Some(d),
+            _ => None,
+        })
+        .unwrap_or_else(|| panic!("{label} must be a Dropdown"))
+}
+
+fn select(d: &mut Dropdown, value: &str) {
+    d.selected = d
+        .options
+        .iter()
+        .position(|o| o == value)
+        .unwrap_or_else(|| panic!("{value} must be an option"));
+}
+
+#[test]
+fn changing_an_absent_permission_mode_writes_only_that_key() {
+    let mut screen = SettingsScreen::new(entries_config(), FeatureFlags::default());
+
+    select(claude_dropdown_mut(&mut screen, "permission_mode"), "plan");
+    screen.sync_widgets_to_config();
+
+    let mut expected = entries_config();
+    expected
+        .agents
+        .entries
+        .get_mut("claude")
+        .expect("claude")
+        .permission_mode = Some("plan".to_string());
+    assert_eq!(screen.config, expected);
+}
+
+#[test]
+fn changing_an_absent_field_and_back_keeps_it_absent() {
+    let mut screen = SettingsScreen::new(entries_config(), FeatureFlags::default());
+
+    select(claude_dropdown_mut(&mut screen, "transport"), "interactive");
+    screen.sync_widgets_to_config();
+    assert_eq!(
+        screen.config.agents.entries["claude"].transport.as_deref(),
+        Some("interactive")
+    );
+
+    select(claude_dropdown_mut(&mut screen, "transport"), "headless");
+    screen.sync_widgets_to_config();
+    assert_eq!(
+        screen.config,
+        entries_config(),
+        "back at the built value, the absent key stays absent"
+    );
+}
+
+#[test]
+fn add_modal_entry_writes_kind_and_defaults() {
+    use crossterm::event::{KeyCode, KeyEvent};
+
+    let mut screen = SettingsScreen::new(entries_config(), FeatureFlags::default());
+    let map = dynamic_map_mut(&mut screen, AGENTS_TAB);
+    map.handle_input(KeyEvent::from(KeyCode::Char('a')));
+    for c in "fresh".chars() {
+        map.handle_input(KeyEvent::from(KeyCode::Char(c)));
+    }
+    map.handle_input(KeyEvent::from(KeyCode::Enter));
+    let fresh = map
+        .serialize_to_toml()
+        .get("fresh")
+        .cloned()
+        .expect("the Add modal must create agents.fresh");
+
+    assert_eq!(fresh.get("kind").and_then(|v| v.as_str()), Some("claude"));
+    assert_eq!(fresh.get("enabled").and_then(|v| v.as_bool()), Some(true));
+    assert_eq!(
+        fresh.get("permission_mode").and_then(|v| v.as_str()),
+        Some("default")
+    );
+    assert_eq!(
+        fresh.get("transport").and_then(|v| v.as_str()),
+        Some("headless")
+    );
+    assert!(fresh.get("model").is_none(), "empty optional stays omitted");
+
+    screen.sync_widgets_to_config();
+    let agent = &screen.config.agents.entries["fresh"];
+    assert_eq!(agent.kind, crate::config::AgentKind::Claude);
 }

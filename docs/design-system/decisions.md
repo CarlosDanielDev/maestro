@@ -1197,3 +1197,11 @@ first. One entry per decision.
 - **Section:** `§02` Settings, schema rows.
 - **Rejected:** keeping the green fill behind `Input` (a second edit look next to the add-entry modal and the PRD row, which both draw plain `Input`); rewriting `TextInput` in place (its file is the one #973 deletes, and it would keep a hand-rolled file on the allowlist); flattening the value on load (a save caused by another field would rewrite a prompt the user never touched); changing the shared `Input` to keep newlines in single-line mode (every other single-line site relies on the collapse).
 - **Source:** #1725.
+
+## 2026-12-07 — Settings keeps absent `[agents.*]` / `[teams.*]` entry keys absent until edited
+
+- **What:** (1) An entry loaded from `maestro.toml` remembers which keys were absent. On writeback, such a key is left out while its widget still holds the value it was built with (the schema default). Once the user picks another value it is written; picking the built value again leaves it out again. (2) Optional entry fields (`OptionalString` / `OptionalStringList`, as in #1728) leave out an empty value, so clearing a present field removes the key. (3) Entries created with the Add modal remember nothing and keep writing their defaults, so `kind` is always written.
+- **Why:** #1729: a no-edit sync wrote every entry widget back, so absent fields came back as `""`, `permission_mode = "default"`, `transport = "headless"` or `num_ctx = 0`, and the config looked dirty. The built value is what the widget shows for an absent key, and leaving that key out reproduces the loaded config exactly. `transport` (absent = headless) and `num_ctx` (absent = 0 = unset) resolve the same at runtime. `permission_mode` does not: absent falls back to `[sessions].permission_mode`, while the dropdown shows `default`. So choosing `default` again after another mode keeps the key absent and the session mode applies.
+- **Section:** `§02` Settings, Providers and Teams entry editors.
+- **Rejected:** a string-only fix that pins `permission_mode` / `transport` / `num_ctx` in the test fixture (every real agent would still get them written on a no-edit sync); new `OptionalEnum` / `OptionalInt` field kinds (every `FieldKind` match would change for the same result); per-widget "touched" flags (more state for the same no-edit result).
+- **Source:** #1729.
