@@ -76,7 +76,10 @@ fn sync_templates_defaults_to_configured_providers() {
     enable_codex(proj.path());
     let out = maestro(proj.path(), home.path(), &["sync-templates", "--dry-run"]);
     let stderr = String::from_utf8_lossy(&out.stderr);
-    assert!(!out.status.success(), "codex enabled without skills must fail");
+    assert!(
+        !out.status.success(),
+        "codex enabled without skills must fail"
+    );
     assert!(stderr.contains("`codex`"), "{stderr}");
 }
 

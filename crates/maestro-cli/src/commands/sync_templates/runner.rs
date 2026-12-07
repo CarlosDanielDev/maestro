@@ -215,9 +215,8 @@ impl<'a> SyncRunner<'a> {
                 continue;
             }
             for command in COMMANDS {
-                let rendered =
-                    render_command_for_rules(&templates_root, rules, command)
-                        .map_err(|e| render_error(entry.id, command, e))?;
+                let rendered = render_command_for_rules(&templates_root, rules, command)
+                    .map_err(|e| render_error(entry.id, command, e))?;
                 let content = with_banner(&rendered, command);
                 let target = self.resolve_target(entry, rules, command);
                 plans.push(RenderPlan {
