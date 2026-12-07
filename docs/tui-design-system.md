@@ -95,7 +95,7 @@ survives NO_COLOR. Use `styled_block` for the two everyday states; call
 | `ds::breakpoint::MIN_SIZE` | `(80, 24)` |
 | `ds::size_guard::draw(f, area, theme)` | "Terminal too small" screen: the minimum and the current size. `ui::draw` draws it for every mode when `from_area` is `TooSmall`, so no screen needs its own size floor. The `TuiMode` confirms `ConfirmExit`, `ConfirmKill` and `BudgetPreSpawn` are drawn on top of the guard. While the guard is shown, a key goes only to one of those confirms; every other key (global chords included) is ignored, except `Ctrl+C`. Resize events always go through. Confirms that live inside a screen (Settings discard, Fleet board / Adopt picker live confirm) stay hidden, and their keys are ignored |
 | `ds::size_guard::is_shown(area)` | The one size test: `ui::draw` uses it to draw the guard, and the run loop uses it (`input_handler::handle_key_under_size_guard`) to swallow keys |
-| `ds::fit::ellipsize_line(line, width)` | One styled row that does not fit ends with `…` at `width`, spans keep their style (#1399). The `&str` form is `screens::landing::draw::ellipsize`. Use it on one-row strips (log lines, panel rows, table rows); dialog body text wraps instead |
+| `ds::fit::ellipsize_line(line, width)` | One styled row that does not fit ends with `…` at `width`, spans keep their style (#1399). The `&str` form is `screens::landing::draw::ellipsize`. Use it on one-row strips (log lines, panel rows, table rows, Settings help lines); dialog body text wraps instead. For a hint row split on two spaces use `screens::prd::fit_hints::fit_hints(hint, width)`: it drops whole hints, so no key is cut mid-word (PRD and Roadmap, #1688) |
 
 Enforced by `screens_use_theme_colors_only` in `tests/tui_design_system.rs`:
 any `Color::` (except `Color::Reset`) in a non-test screen file fails CI.
@@ -824,7 +824,7 @@ Handled **before** any screen by `handle_global_shortcuts` in
 
 | Key | Action | Note |
 |---|---|---|
-| `Ctrl+Q` | Toggle TurboQuant | always |
+| `Ctrl+Q` | Quit (opens Confirm Exit while agents run) | always |
 | `Ctrl+B` | Toggle bypass mode | always |
 | `Ctrl+X` | Exit | always |
 | `F1`, `?` | Help overlay | `?` skipped in text-input mode |

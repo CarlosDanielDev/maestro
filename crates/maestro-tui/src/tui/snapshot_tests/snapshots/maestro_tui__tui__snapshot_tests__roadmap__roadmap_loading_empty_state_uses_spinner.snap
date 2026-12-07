@@ -1,5 +1,5 @@
 ---
-source: src/tui/snapshot_tests/roadmap.rs
+source: crates/maestro-tui/src/tui/snapshot_tests/roadmap.rs
 expression: terminal.backend()
 ---
 "┌ Roadmap (0 milestones, no filters) ──────────────────────────────────────────┐"
@@ -18,5 +18,5 @@ expression: terminal.backend()
 "│                                                                              │"
 "└──────────────────────────────────────────────────────────────────────────────┘"
 "┌──────────────────────────────────────────────────────────────────────────────┐"
-"│[j/k] move  [Enter] expand/collapse  [r] refresh  [/] filter label  [a] filter│"
+"│[j/k] move  [Enter] expand/collapse  [r] refresh  [/] filter label            │"
 "└──────────────────────────────────────────────────────────────────────────────┘"

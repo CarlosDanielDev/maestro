@@ -1283,3 +1283,11 @@ first. One entry per decision.
 - **Section:** `§02` Dashboard keymap (launcher letters, "removed" row); flow map data. The target removes these launcher letters and gives `r` (retry gates) and `p` (pause selected) new meanings; that is not built, so the letters move to free keys for now.
 - **Rejected:** palette-only Run Prompt (B): a follow-up issue; `y` (clashes with the confirm "yes"); `w` `v` `r` `p` (the target keeps them: `w` session switcher on every screen, `v` gate output, `r` retry gates, `p` pause); `x` (Shift-twin of `X` kill); `P` (no new Uppercase on the Dashboard except `X` and `D`). Learning: Home's `w` (`LandingScreen::handle_input`, "measure network") is dead code, since `TuiMode::Landing` routes to Mission Control; deleting those dead key arms is a follow-up.
 - **Source:** #1698.
+
+## 2026-12-07 — Roadmap, PRD, Settings and PR Review rows end with `…` at 80 columns, never a silent cut
+
+- **What:** (1) The Roadmap hint box uses the PRD `fit_hints`: it keeps the leading hints that fit and drops the rest whole (`… [/] filter label`, no `[a] filter`). (2) The PRD welcome line ends with `…` (`screens::landing::draw::ellipsize`). (3) `draw_schema_help` fits the Settings help line with `ds::fit::ellipsize_line`, so a clipped help ends with `…`; this replaces the 2026-12-07 #1700 note "cut at the pane edge". (4) A PR Review list row still cuts the title first (#1692); a row too wide even then (a very long author) ends with `…`. Snapshots updated: Roadmap (4), PRD (2), Settings help rows (9).
+- **Why:** #1688. At 80 columns these rows were cut mid-word with no mark (`[a] filter`, `[n] add`, `Maximum simultaneous heavy`), against the #1399 rule "no text cut without `…`".
+- **Section:** `§02` Roadmap and PRD hint rows, Settings schema row help line (#1278), `§02.12` Review PRs list row.
+- **Rejected:** wrapping the hint and help lines (changes box and row heights on every screen); shorter hint words per width (a second hint list to keep in sync with the keymap); an `…` on the Roadmap hint row (it cuts a key mid-word; dropping whole hints matches the PRD row from #1399).
+- **Source:** #1688.

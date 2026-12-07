@@ -19,9 +19,9 @@ expression: sessions_wide_text()
 │▸ Sessions        │max_prompt_history: < 100 >                                                                        │
 │  Teams           │  Max Prompt History · default 100 · Maximum prompt-history entries retained per session           │
 │  Theme           │session_history_cap: < 10 >                                                                        │
-│  TurboQuant      │  Session History Cap · default 10 · How many completed sessions to persist across restarts (0 disa│
+│  TurboQuant      │  Session History Cap · default 10 · How many completed sessions to persist across restarts (0 dis…│
 │                  │guardrail_prompt:                                                                                  │
-│                  │  Guardrail Prompt · default "" · Custom guardrail injected into the system prompt — empty falls ba│
+│                  │  Guardrail Prompt · default "" · Custom guardrail injected into the system prompt — empty falls b…│
 │                  │hollow_retry.policy:  intent-aware                                                               │
 │                  │  Hollow Retry Policy · default intent-aware · When to retry hollow (empty-output) completions     │
 │                  │hollow_retry.work_max_retries: < 2 >                                                               │

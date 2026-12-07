@@ -39,7 +39,7 @@ Most deep guides live in the [project Wiki](https://github.com/CarlosDanielDev/m
 - Interactive landing screen with quick-actions menu, contextual work suggestions, and recent activity
 - Fleet board (landing key `f`) — one screen lists maestro sessions and every Claude Code conversation on the machine; sort by last-active or stale-first, filter by repo or title; while an external or adopted row is listed it shows a one-line note that it reads your real local `~/.claude` history
 - Adopt Session picker (landing key `a`) — pick an external Claude Code conversation to adopt; a conversation active in the last 10 minutes shows a LIVE badge and asks first
-- DOS-style F-key status bar (F1 Help, F2 Summary, F3 Full, F4 Costs, F5 Tokens, F6 Deps, F9 Pause, F10 Kill, Ctrl+X Exit)
+- F-keys work per screen; the footer does not list them. Session detail: F1 Help, F2 Summary, F3 Full, F4 Costs, F5 Tokens, F6 Deps, F9 Pause, F10 Kill. Dashboard and Dependencies: F1 Help, F4 Costs, F5 Tokens, F6 Deps. Home and every other screen: F1 Help. Ctrl+X opens the exit dialog on any screen
 - Rich activity log — file paths, command previews, tool durations, extended-thinking markers
 - Status-transition flash on session state changes
 - Completion-summary overlay when all sessions finish
@@ -69,7 +69,7 @@ Most deep guides live in the [project Wiki](https://github.com/CarlosDanielDev/m
 → [Wiki › Doctor and Preflight](https://github.com/CarlosDanielDev/maestro/wiki/Feature-Doctor-and-Preflight) · [Completion Gates](https://github.com/CarlosDanielDev/maestro/wiki/Feature-Completion-Gates) · [Context Overflow and Forking](https://github.com/CarlosDanielDev/maestro/wiki/Feature-Context-Overflow-and-Forking) · [Milestone Mode and Continuous](https://github.com/CarlosDanielDev/maestro/wiki/Feature-Milestone-Mode-and-Continuous)
 
 ### Power features
-- TurboQuant context compression (PolarQuant + QJL residual) with a runtime toggle via `Ctrl+q` — on by default for new projects
+- TurboQuant context compression (PolarQuant + QJL residual) with a runtime toggle in Settings › TurboQuant — on by default for new projects
 - Cost and token dashboards with per-session and total spend tracking; a model with no known price shows `$?` instead of `$0.00`
 - Quota-aware routing (off by default) — with `[quota] enabled = true`, a new session with no explicit provider goes to the provider with the most headroom, and you get one alert when a usage window reaches 97%
 - Self-upgrade with automatic backup and restart confirmation; from v0.31.6 the updater checks a signed checksum file before it installs
@@ -213,7 +213,7 @@ Defaults that `maestro init` writes for a new project:
 
 - `permission_mode = "default"` — agents ask for permission. Bypass is opt-in: the Settings toggle, `--bypass-review`, or `permission_mode = "bypassPermissions"`.
 - `[agents]` with `default = "claude"` and an `[agents.claude]` table (`kind`, `enabled = true`, `command`), so `maestro doctor` passes. Model, permission mode and allowed tools still come from `[sessions]`.
-- `[turboquant] enabled = true`. To turn it off, set `enabled = false` under `[turboquant]`, use the TurboQuant toggle in Settings, or press `Ctrl+q`. Existing projects with no `[turboquant]` section keep it off, unless you run `maestro init --reset`, which adds the section (on); an explicit `enabled = false` is kept.
+- `[turboquant] enabled = true`. To turn it off, set `enabled = false` under `[turboquant]`, or use the toggle in Settings › TurboQuant. Existing projects with no `[turboquant]` section keep it off, unless you run `maestro init --reset`, which adds the section (on); an explicit `enabled = false` is kept.
 - Runtime files (`.maestro/logs/`, `.maestro/worktrees/`, `maestro-state.json`, `maestro.log`, …) are added to `.gitignore` inside a `# --- maestro ---` block. Your own rules are not touched.
 
 `[quota]` is off by default. When it is off, maestro reads no credential and sends no quota request. See [`[quota]`](docs/configuration.md#quota).

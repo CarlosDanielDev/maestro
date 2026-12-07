@@ -1649,6 +1649,10 @@ mod text_input_tests;
 mod fullscreen_tests;
 
 #[cfg(test)]
+#[path = "input_handler_fkey_scope_tests.rs"]
+mod fkey_scope_tests;
+
+#[cfg(test)]
 #[path = "input_handler_overview_grid_tests.rs"]
 mod overview_grid_tests;
 
