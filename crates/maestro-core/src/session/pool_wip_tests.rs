@@ -90,6 +90,11 @@ fn failed_gates_session_end_commits_wip_locally_never_pushes() {
 }
 
 #[test]
+fn completed_session_end_commits_wip_locally_never_pushes() {
+    ends_with_local_wip(1753, SessionStatus::Completed);
+}
+
+#[test]
 fn errored_session_end_commits_wip_locally_never_pushes() {
     ends_with_local_wip(1750, SessionStatus::Errored);
 }
@@ -199,4 +204,39 @@ fn exit_pauses_a_dirty_session_and_resume_returns_to_its_worktree() {
     assert_eq!(back.worktree_path.as_deref(), Some(worktree.as_path()));
     let work = std::fs::read_to_string(worktree.join("work.txt")).expect("kept");
     assert_eq!(work, "agent work\n", "the work is still there");
+}
+
+/// A new run of the same issue starts on the kept branch whose HEAD is the
+/// local WIP commit. The pipeline folds it into its push, so the user is
+/// told before that happens: session log and activity log.
+#[test]
+fn a_run_on_a_branch_with_a_local_wip_commit_says_it_will_be_pushed() {
+    let repo = repo();
+    let (mut pool, id, worktree) = running_in(repo.path(), 1752);
+    std::fs::write(worktree.join("work.txt"), "agent work\n").expect("write");
+    kill_and_finalize(&mut pool, id);
+    assert!(!worktree.exists(), "setup: the killed worktree is gone");
+    let _ = pool.take_wip_notices();
+
+    let next = crate::session::types::Session::new(
+        "again".into(),
+        "opus".into(),
+        "orchestrator".into(),
+        Some(1752),
+        None,
+    );
+    let next_id = next.id;
+    pool.enqueue(next);
+    assert_eq!(pool.try_promote(), vec![next_id]);
+
+    let line = "this branch has a local WIP commit from an earlier session; \
+                it will be included when this run pushes";
+    assert!(logged(&pool, next_id, line), "the session log says so");
+    let notices = pool.take_wip_notices();
+    assert!(
+        notices
+            .iter()
+            .any(|n| n.text == line && n.issue == Some(1752)),
+        "the activity log gets it too: {notices:?}"
+    );
 }

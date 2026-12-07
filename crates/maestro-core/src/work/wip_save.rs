@@ -65,8 +65,45 @@ pub fn save_uncommitted(issue_number: u64, worktree: &Path) -> Result<WipSave, S
     if files == 0 {
         return Ok(WipSave::Clean);
     }
-    (CliGitOps.backup_wip(worktree, issue_number)).map_err(|e| e.to_string())?;
+    // A local WIP commit at HEAD is amended, never stacked: the pipeline
+    // amends only the top one away.
+    if CliGitOps.head_is_wip_backup(worktree).unwrap_or(false) && head_is_local_only(worktree) {
+        git_ok(worktree, &["add", "-A"])?;
+        git_ok(worktree, &["commit", "-q", "--amend", "--no-edit"])?;
+    } else {
+        (CliGitOps.backup_wip(worktree, issue_number)).map_err(|e| e.to_string())?;
+    }
     Ok(WipSave::Saved { files })
+}
+
+/// True when no remote-tracking ref holds HEAD, so amending it rewrites
+/// nothing anyone else has. Unknown counts as shared.
+fn head_is_local_only(worktree: &Path) -> bool {
+    let out = Command::new("git")
+        .args([
+            "for-each-ref",
+            "--contains",
+            "HEAD",
+            "--format=%(refname)",
+            "refs/remotes",
+        ])
+        .current_dir(worktree)
+        .output();
+    out.is_ok_and(|o| o.status.success() && o.stdout.is_empty())
+}
+
+/// Run `git <args>` in `dir`; `Err` carries git's first stderr line.
+fn git_ok(dir: &Path, args: &[&str]) -> Result<(), String> {
+    let out = Command::new("git")
+        .args(args)
+        .current_dir(dir)
+        .output()
+        .map_err(|e| format!("git {} failed: {e}", args[0]))?;
+    if out.status.success() {
+        return Ok(());
+    }
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    Err(format!("git {} failed: {}", args[0], first_line(&stderr)))
 }
 
 /// Teardown's guard: commit what only `path` holds, or refuse

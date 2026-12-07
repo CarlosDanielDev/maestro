@@ -1,6 +1,7 @@
 use anyhow::Result;
 use std::path::{Path, PathBuf};
 
+use crate::git::{CliGitOps, GitOps};
 use crate::util::validate_slug;
 use crate::work::unique_commits::wipe_worktree_keeping_unpushed;
 use crate::work::wip_save::{WipSave, save_uncommitted};
@@ -25,6 +26,12 @@ pub trait WorktreeManager: Send {
     /// have nothing to save, hence the default.
     fn save_wip(&self, _slug: &str, _issue_number: u64) -> Result<WipSave, String> {
         Ok(WipSave::Clean)
+    }
+
+    /// #1746: whether the slug's worktree HEAD is a WIP backup commit an
+    /// earlier session left. Test doubles have none, hence the default.
+    fn has_wip_head(&self, _slug: &str) -> bool {
+        false
     }
 }
 
@@ -140,6 +147,13 @@ impl WorktreeManager for GitWorktreeManager {
             return Ok(WipSave::Clean);
         }
         save_uncommitted(issue_number, &path)
+    }
+
+    fn has_wip_head(&self, slug: &str) -> bool {
+        let path = self.worktree_path(slug);
+        validate_slug(slug).is_ok()
+            && path.exists()
+            && CliGitOps.head_is_wip_backup(&path).unwrap_or(false)
     }
 }
 

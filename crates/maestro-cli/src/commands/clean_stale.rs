@@ -27,6 +27,8 @@ pub struct StaleCleanReport {
     pub marked_killed: usize,
     /// Branches kept because they may hold work (#1483).
     pub kept_branches: Vec<KeptBranch>,
+    /// #1746: what was saved as a local WIP commit before removal.
+    pub saved: Vec<String>,
 }
 
 /// Move stale sessions (#1149) to the terminal `Killed` state.
@@ -80,16 +82,19 @@ pub fn clean_stale(
             failed: Vec::new(),
             marked_killed: 0,
             kept_branches: Vec::new(),
+            saved: Vec::new(),
         });
     }
 
     let mut removed = 0;
     let mut failed = Vec::new();
     let mut kept_branches = Vec::new();
+    let mut saved = Vec::new();
     for orphan in &scan.safe {
         match mgr.remove_orphan(orphan) {
-            Ok(()) => {
+            Ok(wip) => {
                 removed += 1;
+                saved.extend(wip.describe(&format!("maestro/{}", orphan.name)));
                 kept_branches.extend(mgr.kept_branch(orphan));
             }
             Err(e) => {
@@ -121,7 +126,14 @@ pub fn clean_stale(
         failed,
         marked_killed,
         kept_branches,
+        saved,
     })
+}
+
+/// #1746: one line per worktree whose uncommitted files were saved as a
+/// local WIP commit before removal, with the push command. Empty when none.
+pub(crate) fn saved_section(saved: &[String]) -> String {
+    saved.iter().map(|line| format!("{line}\n")).collect()
 }
 
 /// The "Kept N branch(es)" section both `maestro clean` forms print after
@@ -191,6 +203,7 @@ pub(crate) fn print_stale_clean_summary(report: &StaleCleanReport, dry_run: bool
         "\nRemoved {} worktree(s). Marked {} stale session(s) as KILLED.",
         report.removed, report.marked_killed
     );
+    print!("{}", saved_section(&report.saved));
     print!("{}", kept_branches_section(&report.kept_branches));
 }
 

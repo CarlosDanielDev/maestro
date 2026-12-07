@@ -188,14 +188,19 @@ impl App {
             None => "its branch".to_string(),
         };
         // #1746: uncommitted files become a local WIP commit, which keeps
-        // the branch.
-        let dirty = uncommitted.is_some_and(|l| l.uncommitted > 0);
+        // the branch. An unknown count may hide files, so it keeps it too.
+        let files = uncommitted.map(|l| l.uncommitted);
         rows.extend(match unpushed {
-            Some(0) if !dirty => vec![("gone".into(), format!("the worktree and {branch}"))],
-            Some(0) => vec![
-                ("gone".into(), "the worktree".into()),
-                ("kept".into(), format!("{branch}, with the WIP commit")),
-            ],
+            Some(0) if files == Some(0) => {
+                vec![("gone".into(), format!("the worktree and {branch}"))]
+            }
+            Some(0) => {
+                let wip = if files.is_some() { "the" } else { "any" };
+                vec![
+                    ("gone".into(), "the worktree".into()),
+                    ("kept".into(), format!("{branch}, with {wip} WIP commit")),
+                ]
+            }
             Some(n) => {
                 let s = if n == 1 { "" } else { "s" };
                 let kept = format!("{branch}, {n} unpushed commit{s}");
@@ -228,8 +233,18 @@ impl App {
                 };
                 lost.to_string()
             }
-            None if no_turn => "uncommitted files (count unknown)".to_string(),
-            None => "uncommitted files (count unknown), turn in progress".to_string(),
+            // Saved like a known count; if git cannot read the worktree
+            // the save fails and the worktree stays, so nothing is lost.
+            None => {
+                let saved = "any uncommitted files (count unknown), saved locally";
+                rows.push(("kept".into(), saved.into()));
+                let lost = if no_turn {
+                    "nothing"
+                } else {
+                    "the turn in progress"
+                };
+                lost.to_string()
+            }
         };
         rows.push(("lost".into(), lost));
         // #1471: teardown deletes git-ignored files too. Their own row, so

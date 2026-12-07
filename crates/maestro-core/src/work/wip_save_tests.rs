@@ -247,3 +247,61 @@ fn save_never_contacts_the_remote() {
         "the branch with the WIP commit stays"
     );
 }
+
+/// Commits `BRANCH` has that `main` lacks.
+fn ahead_of_main(repo: &Path) -> String {
+    git(repo, &["rev-list", "--count", &format!("main..{BRANCH}")])
+}
+
+/// A second save on a branch whose HEAD is already the local WIP commit
+/// amends it: one WIP commit, never a stack the pipeline cannot amend away.
+#[test]
+fn a_second_save_amends_the_wip_commit_instead_of_stacking() {
+    let f = fixture(false);
+    std::fs::write(f.worktree.join("first.txt"), "one\n").expect("write");
+    assert_eq!(
+        save_uncommitted(1746, &f.worktree),
+        Ok(WipSave::Saved { files: 1 })
+    );
+    std::fs::write(f.worktree.join("second.txt"), "two\n").expect("write");
+
+    assert_eq!(
+        save_uncommitted(1746, &f.worktree),
+        Ok(WipSave::Saved { files: 1 })
+    );
+
+    assert_eq!(ahead_of_main(&f.repo), "1", "still one WIP commit");
+    assert_eq!(
+        git(&f.repo, &["show", &format!("{BRANCH}:first.txt")]),
+        "one"
+    );
+    assert_eq!(
+        git(&f.repo, &["show", &format!("{BRANCH}:second.txt")]),
+        "two"
+    );
+}
+
+/// A WIP commit that is already on a remote is never rewritten: the next
+/// save adds a new commit on top.
+#[test]
+fn a_pushed_wip_commit_is_not_amended() {
+    let f = fixture(true);
+    std::fs::write(f.worktree.join("first.txt"), "one\n").expect("write");
+    assert_eq!(
+        save_uncommitted(1746, &f.worktree),
+        Ok(WipSave::Saved { files: 1 })
+    );
+    git(&f.worktree, &["push", "-q", "origin", BRANCH]);
+    std::fs::write(f.worktree.join("second.txt"), "two\n").expect("write");
+
+    assert_eq!(
+        save_uncommitted(1746, &f.worktree),
+        Ok(WipSave::Saved { files: 1 })
+    );
+
+    assert_eq!(
+        ahead_of_main(&f.repo),
+        "2",
+        "the pushed commit stays as it was"
+    );
+}

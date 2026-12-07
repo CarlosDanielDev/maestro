@@ -310,3 +310,24 @@ fn scan_orphans_errors_when_git_worktree_list_fails() {
     );
     assert!(x.exists(), "the scan never touches the directory");
 }
+
+/// #1746: `maestro clean` saves an orphan's uncommitted files as a local
+/// WIP commit and reports the line it prints, with the push command.
+#[test]
+fn orphan_cleanup_reports_what_it_saved_locally() {
+    let (_tmp, repo, orphan) = repo_with_worktree();
+    std::fs::write(orphan.path.join("work.txt"), "agent work\n").expect("write");
+
+    let report = CleanupManager::new(&repo)
+        .remove_orphans(std::slice::from_ref(&orphan))
+        .expect("cleanup");
+
+    let line = "saved 1 uncommitted file locally on maestro/issue-7, not pushed \
+                — run `git push -u origin maestro/issue-7` to share";
+    assert_eq!(report.saved, vec![line.to_string()]);
+    assert_eq!(report.removed, 1);
+    assert!(
+        branch_exists(&repo, "maestro/issue-7"),
+        "the WIP branch is kept"
+    );
+}

@@ -7,6 +7,7 @@ use crate::session::pool::session_slug;
 use crate::session::types::Session;
 use crate::state::types::MaestroState;
 use crate::work::unique_commits::{unique_commit_count, wipe_worktree_keeping_unpushed};
+use crate::work::wip_save::WipSave;
 
 /// Manages cleanup of orphaned worktrees left by crashed processes.
 pub struct CleanupManager {
@@ -33,6 +34,7 @@ pub struct KeptBranch {
 pub struct CleanupReport {
     pub removed: usize,
     pub kept_branches: Vec<KeptBranch>,
+    pub saved: Vec<String>, // #1746: what was saved as a local WIP commit
 }
 
 /// Worktrees of stale sessions (#1149), split by safety.
@@ -160,14 +162,14 @@ impl CleanupManager {
     /// primitive (rooted at `self.worktree_dir`), so it inherits the root
     /// sanity-check (refuses `/` / `$HOME`, canonicalized containment) and the
     /// leading-dash injection guard. The previous raw `git worktree remove`
-    /// call and the `std::fs::remove_dir_all` fallback — neither root-gated —
-    /// are gone. A refused or failed orphan is logged and skipped (best-effort,
-    /// no longer aborts the whole batch on the first failure).
+    /// call and `remove_dir_all` fallback are gone; a failed orphan is skipped.
     pub fn remove_orphans(&self, orphans: &[OrphanWorktree]) -> Result<CleanupReport> {
         let mut report = CleanupReport::default();
         for orphan in orphans {
-            if self.remove_orphan(orphan).is_ok() {
+            if let Ok(saved) = self.remove_orphan(orphan) {
                 report.removed += 1;
+                let branch = format!("maestro/{}", orphan.name);
+                report.saved.extend(saved.describe(&branch)); // #1746
                 report.kept_branches.extend(self.kept_branch(orphan));
             } else {
                 tracing::warn!(
@@ -187,12 +189,12 @@ impl CleanupManager {
     /// teardown is idempotent, so a missing branch is treated as success.
     /// #1473: a branch holding commits no other ref has (or whose count
     /// cannot be read) is kept, as on Kill — a crashed session's committed
-    /// work must not go with its worktree.
-    pub fn remove_orphan(&self, orphan: &OrphanWorktree) -> Result<()> {
+    /// work must not go with its worktree. #1746: returns what was saved.
+    pub fn remove_orphan(&self, orphan: &OrphanWorktree) -> Result<WipSave> {
         let branch = format!("maestro/{}", orphan.name);
         // Count before teardown: a deleted branch has nothing left to count.
         let unique = unique_commit_count(&self.worktree_dir, &branch);
-        wipe_worktree_keeping_unpushed(0, &orphan.path, &branch, &self.worktree_dir)?;
+        let saved = wipe_worktree_keeping_unpushed(0, &orphan.path, &branch, &self.worktree_dir)?;
         if let Some(n) = unique.filter(|&n| n > 0) {
             tracing::warn!(
                 branch,
@@ -200,7 +202,7 @@ impl CleanupManager {
                 "orphan cleanup kept branch: it holds commits no other ref has"
             );
         }
-        Ok(())
+        Ok(saved)
     }
 
     /// After [`Self::remove_orphan`] succeeded: the orphan's branch unless

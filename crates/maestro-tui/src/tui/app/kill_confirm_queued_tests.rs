@@ -127,6 +127,11 @@ async fn kill_on_queued_retry_child_says_its_handed_worktree_goes() {
     );
     let origin = ["ls-remote", "--exit-code", "origin", "maestro/issue-1556"];
     assert!(!git(repo.path(), &origin), "#1746: nothing is pushed");
+    // #1746: the save is told after the fact, like any session end.
+    app.check_completions().await.unwrap();
+    let saved = "saved 1 uncommitted file locally on maestro/issue-1556, not pushed";
+    let told = (app.activity_log.entries().iter()).any(|e| e.message.starts_with(saved));
+    assert!(told, "the activity log says what was saved");
 }
 
 #[tokio::test]
@@ -295,4 +300,26 @@ async fn kill_on_resumed_queued_session_never_touches_its_worktree() {
     confirm(&mut app, "1564").await;
 
     assert!(worktree.exists(), "its worktree stays");
+}
+
+/// #1746 judge: git cannot count the uncommitted files, but the branch has
+/// no unpushed commit. Teardown would still commit any files as WIP and
+/// keep the branch, so the dialog never says the branch goes.
+#[tokio::test]
+async fn kill_rows_with_an_unknown_file_count_keep_the_branch() {
+    let repo = repo();
+    let mut app = app_in(repo.path(), 1);
+    let (id, _worktree) = running(&mut app, 1760);
+
+    let rows = app.kill_teardown_rows(id, None, Some(0));
+
+    let kept = (
+        "kept".to_string(),
+        "branch maestro/issue-1760, with any WIP commit".to_string(),
+    );
+    assert!(rows.contains(&kept), "{rows:?}");
+    assert!(
+        !rows.iter().any(|(_, t)| t.contains("the worktree and")),
+        "{rows:?}"
+    );
 }

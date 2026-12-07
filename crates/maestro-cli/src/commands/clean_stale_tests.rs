@@ -335,3 +335,27 @@ fn nothing_about_branches_is_printed_when_none_were_kept() {
     );
     assert_eq!(kept_branches_section(&report.kept_branches), "");
 }
+
+/// #1746: crash recovery saves a stale worktree's uncommitted files as a
+/// local WIP commit before removing it, and `maestro clean` says so with
+/// the push command; the branch holding the commit is kept.
+#[test]
+fn clean_stale_says_what_it_saved_locally() {
+    let dir = init_temp_repo();
+    let wt_root = dir.path().join(".maestro/worktrees");
+    std::fs::create_dir_all(&wt_root).unwrap();
+    let wt = wt_root.join("session-1149aaa");
+    let state_path = dir.path().join("maestro-state.json");
+    seed_stale_session(dir.path(), &state_path, &wt);
+    std::fs::write(wt.join("work.txt"), "agent work\n").unwrap();
+
+    let report = clean_stale(dir.path(), &state_path, false).expect("clean_stale");
+
+    let line = "saved 1 uncommitted file locally on maestro/session-1149aaa, not pushed \
+                — run `git push -u origin maestro/session-1149aaa` to share";
+    assert_eq!(report.saved, vec![line.to_string()]);
+    assert_eq!(saved_section(&report.saved), format!("{line}\n"));
+    assert!(!wt.exists(), "the worktree folder goes once saved");
+    let kept = git(dir.path(), &["show", "maestro/session-1149aaa:work.txt"]);
+    assert_eq!(String::from_utf8_lossy(&kept.stdout), "agent work\n");
+}

@@ -211,6 +211,7 @@ impl SessionPool {
             let (worktree_path, branch) = match created {
                 Ok(path) => {
                     session.log_activity(format!("Worktree {verb}: {}", path.display()));
+                    self.note_wip_head(&mut session, &slug);
                     (Some(path), Some(branch_name))
                 }
                 Err(e) => {
@@ -381,27 +382,44 @@ impl SessionPool {
         true
     }
 
-    /// #1746: commit the uncommitted work of the session at `idx` as WIP
-    /// and push it, telling the user in the session log and through
-    /// [`Self::take_wip_notices`]. False when it could not be saved.
+    /// #1746: commit the uncommitted work of the session at `idx` as a
+    /// local WIP commit (never pushed), telling the user in the session log
+    /// and through [`Self::take_wip_notices`]. False when it could not be
+    /// saved.
     fn save_session_work(&mut self, idx: usize) -> bool {
-        let managed = &mut self.active[idx];
-        let slug = session_slug(&managed.session);
-        let issue = managed.session.issue_number;
-        let branch = (managed.branch_name.clone()).unwrap_or_else(|| format!("maestro/{slug}"));
-        let (text, kept) = match self.worktree_mgr.save_wip(&slug, issue.unwrap_or(0)) {
-            Ok(saved) => match saved.describe(&branch) {
-                Some(text) => (text, false),
-                None => return true,
-            },
-            Err(reason) => {
-                let path = managed.worktree_path.clone().unwrap_or_default();
-                (kept_message(&path, &reason), true)
-            }
+        let managed = &self.active[idx];
+        let (branch, path) = (managed.branch_name.clone(), managed.worktree_path.clone());
+        let session = managed.session.clone();
+        let Some((text, kept)) = self.save_and_tell(&session, branch, path) else {
+            return true;
         };
-        managed.session.log_activity(text.clone());
-        self.wip_notices.push(WipNotice { issue, text, kept });
+        self.active[idx].session.log_activity(text);
         !kept
+    }
+
+    /// Save `session`'s uncommitted work locally ([`WorktreeManager::save_wip`])
+    /// and queue the line for [`Self::take_wip_notices`]. Returns that line
+    /// and whether the worktree was kept unsaved; `None` when clean.
+    fn save_and_tell(
+        &mut self,
+        session: &Session,
+        branch: Option<String>,
+        path: Option<PathBuf>,
+    ) -> Option<(String, bool)> {
+        let slug = session_slug(session);
+        let issue = session.issue_number;
+        let branch = branch.unwrap_or_else(|| format!("maestro/{slug}"));
+        let (text, kept) = match self.worktree_mgr.save_wip(&slug, issue.unwrap_or(0)) {
+            Ok(saved) => (saved.describe(&branch)?, false),
+            Err(reason) => (kept_message(&path.unwrap_or_default(), &reason), true),
+        };
+        let notice = WipNotice {
+            issue,
+            text: text.clone(),
+            kept,
+        };
+        self.wip_notices.push(notice);
+        Some((text, kept))
     }
 
     /// The worktree of an active `Retrying` session with this slug.
@@ -476,6 +494,25 @@ impl SessionPool {
             let _ = self.worktree_mgr.remove(&slug);
         }
         self.finished.push(managed);
+    }
+
+    /// #1746: a session starting on a branch whose HEAD is a local WIP
+    /// commit an earlier session left will push it with its own work. Say
+    /// so before that happens.
+    fn note_wip_head(&mut self, session: &mut Session, slug: &str) {
+        if !self.worktree_mgr.has_wip_head(slug) {
+            return;
+        }
+        let text = "this branch has a local WIP commit from an earlier session; \
+                    it will be included when this run pushes";
+        session.log_activity(text.to_string());
+        let issue = session.issue_number;
+        let text = text.to_string();
+        self.wip_notices.push(WipNotice {
+            issue,
+            text,
+            kept: false,
+        });
     }
 
     /// #1746: drain what session ends did with uncommitted work since the
@@ -630,6 +667,7 @@ impl SessionPool {
             }
         };
         let mut session = Session::new(String::new(), model, mode, Some(issue_number), None);
+        self.note_wip_head(&mut session, &slug);
         session.session_mode = crate::session::types::SessionMode::Interactive;
         session.produce_pr = produce_pr;
         // #929: carry the selected agent id so turns route to that provider
@@ -878,9 +916,17 @@ impl SessionPool {
         let slug = session_slug(&session);
         let outcome = match (tear_down, shown_teardown) {
             (true, true) => {
+                // #1746: save its uncommitted work and say so first; a
+                // worktree that cannot be saved stays.
+                let path = session.worktree_path.clone();
+                let told = self.save_and_tell(&session, None, path);
+                let unsaved = told.as_ref().is_some_and(|(_, kept)| *kept);
+                if let Some((text, _)) = told {
+                    session.log_activity(text);
+                }
                 // `GitWorktreeManager::remove` only logs a failed teardown:
                 // ask whether the worktree is really gone.
-                let failed = self.worktree_mgr.remove(&slug).is_err();
+                let failed = unsaved || self.worktree_mgr.remove(&slug).is_err();
                 if failed || self.worktree_mgr.exists(&slug) {
                     Dequeued::RemoveFailed
                 } else {
