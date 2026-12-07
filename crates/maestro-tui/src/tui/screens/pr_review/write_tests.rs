@@ -13,7 +13,7 @@ use std::path::PathBuf;
 
 const HEAD_SHA: &str = "abcdef1234567";
 
-fn check(name: &str, conclusion: &str, details_url: &str) -> PrCheck {
+pub(super) fn check(name: &str, conclusion: &str, details_url: &str) -> PrCheck {
     PrCheck {
         name: name.into(),
         status: if conclusion.is_empty() {
@@ -26,7 +26,7 @@ fn check(name: &str, conclusion: &str, details_url: &str) -> PrCheck {
     }
 }
 
-fn pr(number: u64, branch: &str, checks: Vec<PrCheck>) -> PullRequest {
+pub(super) fn pr(number: u64, branch: &str, checks: Vec<PrCheck>) -> PullRequest {
     PullRequest {
         is_cross_repository: false,
         number,
@@ -51,18 +51,27 @@ fn pr(number: u64, branch: &str, checks: Vec<PrCheck>) -> PullRequest {
     }
 }
 
-fn press(screen: &mut PrReviewScreen, code: KeyCode) -> ScreenAction {
+pub(super) fn press(screen: &mut PrReviewScreen, code: KeyCode) -> ScreenAction {
     screen.handle_input(&key_event(code), InputMode::Normal)
 }
 
+/// The detail of a maestro PR: a session has its number, so only the
+/// checks and the head commit gate the merge (#1608).
 fn detail(pr: PullRequest) -> PrReviewScreen {
     let mut screen = PrReviewScreen::new();
+    screen.set_sessions(vec![SessionLink {
+        issue_number: pr.number,
+        pr_number: Some(pr.number),
+        model: "opus".into(),
+        cost_usd: 0.0,
+        worktree: None,
+    }]);
     screen.set_prs(vec![pr.clone()]);
     screen.set_pr_detail(pr);
     screen
 }
 
-fn render(screen: &mut PrReviewScreen, width: u16, height: u16) -> String {
+pub(super) fn render(screen: &mut PrReviewScreen, width: u16, height: u16) -> String {
     let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
     let theme = Theme::dark();
     terminal.draw(|f| screen.draw(f, f.area(), &theme)).unwrap();

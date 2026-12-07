@@ -728,12 +728,12 @@ Rules: a row never shows a state it cannot prove. `⇡ PR open` has no source in
 
 | Item | Where | For |
 |---|---|---|
-| `PrGroup`, `group_of(pr, sessions)` | `screens/pr_review/groups.rs` | List groups in display order: Ready to merge · Needs you · Waiting on CI · From others. A PR that is not maestro's (fork, or no session has its `pr_number`) is always From others, whatever its checks say. `set_prs` sorts the list by group, so `j`/`k` follow the screen |
+| `PrGroup`, `group_of(pr, sessions)` | `screens/pr_review/groups.rs` | List groups in display order: Ready to merge · Needs you · Waiting on CI · From maestro (stale) · From others. A PR that is not maestro's (fork, or no session has its `pr_number`) never groups by its checks: a same-repo `[Maestro]`-titled one is From maestro (stale), any other is From others (#1692). `set_prs` sorts the list by group, so `j`/`k` follow the screen |
 | `merge_gate(pr)`, `MergeBlocker`, `check_failed`, `check_running` | `crates/maestro-core/src/provider/merge_gate.rs` | The one merge gate: draft, conflict, failed check, running check. The list uses the same check helpers |
 | `PrCheck`, `PrCheck::run_id()` | `crates/maestro-core/src/provider/types.rs` | One check from `statusCheckRollup`; the run id comes from `detailsUrl` |
-| `MergeDialog`, `PrModal`, `blocked_reason` | `screens/pr_review/modal.rs` | `M` merge dialog. A blocked gate starts the armed state as `Blocked`, so Enter does nothing |
+| `MergeDialog`, `PrModal`, `merge_block_reason`, `blocked_reason` | `screens/pr_review/modal.rs` | `M` merge dialog. A PR with no session (`session_for_pr` is `None`) is blocked first, then the merge gate. A blocked gate starts the armed state as `Blocked`, so Enter does nothing (#1608, #1692) |
 | `SessionLink`, `session_for_pr` | `screens/pr_review/session.rs` | Joins a same-repo PR to the session whose `pr_number` equals the PR number (model, cost, worktree). Fork PRs never join. The branch name never decides it (#1608) |
-| `draw_gate::{session_line, checks_line, gate_line, draw_modal}` | `screens/pr_review/draw_gate.rs` | Detail lines for session, checks and merge gate; the armed bar for an open dialog |
+| `draw_gate::{session_line, checks_line, gate_line, draw_modal, list_state_label}` | `screens/pr_review/draw_gate.rs` | Detail lines for session, checks and merge gate; the armed bar for an open dialog; the list row's CI word plus `conflict` / `changes requested` in every group. The list row cuts a long title, never this state (#1692) |
 
 Rules:
 - Every GitHub write on this screen is armed. Comment and review POST: first Enter arms (the confirm sits in the error line), second Enter posts. Re-run (`R`) and merge (`M`): the dialog opens, then Enter arms and Enter commits.
