@@ -197,6 +197,40 @@ impl Screen for LandingScreen {
 
 #[cfg(test)]
 mod tests {
+    /// #1698: Home (`TuiMode::Landing`) routes keys to Mission Control
+    /// (`screen_dispatch::dispatch_to_active_screen`), so no key pressed
+    /// through `handle_key` reaches `LandingScreen::handle_input`: its
+    /// selection never moves and `w` never starts a measurement.
+    #[tokio::test]
+    async fn landing_handle_input_is_unreachable_through_handle_key() {
+        use crate::tui::input_handler::handle_key;
+        use crossterm::event::{KeyEvent, KeyModifiers};
+
+        let keys = [
+            KeyCode::Char('j'),
+            KeyCode::Down,
+            KeyCode::Char('w'),
+            KeyCode::Char('W'),
+            KeyCode::Enter,
+            KeyCode::Char('d'),
+            KeyCode::Char('n'),
+        ];
+        for key in keys {
+            let mut app = crate::tui::make_test_app("landing-1698-dead");
+            let mut s = LandingScreen::new();
+            s.network_panel_visible = true;
+            app.screen_state.landing_screen = Some(s);
+            app.tui_mode = TuiMode::Landing;
+            handle_key(&mut app, KeyEvent::new(key, KeyModifiers::NONE)).await;
+            let s = app.screen_state.landing_screen.as_ref().unwrap();
+            assert_eq!(s.selected, 0, "{key:?} moved the LandingScreen selection");
+            assert_eq!(
+                s.network_measure_started, None,
+                "{key:?} started a LandingScreen measurement"
+            );
+        }
+    }
+
     use super::*;
     use crate::tui::app::TuiMode;
     use crate::tui::screens::test_helpers::key_event;
