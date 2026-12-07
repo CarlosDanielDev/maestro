@@ -331,3 +331,39 @@ fn orphan_cleanup_reports_what_it_saved_locally() {
         "the WIP branch is kept"
     );
 }
+
+/// #1746 judge round 2: an orphan whose uncommitted files cannot be
+/// committed (a pre-commit hook refuses) stays on disk, and `maestro clean`
+/// gets the "kept worktree …: could not save (…)" line to print.
+#[test]
+fn orphan_cleanup_reports_a_worktree_it_could_not_save() {
+    let (tmp, repo, orphan) = repo_with_worktree();
+    let hooks = tmp.path().join("refuse-hooks");
+    std::fs::create_dir(&hooks).expect("mkdir hooks");
+    let hook = hooks.join("pre-commit");
+    std::fs::write(&hook, "#!/bin/sh\nexit 1\n").expect("hook");
+    let chmod = Command::new("chmod")
+        .arg("+x")
+        .arg(&hook)
+        .status()
+        .expect("chmod");
+    assert!(chmod.success());
+    git(
+        &repo,
+        &["config", "core.hooksPath", hooks.to_str().expect("utf-8")],
+    );
+    std::fs::write(orphan.path.join("work.txt"), "agent work\n").expect("write");
+
+    let report = CleanupManager::new(&repo)
+        .remove_orphans(std::slice::from_ref(&orphan))
+        .expect("cleanup");
+
+    assert_eq!(report.removed, 0);
+    let canon = orphan.path.canonicalize().expect("still there");
+    let start = format!("kept worktree {}: could not save (", canon.display());
+    assert!(
+        report.refused.len() == 1 && report.refused[0].starts_with(&start),
+        "{:?}",
+        report.refused
+    );
+}

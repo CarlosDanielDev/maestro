@@ -34,7 +34,8 @@ pub struct KeptBranch {
 pub struct CleanupReport {
     pub removed: usize,
     pub kept_branches: Vec<KeptBranch>,
-    pub saved: Vec<String>, // #1746: what was saved as a local WIP commit
+    pub saved: Vec<String>,   // #1746: what was saved as a local WIP commit
+    pub refused: Vec<String>, // #1746: "kept worktree …: could not save (…)"
 }
 
 /// Worktrees of stale sessions (#1149), split by safety.
@@ -158,24 +159,19 @@ impl CleanupManager {
     /// Remove orphaned worktrees. Returns the count removed and the
     /// branches kept because they may hold work (#1483).
     ///
-    /// #938: each removal routes through the hardened `wipe_worktree`
-    /// primitive (rooted at `self.worktree_dir`), so it inherits the root
-    /// sanity-check (refuses `/` / `$HOME`, canonicalized containment) and the
-    /// leading-dash injection guard. The previous raw `git worktree remove`
-    /// call and `remove_dir_all` fallback are gone; a failed orphan is skipped.
+    /// #938: each removal goes through the hardened `wipe_worktree` (root
+    /// sanity-check, containment, leading-dash guard); a failed one is skipped.
     pub fn remove_orphans(&self, orphans: &[OrphanWorktree]) -> Result<CleanupReport> {
         let mut report = CleanupReport::default();
         for orphan in orphans {
-            if let Ok(saved) = self.remove_orphan(orphan) {
-                report.removed += 1;
-                let branch = format!("maestro/{}", orphan.name);
-                report.saved.extend(saved.describe(&branch)); // #1746
-                report.kept_branches.extend(self.kept_branch(orphan));
-            } else {
-                tracing::warn!(
-                    "orphan worktree teardown refused/failed for {}",
-                    orphan.name
-                );
+            match self.remove_orphan(orphan) {
+                Ok(saved) => {
+                    report.removed += 1;
+                    let branch = format!("maestro/{}", orphan.name);
+                    report.saved.extend(saved.describe(&branch)); // #1746
+                    report.kept_branches.extend(self.kept_branch(orphan));
+                }
+                Err(e) => report.refused.push(e.to_string()), // #1746: printed
             }
         }
         Ok(report)

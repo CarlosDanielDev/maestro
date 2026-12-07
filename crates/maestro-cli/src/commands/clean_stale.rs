@@ -29,6 +29,8 @@ pub struct StaleCleanReport {
     pub kept_branches: Vec<KeptBranch>,
     /// #1746: what was saved as a local WIP commit before removal.
     pub saved: Vec<String>,
+    /// #1746: why a worktree was kept ("kept worktree …: could not save …").
+    pub refused: Vec<String>,
 }
 
 /// Move stale sessions (#1149) to the terminal `Killed` state.
@@ -83,6 +85,7 @@ pub fn clean_stale(
             marked_killed: 0,
             kept_branches: Vec::new(),
             saved: Vec::new(),
+            refused: Vec::new(),
         });
     }
 
@@ -90,6 +93,7 @@ pub fn clean_stale(
     let mut failed = Vec::new();
     let mut kept_branches = Vec::new();
     let mut saved = Vec::new();
+    let mut refused = Vec::new();
     for orphan in &scan.safe {
         match mgr.remove_orphan(orphan) {
             Ok(wip) => {
@@ -103,6 +107,7 @@ pub fn clean_stale(
                     orphan.name,
                     e
                 );
+                refused.push(e.to_string()); // #1746: printed, not only logged
                 failed.push(orphan.name.clone());
             }
         }
@@ -127,7 +132,14 @@ pub fn clean_stale(
         marked_killed,
         kept_branches,
         saved,
+        refused,
     })
+}
+
+/// #1746: one line per worktree kept because its work could not be saved,
+/// so the user sees why, not only its name. Empty when none.
+pub(crate) fn refused_section(refused: &[String]) -> String {
+    refused.iter().map(|line| format!("  {line}\n")).collect()
 }
 
 /// #1746: one line per worktree whose uncommitted files were saved as a
@@ -195,9 +207,8 @@ pub(crate) fn print_stale_clean_summary(report: &StaleCleanReport, dry_run: bool
             "Failed to remove {} worktree(s) — their sessions stay stale for retry:",
             report.failed.len()
         );
-        for name in &report.failed {
-            println!("  {name}");
-        }
+        // #1746: each line says why ("kept worktree …: could not save …").
+        print!("{}", refused_section(&report.refused));
     }
     println!(
         "\nRemoved {} worktree(s). Marked {} stale session(s) as KILLED.",

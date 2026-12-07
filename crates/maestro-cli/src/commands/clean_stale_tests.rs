@@ -359,3 +359,43 @@ fn clean_stale_says_what_it_saved_locally() {
     let kept = git(dir.path(), &["show", "maestro/session-1149aaa:work.txt"]);
     assert_eq!(String::from_utf8_lossy(&kept.stdout), "agent work\n");
 }
+
+/// #1746 judge round 2: a stale worktree whose files cannot be committed
+/// stays, its session stays stale, and the summary prints why with the
+/// "kept worktree …: could not save (…)" line, not just the name.
+#[test]
+fn clean_stale_says_why_it_kept_a_worktree() {
+    let dir = init_temp_repo();
+    let wt_root = dir.path().join(".maestro/worktrees");
+    std::fs::create_dir_all(&wt_root).unwrap();
+    let wt = wt_root.join("session-1149aaa");
+    let state_path = dir.path().join("maestro-state.json");
+    seed_stale_session(dir.path(), &state_path, &wt);
+    let hooks = dir.path().join(".git").join("refuse-hooks");
+    std::fs::create_dir_all(&hooks).unwrap();
+    std::fs::write(hooks.join("pre-commit"), "#!/bin/sh\nexit 1\n").unwrap();
+    let chmod = std::process::Command::new("chmod")
+        .arg("+x")
+        .arg(hooks.join("pre-commit"))
+        .status()
+        .unwrap();
+    assert!(chmod.success());
+    run_git(
+        dir.path(),
+        &["config", "core.hooksPath", hooks.to_str().unwrap()],
+    );
+    std::fs::write(wt.join("work.txt"), "agent work\n").unwrap();
+
+    let report = clean_stale(dir.path(), &state_path, false).expect("clean_stale");
+
+    assert!(wt.join("work.txt").exists(), "the worktree stays");
+    let canon = wt.canonicalize().unwrap();
+    let start = format!("kept worktree {}: could not save (", canon.display());
+    assert!(
+        report.refused.len() == 1 && report.refused[0].starts_with(&start),
+        "{:?}",
+        report.refused
+    );
+    let printed = refused_section(&report.refused);
+    assert!(printed.contains(&start), "the user sees it: {printed}");
+}
