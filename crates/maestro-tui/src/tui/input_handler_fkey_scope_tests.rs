@@ -90,11 +90,20 @@ async fn home_footer_lists_only_working_fkeys() {
         handle_key(&mut app, KeyEvent::new(KeyCode::F(n), KeyModifiers::NONE)).await;
         let acted = app.tui_mode != TuiMode::Landing || app.help_state.is_some();
         if shown {
-            assert!(acted, "Home footer shows {label}, but it does nothing on Home\n{footer}");
+            assert!(
+                acted,
+                "Home footer shows {label}, but it does nothing on Home\n{footer}"
+            );
         }
         if n == 2 || n == 4 {
-            assert!(!acted, "{label} now acts on Home; update this test and the README");
-            assert!(!shown, "Home footer shows {label}, which does nothing on Home\n{footer}");
+            assert!(
+                !acted,
+                "{label} now acts on Home; update this test and the README"
+            );
+            assert!(
+                !shown,
+                "Home footer shows {label}, which does nothing on Home\n{footer}"
+            );
         }
     }
 }
