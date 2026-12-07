@@ -184,7 +184,7 @@ fn exit_pauses_a_dirty_session_and_resume_returns_to_its_worktree() {
         pool.take_wip_notices().is_empty(),
         "nothing ended, nothing saved"
     );
-    let mut resumed = paused.clone();
+    let mut resumed = paused;
     resumed.status = SessionStatus::Queued;
     resumed.worktree_path = Some(worktree.clone());
     drop(pool);
