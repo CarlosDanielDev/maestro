@@ -4,6 +4,8 @@ use crate::tui::screens::{IssueBrowserScreen, Screen, ScreenAction};
 use crate::tui::theme::Theme;
 use ratatui::{Terminal, backend::TestBackend};
 
+mod focus_key;
+
 fn key(code: KeyCode) -> Event {
     Event::Key(KeyEvent::new(code, KeyModifiers::NONE))
 }

@@ -1,7 +1,7 @@
 //! SPEND, WHERE and button rows of the launch dialog, and the small style
 //! helpers they share with `draw.rs`.
 
-use super::{LaunchDialog, LaunchMode};
+use super::{LaunchDialog, LaunchFocus, LaunchMode};
 use crate::tui::ds::gauge::{bar, gauge_level};
 use crate::tui::ds::money::money;
 use crate::tui::theme::Theme;
@@ -127,21 +127,26 @@ pub(super) fn button_line(d: &LaunchDialog, theme: &Theme) -> Line<'static> {
         Span::styled("cancel", muted(theme)),
     ];
     if let Some(reason) = d.block_reason() {
-        let mut spans = vec![
-            Span::styled(" ⏎ launch ", muted(theme).add_modifier(Modifier::DIM)),
-            Span::styled(
-                format!("  ⊘ locked: {reason}"),
-                Style::default().fg(theme.accent_error),
-            ),
-        ];
+        let mut spans = vec![Span::styled(
+            format!("  ⊘ locked: {reason}"),
+            Style::default().fg(theme.accent_error),
+        )];
         spans.extend(esc);
         return Line::from(spans);
     }
+    // #1681: name the key that launches in the current focus — `⌃S` while
+    // Instructions has focus (Enter is a newline there), `⏎` only outside
+    // it — matching `footer_hints`.
+    let launch_key = if d.focus == LaunchFocus::Instructions {
+        "⌃S"
+    } else {
+        "⏎"
+    };
     let n = d.sessions();
     let label = if n > 1 {
-        format!(" ⏎ Launch {n} ")
+        format!(" {launch_key} Launch {n} ")
     } else {
-        " ⏎ Launch ".to_string()
+        format!(" {launch_key} Launch ")
     };
     let note = match d.mode {
         LaunchMode::Autonomous => "starts now · no GitHub writes until its PR",
