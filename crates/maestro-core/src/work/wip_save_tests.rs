@@ -219,3 +219,31 @@ fn describe_and_kept_message_wording() {
         "kept worktree /w/x: could not save (commit refused)"
     );
 }
+
+/// The save never talks to a remote: with `origin` pointing at a path that
+/// does not exist, any push or fetch would fail, yet teardown succeeds. So
+/// no credential prompt or network wait can block it.
+#[test]
+fn save_never_contacts_the_remote() {
+    let f = fixture(false);
+    let gone = f
+        .repo
+        .join("no-such-origin.git")
+        .to_string_lossy()
+        .to_string();
+    git(&f.repo, &["remote", "add", "origin", &gone]);
+    make_dirty(&f.worktree);
+    git(
+        &f.worktree,
+        &["commit", "-q", "--allow-empty", "-m", "agent"],
+    );
+
+    let saved = wipe_worktree(1746, &f.worktree, BRANCH, &f.root).expect("no remote needed");
+
+    assert_eq!(saved, WipSave::Saved { files: 2 });
+    assert!(!f.worktree.exists());
+    assert!(
+        resolves(&f.repo, BRANCH),
+        "the branch with the WIP commit stays"
+    );
+}

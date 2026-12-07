@@ -166,3 +166,37 @@ fn session_end_never_tears_down_a_worktree_it_could_not_save() {
     assert!(worktree.exists());
     assert!(logged(&pool, id, "could not save (push refused)"));
 }
+
+/// App exit (#1266) does not end a running session: it is paused for
+/// `maestro resume`, its uncommitted work stays in its worktree, and the
+/// resumed session comes back to that same worktree with the work in it.
+#[test]
+fn exit_pauses_a_dirty_session_and_resume_returns_to_its_worktree() {
+    let repo = repo();
+    let (mut pool, id, worktree) = running_in(repo.path(), 1751);
+    std::fs::write(worktree.join("work.txt"), "agent work\n").expect("write");
+
+    assert_eq!(pool.pause_for_exit(), 1, "the running session is paused");
+
+    let paused = pool.get_session(id).expect("session").clone();
+    assert_eq!(paused.status, SessionStatus::Paused, "not ended");
+    assert!(
+        pool.take_wip_notices().is_empty(),
+        "nothing ended, nothing saved"
+    );
+    let mut resumed = paused.clone();
+    resumed.status = SessionStatus::Queued;
+    resumed.worktree_path = Some(worktree.clone());
+    drop(pool);
+    let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+    let git = GitWorktreeManager::new(repo.path().to_path_buf());
+    let mut next = SessionPool::new(3, Box::new(git), tx);
+    let resumed_id = resumed.id;
+    next.enqueue(resumed);
+    assert_eq!(next.try_promote(), vec![resumed_id]);
+
+    let back = next.get_active(resumed_id).expect("promoted");
+    assert_eq!(back.worktree_path.as_deref(), Some(worktree.as_path()));
+    let work = std::fs::read_to_string(worktree.join("work.txt")).expect("kept");
+    assert_eq!(work, "agent work\n", "the work is still there");
+}
