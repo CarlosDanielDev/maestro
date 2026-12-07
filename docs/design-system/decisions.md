@@ -22,6 +22,14 @@ first. One entry per decision.
 
 ---
 
+## 2026-12-07 — Ctrl+L does not open the log drawer over the Activity pane screens
+
+- **What:** `log_drawer_shown` is false whenever the screen already draws the Activity pane (Home/Dashboard), and `Ctrl+L` there raises an Info toast (`Activity log is already on screen`) instead of opening a second log box.
+- **Why:** #1701 — the drawer was documented for screens without the pane, but the `drawer_open && !blocked` check let it draw a duplicate `Activity Log` over the pane's own.
+- **Section:** `§03` overlays / log drawer (`ds::log_drawer`); no widget or token change.
+- **Rejected:** focusing or enlarging the pane on Ctrl+L (needs pane-focus state that does not exist; the issue allows "focus or toast" — the toast is the minimal visible feedback); silently ignoring the key (no visible feedback).
+- **Source:** #1701.
+
 ## 2026-12-07 — Release Notes opens on the newest release; empty `[Unreleased]` sections are dropped
 
 - **What:** the Release Notes screen opens scrolled to the first `## [x.y.z]` heading instead of the top of the file, and version sections whose body is only blank lines (an empty `[Unreleased]`) are not rendered at all. `Home` still jumps to the file start.

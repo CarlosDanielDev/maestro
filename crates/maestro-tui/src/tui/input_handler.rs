@@ -1,5 +1,6 @@
 use crate::tui::activity_log::LogLevel;
 use crate::tui::app::{self, App};
+use crate::tui::ds::toast::{Severity, Toast};
 use crate::tui::screen_dispatch::{
     dispatch_to_active_screen_then_hook as dispatch_to_active_screen, handle_screen_action,
 };
@@ -1044,6 +1045,18 @@ fn handle_global_shortcuts(app: &mut App, key: &KeyEvent) -> bool {
         && key.modifiers.contains(KeyModifiers::CONTROL)
         && !crate::tui::ui::log_drawer_blocked(app)
     {
+        // #1701: screens that draw the Activity pane have no drawer; the
+        // key still answers so it does not fall through to a screen action.
+        if crate::tui::ui::shows_log_pane(app) {
+            app.push_toast(
+                Toast::new(
+                    Severity::Info,
+                    "Activity log is already on screen".to_string(),
+                ),
+                std::time::Instant::now(),
+            );
+            return true;
+        }
         app.activity_log.drawer_open = true;
         return true;
     }

@@ -38,7 +38,7 @@ fn shows_landing(app: &App) -> bool {
 
 /// #1263: the Activity pane lives on Home and Dashboard only. A modal
 /// keeps the screen under it.
-fn shows_log_pane(app: &App) -> bool {
+pub(crate) fn shows_log_pane(app: &App) -> bool {
     let is_log_screen = |mode: &TuiMode| matches!(mode, TuiMode::Landing | TuiMode::Dashboard);
     match app.tui_mode {
         TuiMode::ConfirmKill(_) => true,
@@ -91,9 +91,12 @@ pub(crate) fn log_drawer_blocked(app: &App) -> bool {
         }
 }
 
-/// The log drawer is open and on screen.
+/// The log drawer is open and on screen. #1701: never over a screen that
+/// already draws the Activity pane — the pane is the log there.
 pub(crate) fn log_drawer_shown(app: &App) -> bool {
-    app.activity_log.drawer_open && !log_drawer_blocked(app)
+    app.activity_log.drawer_open
+        && !log_drawer_blocked(app)
+        && !shows_log_pane(app)
 }
 
 /// Rows for the Activity pane and the log drawer, from
