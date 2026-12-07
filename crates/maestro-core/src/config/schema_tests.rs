@@ -193,8 +193,14 @@ fn schema_default_value_variant_matches_field_kind() {
                 (DefaultValue::Bool(_), FieldKind::Bool)
                     | (DefaultValue::Int(_), FieldKind::Int { .. })
                     | (DefaultValue::Float(_), FieldKind::Float { .. })
-                    | (DefaultValue::Str(_), FieldKind::String | FieldKind::Enum(_))
-                    | (DefaultValue::StrList(_), FieldKind::StringList)
+                    | (
+                        DefaultValue::Str(_),
+                        FieldKind::String | FieldKind::OptionalString | FieldKind::Enum(_)
+                    )
+                    | (
+                        DefaultValue::StrList(_),
+                        FieldKind::StringList | FieldKind::OptionalStringList
+                    )
                     | (DefaultValue::Nested, FieldKind::NestedTable(_))
                     | (
                         DefaultValue::Empty,

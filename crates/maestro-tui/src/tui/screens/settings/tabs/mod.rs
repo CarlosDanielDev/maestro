@@ -95,7 +95,6 @@ pub(super) fn sync_widgets_to_config(screen: &mut SettingsScreen) {
     sync_agents_default_override(screen);
     sync_multi_table(10, &["tui.theme", "tui"], screen);
     sync_theme_screen_local(screen);
-    sync_notifications_empty_url_collapse(screen);
     sync_multi_table(14, &["concurrency", "monitoring"], screen);
     sync_advanced_caveman(screen);
 }
@@ -165,16 +164,6 @@ fn sync_multi_table(tab_idx: usize, table_names: &[&'static str], screen: &mut S
     }
 }
 
-/// Preserve legacy `Some("") -> None` collapse for `slack_webhook_url` so
-/// code that gates Slack on `Option::is_some()` keeps working.
-fn sync_notifications_empty_url_collapse(screen: &mut SettingsScreen) {
-    if let Some(url) = screen.config.notifications.slack_webhook_url.as_deref()
-        && url.is_empty()
-    {
-        screen.config.notifications.slack_webhook_url = None;
-    }
-}
-
 /// Theme tab field 0 is `live_preview` (screen-local, not in schema).
 fn sync_theme_screen_local(screen: &mut SettingsScreen) {
     let Some(fields) = screen.fields_per_tab.get(10) else {
@@ -210,3 +199,6 @@ fn sync_advanced_caveman(screen: &mut SettingsScreen) {
         ));
     }
 }
+
+#[cfg(test)]
+mod optional_string_tests;

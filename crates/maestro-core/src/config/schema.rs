@@ -76,8 +76,15 @@ pub enum FieldKind {
         display_scale: u32,
     },
     String,
+    /// `Option<String>` in `Config`. Same widget as [`FieldKind::String`],
+    /// but an empty value is written back as an absent key (`None`), so a
+    /// no-edit sync keeps an absent field absent (#1727).
+    OptionalString,
     Enum(&'static [&'static str]),
     StringList,
+    /// `Option<Vec<String>>` in `Config`. Same widget as
+    /// [`FieldKind::StringList`]; an empty list is written back as `None`.
+    OptionalStringList,
     /// Reserved for future use. The registry currently models nested tables
     /// (e.g. `sessions.hollow_retry`) as top-level `TableSchema` entries with
     /// dotted `name`s, so every consumer iterates the flat slice without
@@ -145,8 +152,10 @@ impl FieldSchema {
             | FieldKind::Int { .. }
             | FieldKind::Float { .. }
             | FieldKind::String
+            | FieldKind::OptionalString
             | FieldKind::Enum(_)
             | FieldKind::StringList
+            | FieldKind::OptionalStringList
             | FieldKind::NestedTable(_) => None,
         }
     }

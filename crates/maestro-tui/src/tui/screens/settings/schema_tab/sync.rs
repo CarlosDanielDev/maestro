@@ -75,8 +75,24 @@ fn write_field(
     }
 
     let value = widget_to_toml(widget, &field.kind);
-    set_path(root, table_name, prefix, field.key, value);
+    if is_empty_optional(&field.kind, &value) {
+        remove_path(root, table_name, prefix, field.key);
+    } else {
+        set_path(root, table_name, prefix, field.key, value);
+    }
     Ok(())
+}
+
+/// An optional field (`Option<_>` in `Config`) with an empty value is
+/// written as an absent key, so it deserializes back to `None`. This keeps
+/// a no-edit sync from turning `None` into `Some("")` (#1727) and makes a
+/// user clearing the field remove the key.
+fn is_empty_optional(kind: &FieldKind, value: &toml::Value) -> bool {
+    match kind {
+        FieldKind::OptionalString => value.as_str().is_some_and(str::is_empty),
+        FieldKind::OptionalStringList => value.as_array().is_some_and(Vec::is_empty),
+        _ => false,
+    }
 }
 
 /// Merge a `FlattenedMap` widget's serialized entries into the parent table
@@ -175,6 +191,12 @@ fn widget_to_toml(widget: &WidgetKind, kind: &FieldKind) -> toml::Value {
         }
         (WidgetKind::DynamicMap(w), _) => w.serialize_to_toml(),
         (WidgetKind::DynamicRows(w), _) => w.serialize_to_toml(),
+    }
+}
+
+fn remove_path(root: &mut toml::Value, table_name: &str, prefix: &[&str], key: &str) {
+    if let Some(table) = navigate_or_create_table(root, table_name, prefix) {
+        table.remove(key);
     }
 }
 
