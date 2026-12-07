@@ -1,6 +1,5 @@
 ---
 source: crates/maestro-tui/src/tui/widgets/launch_dialog/tests.rs
-assertion_line: 335
 expression: text
 ---
 "┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━[ 󰝦 Issues ]━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓"
@@ -28,7 +27,7 @@ expression: text
 "│      │ WHERE                                                                              │      │"
 "│      │ .maestro/worktrees/issue-42  branch maestro/issue-42                               │      │"
 "│      │                                                                                    │      │"
-"│      │  ⏎ Launch   starts now · no GitHub writes until its PR   Esc cancel                │      │"
+"│      │  ⌃S Launch   starts now · no GitHub writes until its PR   Esc cancel               │      │"
 "│      ╰────────────────────────────────────────────────────────────────────────────────────╯      │"
 "│                                                                                                  │"
 "│                                                                                                  │"

@@ -1,6 +1,5 @@
 ---
 source: crates/maestro-tui/src/tui/snapshot_tests/text_fit_80col.rs
-assertion_line: 284
 expression: t.backend()
 ---
 " MAESTRO  0.33.1 │ ○ no agents │ $0.00 spent │ TQ:OFF                           "
@@ -24,6 +23,6 @@ expression: t.backend()
 "│  │ WHERE                                                                  │  │"
 "│  │ .maestro/worktrees/issue-1330  branch maestro/issue-1330               │  │"
 "│  │                                                                        │  │"
-"│  │  ⏎ Launch   starts now · no GitHub writes until its PR   Esc cancel    │  │"
+"│  │  ⌃S Launch   starts now · no GitHub writes until its PR   Esc cancel   │  │"
 "└──╰────────────────────────────────────────────────────────────────────────╯──┘"
 " ⌃S Launch   Enter New line   Tab Instructions/Mode   ↑/↓ Mode          ⌃Q quit "

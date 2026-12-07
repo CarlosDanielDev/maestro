@@ -1,6 +1,5 @@
 ---
 source: crates/maestro-tui/src/tui/snapshot_tests/issue_browser.rs
-assertion_line: 327
 expression: t.backend()
 ---
 " MAESTRO  0.33.1 │ ○ no agents │ $0.00 spent │ TQ:OFF                           "
@@ -22,7 +21,7 @@ expression: t.backend()
 "│no│ WHERE                                                                  │  │"
 "│──│ .maestro/worktrees/issue-1493  branch maestro/issue-1493               │  │"
 "│  │                                                                        │  │"
-"│  │  ⏎ Launch   starts now · no GitHub writes until its PR   Esc cancel    │  │"
+"│  │  ⌃S Launch   starts now · no GitHub writes until its PR   Esc cancel   │  │"
 "│  ╰────────────────────────────────────────────────────────────────────────╯  │"
 "│                                                                              │"
 "└──────────────────────────────────────────────────────────────────────────────┘"
