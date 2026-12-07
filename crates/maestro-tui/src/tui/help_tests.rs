@@ -301,6 +301,26 @@ pub(crate) mod drawn {
     }
 
     #[tokio::test]
+    async fn help_search_no_match_shows_scoped_empty_state() {
+        for (w, h) in SIZES {
+            let (mut app, mut terminal) = help_open(w, h).await;
+            press(&mut app, KeyCode::Char('/')).await;
+            for c in "zzznomatch".chars() {
+                press(&mut app, KeyCode::Char(c)).await;
+            }
+            let joined = inner_rows(&draw(&mut app, &mut terminal), w, h).join("\n");
+            assert!(
+                joined.contains("No match for \"zzznomatch\""),
+                "{w}x{h}: no-match line missing\n{joined}"
+            );
+            assert!(
+                joined.contains("current mode"),
+                "{w}x{h}: scope hint missing\n{joined}"
+            );
+        }
+    }
+
+    #[tokio::test]
     async fn help_key_line_keeps_gap_for_long_keys() {
         for (w, h) in SIZES {
             let (mut app, mut terminal) = help_open(w, h).await;
