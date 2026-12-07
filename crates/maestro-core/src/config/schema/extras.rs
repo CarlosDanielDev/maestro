@@ -255,7 +255,7 @@ pub(super) const TURBOQUANT_FIELDS: &[FieldSchema] = &[
     FieldSchema {
         key: "enabled",
         label: "TurboQuant Enabled",
-        help: "Compress contexts before forking or compacting",
+        help: "Compress contexts before forking or compacting; default off for existing projects, on for new projects (maestro init)",
         default: DefaultValue::Bool(false),
         kind: FieldKind::Bool,
         validator: None,
