@@ -5,12 +5,11 @@ pub use types::{LandingTarget, MENU_ITEMS};
 
 use super::{Screen, ScreenAction};
 use crate::mascot::{MascotState, MascotStyle};
-use crate::tui::app::TuiMode;
 use crate::tui::navigation::InputMode;
 use crate::tui::navigation::keymap::{KeyBinding, KeyBindingGroup, KeymapProvider};
 use crate::tui::navigation::registry::Chord;
 use crate::tui::theme::Theme;
-use crossterm::event::{Event, KeyCode, KeyEvent, KeyEventKind};
+use crossterm::event::{Event, KeyCode};
 use ratatui::{Frame, layout::Rect};
 
 const NETWORK_MEASURE_TICKS: usize = 240;
@@ -33,8 +32,6 @@ pub struct LandingScreen {
     pub(super) animation_tick: usize,
     pub(super) network_measure_started: Option<usize>,
     pub(super) last_network_measure_tick: Option<usize>,
-    /// Set on every draw: `[w]` only measures while the Internet panel shows.
-    pub(super) network_panel_visible: bool,
 }
 
 impl LandingScreen {
@@ -47,7 +44,6 @@ impl LandingScreen {
             animation_tick: 0,
             network_measure_started: None,
             last_network_measure_tick: None,
-            network_panel_visible: false,
         }
     }
 
@@ -85,12 +81,6 @@ impl LandingScreen {
             return NetworkMeasureState::Last { tick };
         }
         NetworkMeasureState::Standby
-    }
-
-    fn dispatch_index(&self, idx: usize) -> ScreenAction {
-        match MENU_ITEMS[idx].target {
-            LandingTarget::Push(mode) => ScreenAction::Push(mode),
-        }
     }
 }
 
@@ -142,51 +132,14 @@ impl KeymapProvider for LandingScreen {
 }
 
 impl Screen for LandingScreen {
-    fn handle_input(&mut self, event: &Event, mode: InputMode) -> ScreenAction {
-        if let Event::Key(KeyEvent {
-            code,
-            kind: KeyEventKind::Press,
-            ..
-        }) = event
-        {
-            if mode == InputMode::Insert {
-                return ScreenAction::None;
-            }
-
-            if matches!(code, KeyCode::Char('n')) {
-                return ScreenAction::Push(TuiMode::ReleaseNotes);
-            }
-
-            if matches!(code, KeyCode::Char('w') | KeyCode::Char('W')) {
-                if self.network_panel_visible {
-                    self.trigger_network_measurement();
-                }
-                return ScreenAction::None;
-            }
-
-            if let KeyCode::Char(c) = code
-                && let Some(idx) = MENU_ITEMS.iter().position(|item| item.shortcut == *c)
-            {
-                self.selected = idx;
-                return self.dispatch_index(idx);
-            }
-
-            match code {
-                KeyCode::Char('j') | KeyCode::Down if self.selected + 1 < MENU_ITEMS.len() => {
-                    self.selected += 1;
-                }
-                KeyCode::Char('k') | KeyCode::Up => {
-                    self.selected = self.selected.saturating_sub(1);
-                }
-                KeyCode::Enter => return self.dispatch_index(self.selected),
-                _ => {}
-            }
-        }
+    /// #1698: no key reaches this screen. `TuiMode::Landing` (Home) routes
+    /// to Mission Control in `screen_dispatch::dispatch_to_active_screen`;
+    /// `home_keys_never_need_the_landing_screen` pins it.
+    fn handle_input(&mut self, _event: &Event, _mode: InputMode) -> ScreenAction {
         ScreenAction::None
     }
 
     fn draw(&mut self, f: &mut Frame, area: Rect, theme: &Theme) {
-        self.network_panel_visible = draw::console_tier(area) == Some(draw::ConsoleTier::Full);
         self.draw_impl(f, area, theme);
     }
 
@@ -199,182 +152,19 @@ impl Screen for LandingScreen {
 mod tests {
     use super::*;
     use crate::tui::app::TuiMode;
-    use crate::tui::screens::test_helpers::key_event;
     use ratatui::{Terminal, backend::TestBackend};
 
-    /// Drives the real `Screen::draw`, which records whether the Internet
-    /// panel is visible (`draw_impl_for_test` does not).
+    /// Drives the real `Screen::draw`.
     fn draw_at(s: &mut LandingScreen, width: u16, height: u16) {
         let theme = Theme::dark();
         let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
         terminal.draw(|f| s.draw(f, f.area(), &theme)).unwrap();
     }
 
-    fn press_w(s: &mut LandingScreen) -> ScreenAction {
-        s.handle_input(&key_event(KeyCode::Char('w')), InputMode::Normal)
-    }
-
-    #[test]
-    fn w_before_any_draw_is_ignored() {
-        let mut s = LandingScreen::new();
-        assert_eq!(press_w(&mut s), ScreenAction::None);
-        assert_eq!(s.network_measure_state(), NetworkMeasureState::Standby);
-    }
-
-    #[test]
-    fn w_is_ignored_at_110x32_where_the_internet_panel_is_hidden() {
-        let mut s = LandingScreen::new();
-        draw_at(&mut s, 110, 32);
-        assert_eq!(press_w(&mut s), ScreenAction::None);
-        assert_eq!(s.network_measure_state(), NetworkMeasureState::Standby);
-    }
-
-    #[test]
-    fn w_starts_measuring_at_150x40_where_the_internet_panel_is_drawn() {
-        let mut s = LandingScreen::new();
-        draw_at(&mut s, 150, 40);
-        assert_eq!(press_w(&mut s), ScreenAction::None);
-        assert_eq!(
-            s.network_measure_state(),
-            NetworkMeasureState::Measuring { tick: 0 }
-        );
-    }
-
-    #[test]
-    fn w_is_ignored_again_after_shrinking_from_full_to_medium() {
-        let mut s = LandingScreen::new();
-        draw_at(&mut s, 150, 40);
-        draw_at(&mut s, 110, 32);
-        assert_eq!(press_w(&mut s), ScreenAction::None);
-        assert_eq!(s.network_measure_state(), NetworkMeasureState::Standby);
-    }
-
     #[test]
     fn new_starts_with_first_entry_selected() {
         let s = LandingScreen::new();
         assert_eq!(s.selected, 0);
-    }
-
-    #[test]
-    fn j_advances_selection() {
-        let mut s = LandingScreen::new();
-        let action = s.handle_input(&key_event(KeyCode::Char('j')), InputMode::Normal);
-        assert_eq!(action, ScreenAction::None);
-        assert_eq!(s.selected, 1);
-    }
-
-    #[test]
-    fn down_advances_selection() {
-        let mut s = LandingScreen::new();
-        s.handle_input(&key_event(KeyCode::Down), InputMode::Normal);
-        assert_eq!(s.selected, 1);
-    }
-
-    #[test]
-    fn j_does_not_overflow_past_last() {
-        let mut s = LandingScreen::new();
-        for _ in 0..MENU_ITEMS.len() + 5 {
-            s.handle_input(&key_event(KeyCode::Char('j')), InputMode::Normal);
-        }
-        assert_eq!(s.selected, MENU_ITEMS.len() - 1);
-    }
-
-    #[test]
-    fn k_does_not_underflow_at_zero() {
-        let mut s = LandingScreen::new();
-        s.handle_input(&key_event(KeyCode::Char('k')), InputMode::Normal);
-        s.handle_input(&key_event(KeyCode::Char('k')), InputMode::Normal);
-        assert_eq!(s.selected, 0);
-    }
-
-    #[test]
-    fn enter_on_first_item_pushes_dashboard() {
-        let mut s = LandingScreen::new();
-        let action = s.handle_input(&key_event(KeyCode::Enter), InputMode::Normal);
-        assert_eq!(action, ScreenAction::Push(TuiMode::Dashboard));
-    }
-
-    #[test]
-    fn enter_on_last_item_pushes_confirm_exit() {
-        let mut s = LandingScreen::new();
-        for _ in 0..MENU_ITEMS.len() - 1 {
-            s.handle_input(&key_event(KeyCode::Char('j')), InputMode::Normal);
-        }
-        let action = s.handle_input(&key_event(KeyCode::Enter), InputMode::Normal);
-        assert_eq!(action, ScreenAction::Push(TuiMode::ConfirmExit));
-    }
-
-    #[test]
-    fn shortcut_d_pushes_dashboard() {
-        let mut s = LandingScreen::new();
-        let action = s.handle_input(&key_event(KeyCode::Char('d')), InputMode::Normal);
-        assert_eq!(action, ScreenAction::Push(TuiMode::Dashboard));
-        assert_eq!(s.selected, 0);
-    }
-
-    #[test]
-    fn shortcut_i_pushes_issue_wizard() {
-        let mut s = LandingScreen::new();
-        let action = s.handle_input(&key_event(KeyCode::Char('i')), InputMode::Normal);
-        assert_eq!(action, ScreenAction::Push(TuiMode::IssueWizard));
-    }
-
-    #[test]
-    fn shortcut_m_pushes_milestone_wizard() {
-        let mut s = LandingScreen::new();
-        let action = s.handle_input(&key_event(KeyCode::Char('m')), InputMode::Normal);
-        assert_eq!(action, ScreenAction::Push(TuiMode::MilestoneWizard));
-    }
-
-    #[test]
-    fn shortcut_s_pushes_project_stats() {
-        let mut s = LandingScreen::new();
-        let action = s.handle_input(&key_event(KeyCode::Char('s')), InputMode::Normal);
-        assert_eq!(action, ScreenAction::Push(TuiMode::ProjectStats));
-    }
-
-    #[test]
-    fn shortcut_q_pushes_confirm_exit() {
-        let mut s = LandingScreen::new();
-        let action = s.handle_input(&key_event(KeyCode::Char('q')), InputMode::Normal);
-        assert_eq!(action, ScreenAction::Push(TuiMode::ConfirmExit));
-    }
-
-    #[test]
-    fn shortcut_n_pushes_release_notes() {
-        let mut s = LandingScreen::new();
-        let action = s.handle_input(&key_event(KeyCode::Char('n')), InputMode::Normal);
-        assert_eq!(action, ScreenAction::Push(TuiMode::ReleaseNotes));
-    }
-
-    #[test]
-    fn shortcut_w_starts_network_measurement() {
-        let mut s = LandingScreen::new();
-        s.network_panel_visible = true; // #1218: [w] only works while the Internet panel shows
-        s.set_animation_context(42);
-        let action = s.handle_input(&key_event(KeyCode::Char('w')), InputMode::Normal);
-        assert_eq!(action, ScreenAction::None);
-        assert_eq!(
-            s.network_measure_state(),
-            NetworkMeasureState::Measuring { tick: 0 }
-        );
-        s.set_animation_context(45);
-        assert_eq!(
-            s.network_measure_state(),
-            NetworkMeasureState::Measuring { tick: 3 }
-        );
-    }
-
-    #[test]
-    fn shortcut_uppercase_w_starts_network_measurement() {
-        let mut s = LandingScreen::new();
-        s.network_panel_visible = true; // #1218
-        let action = s.handle_input(&key_event(KeyCode::Char('W')), InputMode::Normal);
-        assert_eq!(action, ScreenAction::None);
-        assert_eq!(
-            s.network_measure_state(),
-            NetworkMeasureState::Measuring { tick: 0 }
-        );
     }
 
     #[test]
@@ -415,7 +205,7 @@ mod tests {
     fn landing_network_chart_shows_not_measured() {
         let mut s = LandingScreen::new();
         draw_at(&mut s, 150, 40);
-        press_w(&mut s);
+        s.trigger_network_measurement();
         let text = rendered_text(&mut s, 150, 40);
         assert!(text.contains("not measured"));
         assert!(!text.contains("KiB/s"));
@@ -429,14 +219,6 @@ mod tests {
         assert!(text.contains("press [w] measure"));
     }
 
-    // I-1: milestone health entry point (#500).
-    #[test]
-    fn shortcut_h_pushes_milestone_health() {
-        let mut s = LandingScreen::new();
-        let action = s.handle_input(&key_event(KeyCode::Char('h')), InputMode::Normal);
-        assert_eq!(action, ScreenAction::Push(TuiMode::MilestoneHealth));
-    }
-
     // I-2: menu contains the milestone-health entry (#500).
     #[test]
     fn landing_menu_contains_milestone_health_entry() {
@@ -447,14 +229,6 @@ mod tests {
         assert_eq!(item.target, LandingTarget::Push(TuiMode::MilestoneHealth));
     }
 
-    // #1054: the adopt-picker entry point.
-    #[test]
-    fn shortcut_a_pushes_adopt_picker() {
-        let mut s = LandingScreen::new();
-        let action = s.handle_input(&key_event(KeyCode::Char('a')), InputMode::Normal);
-        assert_eq!(action, ScreenAction::Push(TuiMode::AdoptPicker));
-    }
-
     #[test]
     fn landing_menu_contains_adopt_entry() {
         let item = MENU_ITEMS.iter().find(|m| m.shortcut == 'a');
@@ -462,20 +236,6 @@ mod tests {
         let item = item.unwrap();
         assert_eq!(item.label, "Adopt Session");
         assert_eq!(item.target, LandingTarget::Push(TuiMode::AdoptPicker));
-    }
-
-    #[test]
-    fn unknown_letter_returns_none() {
-        let mut s = LandingScreen::new();
-        let action = s.handle_input(&key_event(KeyCode::Char('z')), InputMode::Normal);
-        assert_eq!(action, ScreenAction::None);
-    }
-
-    #[test]
-    fn enter_in_insert_mode_is_ignored() {
-        let mut s = LandingScreen::new();
-        let action = s.handle_input(&key_event(KeyCode::Enter), InputMode::Insert);
-        assert_eq!(action, ScreenAction::None);
     }
 
     #[test]
@@ -491,5 +251,25 @@ mod tests {
         assert_eq!(s.mascot_style, MascotStyle::Sprite);
         s.set_mascot(MascotState::Idle, 0, MascotStyle::Ascii);
         assert_eq!(s.mascot_style, MascotStyle::Ascii);
+    }
+
+    /// #1698: Home (`TuiMode::Landing`) answers keys through Mission Control,
+    /// never through this screen: with no `LandingScreen` at all, `d` still
+    /// opens the Dashboard and `j` is still answered.
+    #[test]
+    fn home_keys_never_need_the_landing_screen() {
+        use crate::tui::app::TuiMode;
+        use crate::tui::screen_dispatch::dispatch_to_active_screen;
+        use crossterm::event::{KeyEvent, KeyModifiers};
+
+        let mut app = crate::tui::make_test_app("landing-1698-route");
+        app.screen_state.landing_screen = None;
+        app.tui_mode = TuiMode::Landing;
+        let key = |c| Event::Key(KeyEvent::new(KeyCode::Char(c), KeyModifiers::NONE));
+        assert_eq!(
+            dispatch_to_active_screen(&mut app, &key('d')),
+            Some(ScreenAction::Push(TuiMode::Dashboard))
+        );
+        assert!(dispatch_to_active_screen(&mut app, &key('j')).is_some());
     }
 }

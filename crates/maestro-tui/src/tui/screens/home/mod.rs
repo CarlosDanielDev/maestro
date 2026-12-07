@@ -1,5 +1,7 @@
 mod draw;
 #[cfg(test)]
+mod letters_tests;
+#[cfg(test)]
 mod milestone_bar_tests;
 pub mod mission;
 #[cfg(test)]
@@ -50,6 +52,11 @@ const fn find_action_index_by_key(target: char) -> usize {
     panic!("QUICK_ACTIONS missing expected key");
 }
 
+/// The Dashboard key for Run Prompt (#1698). `r` is Roadmap on Home, and
+/// the target design keeps `w` `v` `r` `p` for other jobs; hints that name
+/// this key are built from it.
+pub(crate) const RUN_PROMPT_KEY: char = 'z';
+
 const QUICK_ACTIONS: &[(&str, char, QuickActionDispatch)] = &[
     (
         "Browse Issues",
@@ -66,9 +73,11 @@ const QUICK_ACTIONS: &[(&str, char, QuickActionDispatch)] = &[
         'M',
         QuickActionDispatch::Push(TuiMode::MilestoneHealth),
     ),
+    // #1698: `r` is Roadmap and `p` is PRD on Home, so the Dashboard uses
+    // `RUN_PROMPT_KEY` and `b` (browse PRs) for these two.
     (
         "Run Prompt",
-        'r',
+        RUN_PROMPT_KEY,
         QuickActionDispatch::Push(TuiMode::PromptInput),
     ),
     (
@@ -78,7 +87,7 @@ const QUICK_ACTIONS: &[(&str, char, QuickActionDispatch)] = &[
     ),
     (
         "Review PRs",
-        'p',
+        'b',
         QuickActionDispatch::Push(TuiMode::PrReview),
     ),
     // #1280: `s Status` opened Overview, which is this Dashboard now.
