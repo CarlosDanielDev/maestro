@@ -220,6 +220,22 @@ pub fn draw_help_overlay_with_search(
         help_text.push(Line::from(""));
     }
 
+    // #1690: a query that matches nothing must not leave a silent list —
+    // say so, and say Help only lists the current mode's keys.
+    if groups.is_empty() {
+        help_text.push(Line::from(vec![Span::styled(
+            format!(
+                "  No match for \"{search_query}\" in {} help",
+                mode_km.mode_label
+            ),
+            Style::default().fg(theme.text_secondary),
+        )]));
+        help_text.push(Line::from(vec![Span::styled(
+            "  (search covers the current mode's keys only)",
+            Style::default().fg(theme.text_secondary),
+        )]));
+    }
+
     render_binding_groups(&mut help_text, &groups, key_col, theme);
 
     // Footer with controls
