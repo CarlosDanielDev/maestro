@@ -213,3 +213,49 @@ fn generic_init_needs_no_trust() {
         "{out}"
     );
 }
+
+// #1677: since #1260 Ctrl+Q quits. Docs and the generated config must point
+// at Settings › TurboQuant, not at Ctrl+q.
+const README: &str = include_str!("../../../../README.md");
+const TUI_DESIGN_SYSTEM: &str = include_str!("../../../../docs/tui-design-system.md");
+
+/// Lines that name both `Ctrl+q` (any case) and TurboQuant.
+fn ctrl_q_turboquant_lines(text: &str) -> Vec<&str> {
+    text.lines()
+        .filter(|l| {
+            let lower = l.to_lowercase();
+            lower.contains("ctrl+q") && lower.contains("turboquant")
+        })
+        .collect()
+}
+
+#[test]
+fn readme_no_ctrl_q_turboquant() {
+    let stale = ctrl_q_turboquant_lines(README);
+    assert!(
+        stale.is_empty(),
+        "README still says Ctrl+q toggles TurboQuant: {stale:#?}"
+    );
+}
+
+#[test]
+fn init_template_turboquant_comment_has_no_ctrl_q() {
+    let out = render(&[DetectedStack::Rust]);
+    let line = out
+        .lines()
+        .skip_while(|l| *l != "[turboquant]")
+        .find(|l| l.starts_with("enabled"))
+        .expect("[turboquant] has an enabled line");
+    assert!(!line.to_lowercase().contains("ctrl+q"), "{line}");
+    assert!(line.contains("Settings › TurboQuant"), "{line}");
+}
+
+#[test]
+fn tui_design_system_ctrl_q_row_quits() {
+    let row = TUI_DESIGN_SYSTEM
+        .lines()
+        .find(|l| l.starts_with("| `Ctrl+Q` |"))
+        .expect("global keys table has a Ctrl+Q row");
+    assert!(!row.contains("TurboQuant"), "{row}");
+    assert!(row.contains("Quit"), "{row}");
+}
