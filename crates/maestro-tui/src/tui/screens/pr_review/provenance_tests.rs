@@ -188,3 +188,28 @@ fn screen_snapshot_80x24() {
     screen.set_prs(issue_repo());
     insta::assert_snapshot!("screen_snapshot_80x24", render(&mut screen, 80, 24));
 }
+
+/// #1688: at 80 columns the title is cut first, so `no session` and `no CI`
+/// stay on the row; a row too wide even then ends with `…`, never a silent cut.
+#[test]
+fn pr_row_truncates_title_first() {
+    let mut screen = PrReviewScreen::new();
+    let mut long_author = titled(30, "Add a very long title that cannot fit", vec![]);
+    long_author.author = "a-contributor-with-a-really-long-github-login-name".into();
+    screen.set_prs(vec![
+        titled(6, "[Maestro] #3 Add a long title here", vec![]),
+        long_author,
+    ]);
+    let out = render(&mut screen, 80, 24);
+    let row = row_of(&out, 6);
+    assert!(row.contains("no session") && row.contains("no CI"), "{out}");
+    assert!(
+        row.trim_end_matches('│').trim_end().ends_with("+10 -5"),
+        "{out}"
+    );
+    let wide = row_of(&out, 30).trim_end_matches('│').trim_end();
+    assert!(
+        wide.ends_with("+10 -5") || wide.ends_with('…'),
+        "cut without …: {wide:?}\n{out}"
+    );
+}
