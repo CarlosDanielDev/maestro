@@ -96,8 +96,8 @@ async fn kill_dialog_tells_the_truth_about_worktrees() {
     assert!(matches!(app.tui_mode, TuiMode::ConfirmKill(_)));
     let out = draw(&mut app);
     assert!(
-        out.contains("gone   the worktree\n") || out.contains("gone   the worktree "),
-        "the dialog names what Kill deletes:\n{out}"
+        out.contains("gone   the worktree "),
+        "Kill deletes it:\n{out}"
     );
     assert!(
         out.contains("kept   branch maestro/issue-1456, with the WIP commit")
@@ -120,11 +120,8 @@ async fn kill_dialog_tells_the_truth_about_worktrees() {
 
     // What the dialog said is what happened.
     assert!(!worktree.exists(), "the worktree is deleted");
-    let wip = "maestro/issue-1456:work.txt";
-    assert!(
-        git(repo.path(), &["cat-file", "-e", wip]),
-        "kept on the branch"
-    );
+    let wip = ["cat-file", "-e", "maestro/issue-1456:work.txt"];
+    assert!(git(repo.path(), &wip), "kept on the branch");
     let origin = ["ls-remote", "--exit-code", "origin", "maestro/issue-1456"];
     assert!(!git(repo.path(), &origin), "#1746: nothing is pushed");
 }
