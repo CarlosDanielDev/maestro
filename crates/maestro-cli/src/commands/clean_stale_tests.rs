@@ -360,9 +360,8 @@ fn clean_stale_says_what_it_saved_locally() {
     assert_eq!(String::from_utf8_lossy(&kept.stdout), "agent work\n");
 }
 
-/// #1746 judge round 2: a stale worktree whose files cannot be committed
-/// stays, its session stays stale, and the summary prints why with the
-/// "kept worktree …: could not save (…)" line, not just the name.
+/// #1746: a stale worktree whose files cannot be committed stays, and the
+/// summary prints why ("kept worktree …: could not save (…)").
 #[test]
 fn clean_stale_says_why_it_kept_a_worktree() {
     let dir = init_temp_repo();
