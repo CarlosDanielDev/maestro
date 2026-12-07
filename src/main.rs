@@ -95,7 +95,7 @@ async fn main() -> anyhow::Result<()> {
 
     // Subcommands that open the TUI run here; the rest are headless and
     // live in `maestro-cli` (#1307).
-    match cli.command {
+    let result: anyhow::Result<()> = match cli.command {
         Some(Commands::Resume {
             session,
             rerun_first_turn,
@@ -147,7 +147,23 @@ async fn main() -> anyhow::Result<()> {
         Some(command) => {
             maestro_cli::dispatch(command, &mut init_prompter::TerminalInitPrompter).await
         }
+    };
+
+    if let Err(err) = result {
+        // #1699: with RUST_BACKTRACE=1, anyhow's default `Debug` rendering
+        // appends a `Stack backtrace:` section; on the stripped release build
+        // every frame is `<unknown>`. An error returned from a command is
+        // reported to the user, so print it as one `Error:` line with its
+        // cause chain (`{:#}`) and no backtrace. `MAESTRO_BACKTRACE=1` brings
+        // anyhow's full rendering back for debugging. Panics are untouched.
+        if std::env::var_os("MAESTRO_BACKTRACE").is_some_and(|v| v == "1") {
+            eprintln!("Error: {err:?}");
+        } else {
+            eprintln!("Error: {err:#}");
+        }
+        std::process::exit(1);
     }
+    Ok(())
 }
 
 #[cfg(test)]
