@@ -3,9 +3,9 @@
 //! bar for an open merge or re-run dialog.
 
 use super::PrReviewScreen;
-use super::modal::{PrModal, blocked_reason};
+use super::modal::{PrModal, merge_block_reason};
 use super::session::{SessionLink, session_for_pr};
-use crate::provider::merge_gate::{check_failed, check_running, merge_gate};
+use crate::provider::merge_gate::{check_failed, check_running};
 use crate::provider::types::PullRequest;
 use crate::tui::screens::sanitize_for_terminal;
 use crate::tui::theme::Theme;
@@ -76,9 +76,12 @@ pub(super) fn checks_line(pr: &PullRequest, theme: &Theme) -> Line<'static> {
 }
 
 /// `  Merge:` the gate in words: blocked with the reasons, or ready.
-pub(super) fn gate_line(pr: &PullRequest, theme: &Theme) -> Line<'static> {
-    let blockers = merge_gate(pr).err().unwrap_or_default();
-    match blocked_reason(&blockers, &pr.head_ref_oid) {
+pub(super) fn gate_line(
+    pr: &PullRequest,
+    sessions: &[SessionLink],
+    theme: &Theme,
+) -> Line<'static> {
+    match merge_block_reason(pr, sessions) {
         Some(reason) => labelled("Merge", reason, theme.accent_error, theme),
         None => labelled(
             "Merge",
@@ -97,8 +100,21 @@ pub(super) fn list_session_label(pr: &PullRequest, sessions: &[SessionLink]) -> 
     }
 }
 
+/// The CI word of a list row, then a conflict or requested changes, so a
+/// PR's state shows whichever group it sits in (#1692).
+pub(super) fn list_state_label(pr: &PullRequest) -> String {
+    let mut label = ci_word(pr).to_string();
+    if pr.merge_state_status == "DIRTY" {
+        label.push_str("  conflict");
+    }
+    if pr.review_decision == "CHANGES_REQUESTED" {
+        label.push_str("  changes requested");
+    }
+    label
+}
+
 /// One word for the CI column of a list row.
-pub(super) fn ci_word(pr: &PullRequest) -> &'static str {
+fn ci_word(pr: &PullRequest) -> &'static str {
     if pr.checks.is_empty() {
         "no CI"
     } else if pr.checks.iter().any(check_failed) {

@@ -1231,3 +1231,13 @@ first. One entry per decision.
 - **Differs from the target:** the target removes the Recent activity box and makes `r` a read-only Refresh key that replaces this hint. Not done here: binding `r` is a keymap change for its own issue, and removing the box changes the layout. Until then the box stays with a truthful hint.
 - **Rejected:** binding `r` to launch a session from Stats (duplicates Home on a read-only screen); removing the box now (layout change beyond #1691).
 - **Source:** #1691.
+
+## 2026-12-07 — Review PRs shows every PR's state, groups earlier maestro PRs apart, and Merge refuses a PR no session wrote
+
+- **What:** (1) Every list row shows its state after the CI word: `conflict` for `mergeStateStatus` `DIRTY`, `changes requested` for that review decision. A long title is cut with `...` so the CI word, the state and the diff stay inside 80 columns. (2) A PR with no session that is same-repo and titled `[Maestro]` groups under a new header `From maestro (stale)`, between Waiting on CI and From others. (3) `M` refuses a PR that is not maestro's (fork, or no session has its number): the dialog and the detail `Merge:` line say `Blocked: not from a maestro session`. New snapshot `screen_snapshot_80x24`.
+- **Why:** #1692. In a project with no running session every PR sat in From others; the user's own earlier `[Maestro]` PRs looked like other authors', and a conflicting one no longer read as needing attention. The issue states Merge is gated by #1608, but the code only gated grouping; `M` could merge a PR no session wrote once its checks were green.
+- **Section:** `§02.12` Review PRs, list groups, list row, merge dialog.
+- **ADR:** state as a row badge, not a group move. The 2026-12-02 decision (not maestro's → From others whatever its checks say) stays: a fork's red CI still does not read as the user's to act on. The `[Maestro]` prefix is title text anyone can write, so it only changes the header, never trust: merge needs a session.
+- **Rejected:** moving a no-session PR with a conflict or failed check into Needs you (an earlier run of this task did; it reverses the 2026-12-02 decision and pulls fork PRs into Needs you); checking the PR author against the signed-in `gh` user (needs a new `gh api user` call and still trusts any PR that user opened by hand); letting a stale `[Maestro]` PR merge (the title proves nothing, #1608).
+- **Differs from the target:** the target list has separate review and merge-state columns; here they are words after the CI word. The target has no stale-maestro group.
+- **Source:** #1692.
