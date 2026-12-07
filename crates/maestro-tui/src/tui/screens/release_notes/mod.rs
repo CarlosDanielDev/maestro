@@ -270,4 +270,68 @@ mod tests {
             "30 cols wraps more than 100: {narrow} vs {wide}"
         );
     }
+
+    fn draw_once(screen: &mut ReleaseNotesScreen, w: u16, h: u16) -> String {
+        let theme = Theme::dark();
+        let mut t =
+            ratatui::Terminal::new(ratatui::backend::TestBackend::new(w, h)).expect("terminal");
+        t.draw(|f| screen.draw(f, f.area(), &theme)).expect("draw");
+        format!("{}", t.backend())
+    }
+
+    /// Preamble, an empty `[Unreleased]`, then two releases — the shape the
+    /// compiled-in CHANGELOG.md has.
+    const PREAMBLE: &str = "# Changelog\n\nIntro text.\n\n## [Unreleased]\n\n## [1.2.0] - 2026-11-20\n\n### Fixed\n\n- A crash (#2)\n\n## [1.1.0] - 2026-11-01\n\n### Changed\n\n- Faster scans (#3)\n";
+
+    #[test]
+    fn release_notes_opens_on_first_version_section() {
+        let mut screen = ReleaseNotesScreen::with_source(PREAMBLE);
+        let out = draw_once(&mut screen, 80, 24);
+        let target = screen
+            .cached_content
+            .as_ref()
+            .expect("content cached after draw")
+            .lines
+            .iter()
+            .position(|l| {
+                let text: String = l.spans.iter().map(|s| s.content.as_ref()).collect();
+                text.starts_with("## [1.2.0]")
+            })
+            .expect("version heading rendered");
+        assert_eq!(
+            screen.scroll_offset, target as u16,
+            "first screen must land on 1.2.0:\n{out}"
+        );
+    }
+
+    #[test]
+    fn release_notes_hides_empty_unreleased() {
+        let mut screen = ReleaseNotesScreen::with_source(PREAMBLE);
+        let out = draw_once(&mut screen, 80, 24);
+        assert!(
+            !out.contains("Unreleased"),
+            "empty [Unreleased] must be hidden:\n{out}"
+        );
+
+        let with_wip = "# Changelog\n\n## [Unreleased]\n\n### Added\n\n- WIP thing\n\n## [1.2.0]\n\n### Fixed\n\n- Bug\n";
+        let mut screen = ReleaseNotesScreen::with_source(with_wip);
+        let out = draw_once(&mut screen, 80, 24);
+        assert!(
+            out.contains("Unreleased"),
+            "kept when it has content:\n{out}"
+        );
+        assert!(out.contains("WIP thing"), "its body kept:\n{out}");
+    }
+
+    #[test]
+    fn release_notes_home_key_jumps_to_top() {
+        let mut screen = ReleaseNotesScreen::with_source(PREAMBLE);
+        draw_once(&mut screen, 80, 24);
+        assert!(
+            screen.scroll_offset > 0,
+            "opens below the top, so Home has somewhere to come back to"
+        );
+        screen.handle_input(&key_event(KeyCode::Home), InputMode::Normal);
+        assert_eq!(screen.scroll_offset, 0);
+    }
 }
