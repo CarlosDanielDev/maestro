@@ -52,6 +52,11 @@ const fn find_action_index_by_key(target: char) -> usize {
     panic!("QUICK_ACTIONS missing expected key");
 }
 
+/// The Dashboard key for Run Prompt (#1698). `r` is Roadmap on Home, and
+/// the target design keeps `w` `v` `r` `p` for other jobs; hints that name
+/// this key are built from it.
+pub(crate) const RUN_PROMPT_KEY: char = 'z';
+
 const QUICK_ACTIONS: &[(&str, char, QuickActionDispatch)] = &[
     (
         "Browse Issues",
@@ -69,10 +74,10 @@ const QUICK_ACTIONS: &[(&str, char, QuickActionDispatch)] = &[
         QuickActionDispatch::Push(TuiMode::MilestoneHealth),
     ),
     // #1698: `r` is Roadmap and `p` is PRD on Home, so the Dashboard uses
-    // `w` (write a prompt) and `b` (browse PRs) for these two.
+    // `RUN_PROMPT_KEY` and `b` (browse PRs) for these two.
     (
         "Run Prompt",
-        'w',
+        RUN_PROMPT_KEY,
         QuickActionDispatch::Push(TuiMode::PromptInput),
     ),
     (
