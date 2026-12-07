@@ -125,7 +125,7 @@ fn build_widget(label: String, fs: &FieldSchema, value: Option<&toml::Value>) ->
             // simplicity; #791 scope does not register Float entry fields.
             WidgetKind::NumberStepper(NumberStepper::new(label, 0, 0, 0))
         }
-        FieldKind::String => {
+        FieldKind::String | FieldKind::OptionalString => {
             let v = value
                 .and_then(|v| v.as_str())
                 .map(|s| s.to_string())
@@ -144,7 +144,7 @@ fn build_widget(label: String, fs: &FieldSchema, value: Option<&toml::Value>) ->
             let opts: Vec<String> = variants.iter().map(|s| (*s).to_string()).collect();
             WidgetKind::Dropdown(Dropdown::new(label, opts, idx))
         }
-        FieldKind::StringList => {
+        FieldKind::StringList | FieldKind::OptionalStringList => {
             let items: Vec<String> = value
                 .and_then(|v| v.as_array())
                 .map(|arr| {

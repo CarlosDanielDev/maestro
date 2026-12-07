@@ -162,7 +162,7 @@ fn widget_for_kind(
                 .unwrap_or_else(|| default_float(field.default));
             WidgetKind::NumberStepper(float_stepper(label, raw, min, max, step, display_scale))
         }
-        FieldKind::String => {
+        FieldKind::String | FieldKind::OptionalString => {
             let v = value
                 .and_then(|v| v.as_str())
                 .map(|s| s.to_string())
@@ -181,7 +181,7 @@ fn widget_for_kind(
             let options: Vec<String> = variants.iter().map(|s| (*s).to_string()).collect();
             WidgetKind::Dropdown(Dropdown::new(label, options, idx))
         }
-        FieldKind::StringList => {
+        FieldKind::StringList | FieldKind::OptionalStringList => {
             let items: Vec<String> = value
                 .and_then(|v| v.as_array())
                 .map(|arr| {

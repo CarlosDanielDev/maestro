@@ -68,7 +68,7 @@ pub(crate) fn render_type_string(kind: &FieldKind) -> String {
                 format!("float ({min:?}..={max:?}, step {step:?})")
             }
         }
-        FieldKind::String => "string".to_string(),
+        FieldKind::String | FieldKind::OptionalString => "string".to_string(),
         FieldKind::Enum(variants) => {
             let joined = variants
                 .iter()
@@ -77,7 +77,7 @@ pub(crate) fn render_type_string(kind: &FieldKind) -> String {
                 .join(", ");
             format!("enum ({joined})")
         }
-        FieldKind::StringList => "array of string".to_string(),
+        FieldKind::StringList | FieldKind::OptionalStringList => "array of string".to_string(),
         FieldKind::NestedTable(_) => "table".to_string(),
         FieldKind::Map { .. } => "dynamic map".to_string(),
         FieldKind::FlattenedMap { .. } => "dynamic map (flattened)".to_string(),
