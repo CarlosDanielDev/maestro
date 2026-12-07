@@ -1,6 +1,5 @@
 ---
 source: crates/maestro-tui/src/tui/snapshot_tests/launch_budget_fix.rs
-assertion_line: 109
 expression: t.backend()
 ---
 " MAESTRO  0.33.1 │ ○ no agents │ $1.20 spent │ TQ:OFF                           "
@@ -23,7 +22,7 @@ expression: t.backend()
 "│──│ .maestro/worktrees/issue-1  branch maestro/issue-1                     │  │"
 "│  │ ⊘ press b to raise [budget] total_usd in Settings                      │  │"
 "│  │                                                                        │  │"
-"│  │  ⏎ launch   ⊘ locked: over the cap ($1.25 of $1.00)   Esc cancel       │  │"
+"│  │   ⊘ locked: over the cap ($1.25 of $1.00)   Esc cancel                 │  │"
 "│  ╰────────────────────────────────────────────────────────────────────────╯  │"
 "└──────────────────────────────────────────────────────────────────────────────┘"
 " b Fix budget   Tab Instructions/Mode   ↑/↓ Mode   Esc Cancel           ⌃Q quit "
