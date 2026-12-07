@@ -22,6 +22,14 @@ first. One entry per decision.
 
 ---
 
+## 2026-12-07 — Release Notes opens on the newest release; empty `[Unreleased]` sections are dropped
+
+- **What:** the Release Notes screen opens scrolled to the first `## [x.y.z]` heading instead of the top of the file, and version sections whose body is only blank lines (an empty `[Unreleased]`) are not rendered at all. `Home` still jumps to the file start.
+- **Why:** #1687. At 80x24 the first screen was the CHANGELOG preamble and an empty `[Unreleased]`; the notes for the running version sat below the fold.
+- **Section:** `§02` content screens (Release Notes draw); no widget or token change.
+- **Rejected:** filtering in `render_markdown` (would change every markdown caller); scrolling only, without hiding the empty section (the `[Unreleased]` heading with nothing under it still reads as broken content).
+- **Source:** #1687.
+
 ## 2026-12-03 — Interaction: tool rows and reported cost inside the cards, End chat is a TypedConfirm on ⌃W; the queue moves to #1665
 
 - **What:** each agent card lists its tool calls, one row each (`✓` ok, `✗` error, spinner while running, `·` `(no result)` if the turn ended first), and a finished turn shows the provider's number on its bottom border, labelled `reported $0.42`. `⌃W` opens End chat, the shared `TypedConfirm` with the issue number, in every mode; `y`/`N` and the RC4 double `y` are gone. The composer keeps the #970 lock while a turn streams.
