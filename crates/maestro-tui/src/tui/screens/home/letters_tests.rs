@@ -56,14 +56,16 @@ fn dashboard_letters() -> Vec<(char, Dest)> {
         };
         (*c, dest)
     });
-    let keys = registry::registry().iter().filter_map(|b| match b.chord.code {
-        KeyCode::Char(c)
-            if b.scope == Scope::Screen(TuiMode::Dashboard) && b.chord.mods.is_empty() =>
-        {
-            Some((c, Dest::Action(b.label)))
-        }
-        _ => None,
-    });
+    let keys = registry::registry()
+        .iter()
+        .filter_map(|b| match b.chord.code {
+            KeyCode::Char(c)
+                if b.scope == Scope::Screen(TuiMode::Dashboard) && b.chord.mods.is_empty() =>
+            {
+                Some((c, Dest::Action(b.label)))
+            }
+            _ => None,
+        });
     quick
         .chain(keys)
         .filter(|(c, _)| screen_letter(*c))
@@ -121,7 +123,10 @@ fn home_dashboard_letters_consistent() {
 
 #[test]
 fn letters_conflict_guard() {
-    let home = [('p', Dest::Push(TuiMode::Prd)), ('S', Dest::Push(TuiMode::Settings))];
+    let home = [
+        ('p', Dest::Push(TuiMode::Prd)),
+        ('S', Dest::Push(TuiMode::Settings)),
+    ];
     let dashboard = [
         ('p', Dest::Push(TuiMode::PrReview)),
         ('S', Dest::Push(TuiMode::Settings)),
