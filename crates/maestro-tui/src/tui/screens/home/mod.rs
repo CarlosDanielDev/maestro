@@ -1,5 +1,7 @@
 mod draw;
 #[cfg(test)]
+mod letters_tests;
+#[cfg(test)]
 mod milestone_bar_tests;
 pub mod mission;
 #[cfg(test)]
