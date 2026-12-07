@@ -971,7 +971,7 @@ Run compression benchmarks.
 | Flag | Config equivalent | Notes |
 | --- | --- | --- |
 | `--dim <DIM>` | — | Vector dimensionality (default `768`). |
-| `--count <COUNT>` | — | Number of vectors (default `10000`). |
+| `--count <COUNT>` | — | Number of vectors (default `1000`). Progress per strategy goes to stderr. |
 | `--bits <BITS>` | `[turboquant].bit_width` | Default `4`. |
 | `--output <FORMAT>` | — | `text`, `json` (default `text`). |
 

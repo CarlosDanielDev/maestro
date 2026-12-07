@@ -58,48 +58,83 @@ pub fn qjl_compress(residual: &[f32], seed: u64) -> QjlBitVector {
 ///
 /// Uses the same seeded random matrix to project the query, then estimates
 /// the dot product via XNOR between query signs and compressed signs.
+///
+/// Each call rebuilds the O(dim x projection_dim) projection. To score one
+/// query against many vectors, build a [`QjlQuerySketch`] once instead.
 pub fn qjl_estimate_dot(query: &[f32], compressed: &QjlBitVector, seed: u64) -> f32 {
-    let dim = query.len();
-    if dim == 0 || compressed.projection_dim == 0 {
-        return 0.0;
+    QjlQuerySketch::new(query, compressed.projection_dim, seed).estimate_dot(compressed)
+}
+
+/// A query projected once through the seeded QJL matrix.
+///
+/// Projecting the query is the slow part of [`qjl_estimate_dot`]: it draws
+/// dim x projection_dim random values. The sketch keeps the resulting sign
+/// bits, so scoring it against each compressed vector that shares its seed
+/// and projection size is a cheap bit comparison. The estimate is identical.
+pub struct QjlQuerySketch {
+    signs: Vec<u64>,
+    norm: f32,
+    projection_dim: usize,
+    seed: u64,
+}
+
+impl QjlQuerySketch {
+    /// Project `query` through the matrix that `seed` generates.
+    pub fn new(query: &[f32], projection_dim: usize, seed: u64) -> Self {
+        let norm: f32 = query.iter().map(|x| x * x).sum::<f32>().sqrt();
+        let mut signs = vec![0u64; projection_dim.div_ceil(64)];
+        if !query.is_empty() && norm >= 1e-10 {
+            let mut rng = SmallRng::seed_from_u64(seed);
+            for j in 0..projection_dim {
+                // Project query through the same random vector as qjl_compress
+                let mut dot = 0.0f32;
+                for &val in query {
+                    let r: f32 = rng.r#gen::<f32>() * 2.0 - 1.0;
+                    dot += val * r;
+                }
+                if dot >= 0.0 {
+                    signs[j / 64] |= 1u64 << (j % 64);
+                }
+            }
+        }
+        Self {
+            signs,
+            norm,
+            projection_dim,
+            seed,
+        }
     }
 
-    let projection_dim = compressed.projection_dim;
-
-    // Compute query norm for scaling
-    let query_norm: f32 = query.iter().map(|x| x * x).sum::<f32>().sqrt();
-    if query_norm < 1e-10 {
-        return 0.0;
+    /// Whether this sketch was built for `compressed`'s seed and projection size.
+    pub fn fits(&self, compressed: &QjlBitVector) -> bool {
+        self.seed == compressed.seed && self.projection_dim == compressed.projection_dim
     }
 
-    let mut rng = SmallRng::seed_from_u64(seed);
-    let mut agreement_count: i64 = 0;
-
-    for j in 0..projection_dim {
-        // Project query through same random vector
-        let mut dot = 0.0f32;
-        for &val in query {
-            let r: f32 = rng.r#gen::<f32>() * 2.0 - 1.0;
-            dot += val * r;
+    /// Estimate the dot product with `compressed`; see [`qjl_estimate_dot`].
+    pub fn estimate_dot(&self, compressed: &QjlBitVector) -> f32 {
+        let projection_dim = self.projection_dim;
+        if projection_dim == 0 || self.norm < 1e-10 {
+            return 0.0;
         }
 
-        let query_sign = dot >= 0.0;
-        let compressed_sign = (compressed.packed_signs[j / 64] >> (j % 64)) & 1 == 1;
+        // XNOR: count the projections where the query and the compressed
+        // vector have the same sign. Padding bits past projection_dim are
+        // zero on both sides, so they never count as a disagreement.
+        let disagree: i64 = self
+            .signs
+            .iter()
+            .zip(&compressed.packed_signs)
+            .map(|(q, c)| (q ^ c).count_ones() as i64)
+            .sum();
+        let agreement_count = projection_dim as i64 - 2 * disagree;
 
-        // XNOR: agree = same sign
-        if query_sign == compressed_sign {
-            agreement_count += 1;
-        } else {
-            agreement_count -= 1;
-        }
+        // Scale estimate: agreement ratio maps to cosine similarity estimate
+        let agreement_ratio = agreement_count as f32 / projection_dim as f32;
+
+        // The expected value of sign agreement is related to the angle between vectors
+        // For unbiased estimation, we scale by norms
+        self.norm * agreement_ratio
     }
-
-    // Scale estimate: agreement ratio maps to cosine similarity estimate
-    let agreement_ratio = agreement_count as f32 / projection_dim as f32;
-
-    // The expected value of sign agreement is related to the angle between vectors
-    // For unbiased estimation, we scale by norms
-    query_norm * agreement_ratio
 }
 
 #[cfg(test)]
@@ -189,6 +224,37 @@ mod tests {
             mean_error.abs() < 2.0,
             "mean error should be small, got {mean_error}"
         );
+    }
+
+    #[test]
+    fn query_sketch_matches_estimate_dot_exactly() {
+        // #1686: the sketch must give the very same number as the per-call
+        // path, including a projection size that is not a multiple of 64.
+        for (dim, seed) in [(4, 7u64), (64, 42), (100, 999), (130, 3)] {
+            let key: Vec<f32> = (0..dim).map(|i| ((i * 7) % 11) as f32 - 5.0).collect();
+            let query: Vec<f32> = (0..dim).map(|i| ((i * 5) % 13) as f32 - 6.0).collect();
+            let c = qjl_compress(&key, seed);
+            let sketch = QjlQuerySketch::new(&query, c.projection_dim, seed);
+            assert!(sketch.fits(&c));
+            assert_eq!(
+                sketch.estimate_dot(&c).to_bits(),
+                qjl_estimate_dot(&query, &c, seed).to_bits(),
+                "dim {dim} seed {seed}"
+            );
+        }
+    }
+
+    #[test]
+    fn query_sketch_fits_only_its_seed_and_size() {
+        let c = qjl_compress(&[1.0, 2.0, 3.0], 42);
+        assert!(!QjlQuerySketch::new(&[1.0, 1.0, 1.0], 3, 43).fits(&c));
+        assert!(!QjlQuerySketch::new(&[1.0, 1.0, 1.0], 4, 42).fits(&c));
+    }
+
+    #[test]
+    fn query_sketch_of_zero_query_estimates_zero() {
+        let c = qjl_compress(&[1.0, 2.0, 3.0], 42);
+        assert_eq!(QjlQuerySketch::new(&[0.0; 3], 3, 42).estimate_dot(&c), 0.0);
     }
 
     #[test]
