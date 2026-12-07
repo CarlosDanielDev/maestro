@@ -276,7 +276,9 @@ fn launch_dialog_options_wrap_80x24() {
     for text in [
         "SPEND",
         "issue-1330  branch maestro/issue-1330",
-        "⏎ Launch",
+        // #1681: the row names the launch key for the focus state the
+        // fixture opens with (Instructions), so `⌃S`.
+        "⌃S Launch",
         "Esc cancel",
     ] {
         assert!(out.contains(text), "{text:?} missing:\n{out}");
