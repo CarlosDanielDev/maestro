@@ -22,6 +22,14 @@ first. One entry per decision.
 
 ---
 
+## 2026-12-07 — Release Notes opens on the newest release; empty `[Unreleased]` sections are dropped
+
+- **What:** the Release Notes screen opens scrolled to the first `## [x.y.z]` heading instead of the top of the file, and version sections whose body is only blank lines (an empty `[Unreleased]`) are not rendered at all. `Home` still jumps to the file start.
+- **Why:** #1687. At 80x24 the first screen was the CHANGELOG preamble and an empty `[Unreleased]`; the notes for the running version sat below the fold.
+- **Section:** `§02` content screens (Release Notes draw); no widget or token change.
+- **Rejected:** filtering in `render_markdown` (would change every markdown caller); scrolling only, without hiding the empty section (the `[Unreleased]` heading with nothing under it still reads as broken content).
+- **Source:** #1687.
+
 ## 2026-12-07 — Help search with no match says so, and says Help is scoped to the mode
 
 - **What:** when a Help search query matches no binding, the overlay now draws `No match for "<query>" in <Mode> help` plus a hint that the search covers the current mode's keys only, instead of leaving an empty list.
