@@ -68,9 +68,11 @@ const QUICK_ACTIONS: &[(&str, char, QuickActionDispatch)] = &[
         'M',
         QuickActionDispatch::Push(TuiMode::MilestoneHealth),
     ),
+    // #1698: `r` is Roadmap and `p` is PRD on Home, so the Dashboard uses
+    // `w` (write a prompt) and `b` (browse PRs) for these two.
     (
         "Run Prompt",
-        'r',
+        'w',
         QuickActionDispatch::Push(TuiMode::PromptInput),
     ),
     (
@@ -80,7 +82,7 @@ const QUICK_ACTIONS: &[(&str, char, QuickActionDispatch)] = &[
     ),
     (
         "Review PRs",
-        'p',
+        'b',
         QuickActionDispatch::Push(TuiMode::PrReview),
     ),
     // #1280: `s Status` opened Overview, which is this Dashboard now.

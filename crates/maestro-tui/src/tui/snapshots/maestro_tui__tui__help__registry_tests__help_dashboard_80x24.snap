@@ -10,9 +10,9 @@ Help — Dashboard Mode
     i                 Browse Issues                                   
     m                 Browse Milestones                               
     M                 Review Milestone                                
-    r                 Run Prompt                                      
+    w                 Run Prompt                                      
     a                 Adapt Project                                   
-    p                 Review PRs                                      
+    b                 Review PRs                                      
     S                 Settings                                        
     n                 Release Notes                                   
     R                 Refresh Suggestions                             

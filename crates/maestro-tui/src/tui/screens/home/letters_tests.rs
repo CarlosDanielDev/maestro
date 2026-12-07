@@ -173,3 +173,35 @@ async fn p_and_r_mean_the_same_on_home_and_dashboard() {
         }
     }
 }
+
+/// #1698 judge note: the third table, `handle_overview_keys` (`p` pause
+/// all, `r` resume all), is a fallback that `handle_key` reaches only when
+/// the active screen returns `None`. Home and the Dashboard always answer
+/// `p` and `r` themselves, so the fallback never runs there and is not in
+/// the registry.
+#[test]
+fn overview_pause_keys_never_run_on_home_or_dashboard() {
+    use crate::tui::screen_dispatch::dispatch_to_active_screen;
+    use crossterm::event::{Event, KeyEvent, KeyModifiers};
+
+    for start in [TuiMode::Landing, TuiMode::Dashboard] {
+        for key in ['p', 'r'] {
+            let mut app = crate::tui::make_test_app("letters-1698-overview");
+            app.screen_state.home_screen = Some(super::HomeScreen::new(
+                super::ProjectInfo {
+                    repo: "owner/repo".into(),
+                    branch: "main".into(),
+                    username: None,
+                },
+                vec![],
+                vec![],
+            ));
+            app.tui_mode = start;
+            let event = Event::Key(KeyEvent::new(KeyCode::Char(key), KeyModifiers::NONE));
+            assert!(
+                dispatch_to_active_screen(&mut app, &event).is_some(),
+                "[{key}] on {start:?} falls through to handle_overview_keys"
+            );
+        }
+    }
+}

@@ -1275,3 +1275,11 @@ first. One entry per decision.
 - **Rejected:** showing both keys on the row (`⏎/⌃S Launch`: wrong in Instructions, where `⏎` is a newline); keeping a dimmed launch key on the locked row (it names a key that does nothing).
 - **Source:** #1681.
 
+
+## 2026-12-07 — Dashboard Run Prompt is `w` and Review PRs is `b`, so `p` and `r` mean one thing across Home and the Dashboard
+
+- **What:** the Dashboard launcher letters move: Run Prompt `r` → `w`, Review PRs `p` → `b`. Home keeps `p` PRD and `r` Roadmap. On the Dashboard `p` and `r` now open nothing. A test (`screens/home/letters_tests.rs`) checks every letter bound on both screens opens the same place; `a`, `i`, `m` and `t` still differ and are listed there with their reason (owner decision).
+- **Why:** #1698. The same letter opened PRD on Home and Review PRs on the Dashboard (`r`: Roadmap vs Compose Prompt). The issue's Expected names the Dashboard letters as the ones that differ, so the Dashboard moves.
+- **Section:** `§02` Dashboard keymap (launcher letters, "removed" row). The target removes these launcher letters and gives `r` (retry gates) and `p` (pause selected) new meanings; that is not built, so the letters move to free lowercase keys for now. `v` is avoided: the target gives it to gate output.
+- **Rejected:** `P` for Review PRs (the target allows no new Uppercase on the Dashboard except `X` and `D`); making Dashboard `p` / `r` open PRD / Roadmap (adds two launchers the target removes); re-lettering Home (Home's letters follow its menu and the tabs).
+- **Source:** #1698.
