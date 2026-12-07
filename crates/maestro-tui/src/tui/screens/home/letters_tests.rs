@@ -20,14 +20,13 @@ enum Dest {
 }
 
 /// Letters that open different places on Home and on the Dashboard. Each one
-/// was there before #1698; re-lettering them is an owner decision, so they
-/// are named here instead. Remove an entry when the two screens agree.
+/// was there before #1698 and the owner kept it; `p` and `r` were
+/// re-lettered on the Dashboard instead. Remove an entry when the two
+/// screens agree.
 const LETTER_EXCEPTIONS: &[(char, &str)] = &[
     ('a', "Home: Adopt Session; Dashboard: Adapt Project"),
     ('i', "Home: Create Issue; Dashboard: Browse Issues"),
     ('m', "Home: Create Milestone; Dashboard: Browse Milestones"),
-    ('p', "Home: PRD; Dashboard: Review PRs"),
-    ('r', "Home: Roadmap; Dashboard: Run Prompt"),
     ('t', "Home: Teams; Dashboard: Tokens view"),
 ];
 
@@ -136,4 +135,41 @@ fn letters_conflict_guard() {
     assert_eq!(letter_conflicts(&home, &dashboard, &[]), vec!['p']);
     // An explicit exception lets it through; agreeing letters never fail.
     assert!(letter_conflicts(&home, &dashboard, &[('p', "why")]).is_empty());
+}
+
+/// #1698 repro, through `handle_key`: `p` and `r` open PRD and Roadmap on
+/// Home, and on the Dashboard they open no other screen.
+#[tokio::test]
+async fn p_and_r_mean_the_same_on_home_and_dashboard() {
+    use crate::tui::input_handler::handle_key;
+    use crossterm::event::{KeyEvent, KeyModifiers};
+
+    for (key, home_mode) in [('p', TuiMode::Prd), ('r', TuiMode::Roadmap)] {
+        for start in [TuiMode::Landing, TuiMode::Dashboard] {
+            let mut app = crate::tui::make_test_app("letters-1698");
+            app.screen_state.home_screen = Some(super::HomeScreen::new(
+                super::ProjectInfo {
+                    repo: "owner/repo".into(),
+                    branch: "main".into(),
+                    username: None,
+                },
+                vec![],
+                vec![],
+            ));
+            app.tui_mode = start;
+            handle_key(
+                &mut app,
+                KeyEvent::new(KeyCode::Char(key), KeyModifiers::NONE),
+            )
+            .await;
+            assert!(
+                app.tui_mode == home_mode || app.tui_mode == start,
+                "[{key}] from {start:?} opened {:?}, Home opens {home_mode:?}",
+                app.tui_mode
+            );
+            if start == TuiMode::Landing {
+                assert_eq!(app.tui_mode, home_mode, "[{key}] on Home");
+            }
+        }
+    }
 }
