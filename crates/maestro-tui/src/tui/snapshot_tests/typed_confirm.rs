@@ -95,7 +95,8 @@ async fn typed_confirm_counter_counts_matching_chars() {
 }
 
 /// #1456: a session with uncommitted files in its worktree. Before `⏎`
-/// the dialog says the worktree goes and the files are lost. #1469: git
+/// the dialog says the worktree goes; #1746: the files are kept, pushed
+/// as a WIP commit, and only the turn in progress is lost. #1469: git
 /// cannot count this branch's unpushed commits, so the branch reads kept.
 #[tokio::test]
 async fn kill_confirm_lost_row() {
@@ -130,8 +131,9 @@ async fn kill_confirm_lost_row() {
     let terminal = screen(&mut app);
     let out = format!("{}", terminal.backend());
     assert!(
-        out.contains("lost   3 uncommitted files, the turn in progress"),
-        "the lost row before confirm:\n{out}"
+        out.contains("kept   3 uncommitted files, pushed as a WIP commit")
+            && out.contains("lost   the turn in progress"),
+        "the kept and lost rows before confirm:\n{out}"
     );
     insta::assert_snapshot!("kill_confirm_lost_row", terminal.backend());
 }

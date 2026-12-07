@@ -13,6 +13,7 @@ use super::SessionPool;
 use crate::session::transition::TransitionReason;
 use crate::session::types::{Session, SessionStatus};
 use crate::session::worktree::{GitWorktreeManager, WorktreeManager};
+use crate::work::wip_save::WipSave;
 
 fn git(dir: &Path, args: &[&str]) -> bool {
     std::process::Command::new("git")
@@ -290,4 +291,106 @@ fn finalize_retry_child_tears_down_shared_worktree_once() {
         branch_exists(repo.path(), "maestro/issue-1505"),
         "the branch with the unpushed commit is kept"
     );
+}
+
+/// #1746: as [`repo`], plus a bare `origin` a push can reach offline.
+fn repo_with_origin() -> (tempfile::TempDir, PathBuf) {
+    let repo = repo();
+    let origin = repo.path().join(".git").join("origin.git");
+    assert!(git(
+        repo.path(),
+        &["init", "-q", "--bare", ".git/origin.git"]
+    ));
+    let url = origin.to_string_lossy().to_string();
+    assert!(git(repo.path(), &["remote", "add", "origin", &url]));
+    (repo, origin)
+}
+
+/// Whether the session's activity log has a line containing `text`.
+fn logged(pool: &SessionPool, id: Uuid, text: &str) -> bool {
+    let session = pool.get_session(id).expect("session");
+    session
+        .activity_log
+        .iter()
+        .any(|e| e.message.contains(text))
+}
+
+#[test]
+fn session_end_saves_uncommitted_work_as_wip_and_pushes() {
+    let (repo, origin) = repo_with_origin();
+    let (mut pool, id, worktree) = running_in(repo.path(), 1746);
+    std::fs::write(worktree.join("work.txt"), "agent work\n").expect("write");
+    pool.get_active_mut(id).expect("active").session.status = SessionStatus::Errored;
+
+    assert!(pool.finalize(id), "the errored session is finalized");
+
+    assert!(worktree.exists(), "an errored session keeps its worktree");
+    assert!(
+        git(&origin, &["cat-file", "-e", "maestro/issue-1746:work.txt"]),
+        "the uncommitted file is on origin"
+    );
+    let saved = "saved 1 uncommitted file to maestro/issue-1746 as WIP";
+    assert!(logged(&pool, id, saved), "the session log says so");
+    let notices = pool.take_wip_notices();
+    assert!(
+        notices.iter().any(|n| n.text == saved && !n.kept),
+        "the app activity log gets it too: {notices:?}"
+    );
+}
+
+#[test]
+fn session_end_keeps_the_worktree_when_work_cannot_be_saved() {
+    let repo = repo();
+    let (mut pool, id, worktree) = running_in(repo.path(), 1747);
+    std::fs::write(worktree.join("work.txt"), "agent work\n").expect("write");
+
+    kill_and_finalize(&mut pool, id);
+
+    assert!(worktree.exists(), "no remote: the worktree must stay");
+    let kept = std::fs::read_to_string(worktree.join("work.txt")).expect("kept");
+    assert_eq!(kept, "agent work\n");
+    let line = format!("kept worktree {}: could not save (", worktree.display());
+    assert!(logged(&pool, id, &line), "the session log says why");
+    let notices = pool.take_wip_notices();
+    assert!(
+        notices.iter().any(|n| n.text.starts_with(&line) && n.kept),
+        "the app activity log gets it too: {notices:?}"
+    );
+}
+
+/// Real git worktrees whose work never saves, counting `remove` calls.
+struct UnsavableWorktrees(CountingWorktrees);
+
+impl WorktreeManager for UnsavableWorktrees {
+    fn create(&self, slug: &str) -> anyhow::Result<PathBuf> {
+        self.0.create(slug)
+    }
+    fn remove(&self, slug: &str) -> anyhow::Result<()> {
+        self.0.remove(slug)
+    }
+    fn exists(&self, slug: &str) -> bool {
+        self.0.exists(slug)
+    }
+    fn save_wip(&self, _slug: &str, _issue: u64) -> Result<WipSave, String> {
+        Err("push refused".into())
+    }
+}
+
+#[test]
+fn session_end_never_tears_down_a_worktree_it_could_not_save() {
+    let repo = repo();
+    let removes = Arc::new(AtomicUsize::new(0));
+    let git = GitWorktreeManager::new(repo.path().to_path_buf());
+    let counting = CountingWorktrees {
+        git,
+        removes: Arc::clone(&removes),
+    };
+    let worktrees = Box::new(UnsavableWorktrees(counting));
+    let (mut pool, id, worktree) = running_with(worktrees, 1748);
+
+    kill_and_finalize(&mut pool, id);
+
+    assert_eq!(removes.load(Ordering::SeqCst), 0, "teardown is skipped");
+    assert!(worktree.exists());
+    assert!(logged(&pool, id, "could not save (push refused)"));
 }

@@ -59,6 +59,7 @@ mod spawn_report;
 pub(crate) mod toasts;
 pub mod types;
 mod upgrade_queue;
+mod wip_notices;
 pub mod work_assigner;
 
 pub use types::*;

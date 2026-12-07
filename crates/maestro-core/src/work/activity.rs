@@ -80,6 +80,12 @@ pub enum InteractionActivity {
         issue: u64,
         path: PathBuf,
     },
+    /// #1746: uncommitted files were saved as WIP, then the worktree went.
+    TeardownSaved {
+        issue: u64,
+        path: PathBuf,
+        saved: String,
+    },
     TeardownFail {
         issue: u64,
         path: PathBuf,
@@ -97,9 +103,10 @@ impl InteractionActivity {
     /// destructive-cleanup result lines.
     pub fn tag(&self) -> &'static str {
         match self {
-            Self::TeardownOk { .. } | Self::TeardownFail { .. } | Self::TeardownSkipped { .. } => {
-                "TEARDOWN"
-            }
+            Self::TeardownOk { .. }
+            | Self::TeardownSaved { .. }
+            | Self::TeardownFail { .. }
+            | Self::TeardownSkipped { .. } => "TEARDOWN",
             _ => "INTERACTION",
         }
     }
@@ -142,6 +149,9 @@ impl InteractionActivity {
                     "#{issue} worktree removed at {}; branch deleted",
                     path.display()
                 )
+            }
+            Self::TeardownSaved { issue, path, saved } => {
+                format!("#{issue} {saved}; worktree removed at {}", path.display())
             }
             Self::TeardownFail { issue, path, error } => format!(
                 "#{issue} worktree teardown FAILED: {error}; worktree kept at {}",
@@ -187,6 +197,9 @@ impl InteractionActivity {
             }
             Self::TeardownOk { issue, path } => {
                 tracing::info!(issue, path = %path.display(), outcome = "ok", "interaction teardown")
+            }
+            Self::TeardownSaved { issue, path, saved } => {
+                tracing::info!(issue, path = %path.display(), saved, outcome = "saved", "interaction teardown")
             }
             Self::TeardownFail { issue, path, error } => {
                 tracing::warn!(issue, path = %path.display(), error, outcome = "failed", "interaction teardown")

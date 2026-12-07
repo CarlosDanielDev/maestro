@@ -19,6 +19,8 @@ use super::InteractionScreen;
 use super::view_state::CloseReason;
 use crate::session::interaction::{TurnRecord, TurnRole};
 use crate::tui::screens::ScreenAction;
+use crate::work::activity::InteractionActivity;
+use crate::work::wip_save::WipSave;
 use crate::work::worktree_teardown::{TeardownError, wipe_worktree};
 use chrono::Utc;
 use std::path::Path;
@@ -49,7 +51,7 @@ pub(crate) trait WorktreeTeardownPort {
         path: &Path,
         branch: &str,
         worktree_root: &Path,
-    ) -> Result<(), TeardownError>;
+    ) -> Result<WipSave, TeardownError>;
 }
 
 /// Production port: delegates straight to `wipe_worktree`.
@@ -62,7 +64,7 @@ impl WorktreeTeardownPort for RealTeardown {
         path: &Path,
         branch: &str,
         worktree_root: &Path,
-    ) -> Result<(), TeardownError> {
+    ) -> Result<WipSave, TeardownError> {
         wipe_worktree(issue_number, path, branch, worktree_root)
     }
 }
@@ -151,25 +153,33 @@ impl InteractionScreen {
     /// success/failure `System` turn, set `close_reason`, terminate, and arm
     /// the auto-nav timer. Returns `ScreenAction::None` when no teardown was
     /// in flight (stale event).
-    pub(crate) fn apply_teardown_result(&mut self, result: Result<(), String>) -> ScreenAction {
+    pub(crate) fn apply_teardown_result(
+        &mut self,
+        result: Result<WipSave, String>,
+    ) -> ScreenAction {
         if !self.teardown_in_flight {
             return ScreenAction::None;
         }
         self.teardown_in_flight = false;
 
         match result {
-            Ok(()) => {
+            Ok(saved) => {
+                // #1746: say what was saved before the worktree went.
+                let saved = saved.describe(&self.branch);
+                if let Some(line) = &saved {
+                    self.push_system_now(line.clone());
+                }
                 self.push_system_now(format!(
                     "worktree removed at {}; branch {} deleted",
                     self.worktree_path.display(),
                     self.branch
                 ));
-                let log = super::activity_action(
-                    &crate::work::activity::InteractionActivity::TeardownOk {
-                        issue: self.issue_number,
-                        path: self.worktree_path.clone(),
-                    },
-                );
+                let (issue, path) = (self.issue_number, self.worktree_path.clone());
+                let activity = match saved {
+                    Some(saved) => InteractionActivity::TeardownSaved { issue, path, saved },
+                    None => InteractionActivity::TeardownOk { issue, path },
+                };
+                let log = super::activity_action(&activity);
                 self.finalize_terminated(CloseReason::UserQuit, log)
             }
             Err(err) => {
@@ -177,10 +187,16 @@ impl InteractionScreen {
                 // just at the renderer) so the error text is safe wherever it
                 // flows — the System turn, `close_reason.tail`, and the log.
                 let safe = crate::tui::screens::sanitize_for_terminal(&err);
-                self.push_system_now(format!(
-                    "worktree teardown failed: {safe}; manual cleanup: git worktree remove {}",
-                    self.worktree_path.display()
-                ));
+                // #1746: a worktree kept with unsaved work must not be
+                // removed by hand, so no cleanup hint for it.
+                if safe.starts_with("kept worktree ") {
+                    self.push_system_now(safe.clone());
+                } else {
+                    self.push_system_now(format!(
+                        "worktree teardown failed: {safe}; manual cleanup: git worktree remove {}",
+                        self.worktree_path.display()
+                    ));
+                }
                 let log = super::activity_action(
                     &crate::work::activity::InteractionActivity::TeardownFail {
                         issue: self.issue_number,

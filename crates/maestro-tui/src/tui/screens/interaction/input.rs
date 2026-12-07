@@ -171,7 +171,9 @@ impl super::InteractionScreen {
             if !self.branch.is_empty() {
                 rows.push(("lost".into(), format!("local branch {}", self.branch)));
             }
-            rows.push(("lost".into(), "unpushed commits, uncommitted files".into()));
+            // #1746: teardown pushes them as WIP first, or keeps the worktree.
+            let saved = "commits and uncommitted files, pushed as WIP";
+            rows.push(("kept".into(), saved.into()));
         }
         rows.push(match self.view.pr_linked {
             Some(pr) => ("kept".into(), format!("PR #{pr} and its remote branch")),

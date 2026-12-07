@@ -107,8 +107,8 @@ async fn kill_on_queued_retry_child_says_its_handed_worktree_goes() {
         "the dialog says the handed worktree goes:\n{out}"
     );
     assert!(
-        out.contains("lost   1 uncommitted file"),
-        "the file left in it is listed as lost:\n{out}"
+        out.contains("kept   1 uncommitted file, pushed as a WIP commit"),
+        "#1746: the file left in it is saved, not lost:\n{out}"
     );
     assert!(
         !out.contains("no worktree is touched"),
@@ -121,10 +121,9 @@ async fn kill_on_queued_retry_child_says_its_handed_worktree_goes() {
     // What the dialog said is what happened.
     assert!(!worktree.exists(), "the worktree is deleted");
     let branch = ["rev-parse", "--verify", "-q", "maestro/issue-1556"];
-    assert!(
-        !git(repo.path(), &branch),
-        "the branch, with nothing of its own, is deleted"
-    );
+    assert!(!git(repo.path(), &branch), "the branch, pushed, is deleted");
+    let pushed = "refs/remotes/origin/maestro/issue-1556:work.txt";
+    assert!(git(repo.path(), &["cat-file", "-e", pushed]), "file pushed");
 }
 
 #[tokio::test]

@@ -204,16 +204,22 @@ impl App {
                 ]
             }
         });
-        let turn = if no_turn {
-            ""
-        } else {
-            ", the turn in progress"
-        };
+        // #1746: teardown saves uncommitted files as a pushed WIP commit
+        // (or keeps the worktree), so they are kept, not lost.
         let lost = match uncommitted.map(|l| l.uncommitted) {
             Some(0) if no_turn => "nothing uncommitted".to_string(),
             Some(0) => "the turn in progress".to_string(),
-            Some(1) => format!("1 uncommitted file{turn}"),
-            Some(n) => format!("{n} uncommitted files{turn}"),
+            Some(n) => {
+                let s = if n == 1 { "" } else { "s" };
+                let saved = format!("{n} uncommitted file{s}, pushed as a WIP commit");
+                rows.push(("kept".into(), saved));
+                let lost = if no_turn {
+                    "nothing"
+                } else {
+                    "the turn in progress"
+                };
+                lost.to_string()
+            }
             None if no_turn => "uncommitted files (count unknown)".to_string(),
             None => "uncommitted files (count unknown), turn in progress".to_string(),
         };

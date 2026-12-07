@@ -40,9 +40,12 @@ fn repo() -> TempDir {
         &["config", "user.email", "ci@example.com"],
         &["config", "user.name", "CI"],
         &["commit", "-q", "--allow-empty", "-m", "init"],
+        &["init", "-q", "--bare", ".git/origin.git"], // #1746: WIP push target
     ] {
         assert!(git(repo.path(), args), "git {args:?}");
     }
+    let origin = repo.path().join(".git/origin.git").display().to_string();
+    assert!(git(repo.path(), &["remote", "add", "origin", &origin]));
     repo
 }
 
@@ -97,8 +100,9 @@ async fn kill_dialog_tells_the_truth_about_worktrees() {
         "the dialog names what Kill deletes:\n{out}"
     );
     assert!(
-        out.contains("lost   1 uncommitted file, the turn in progress"),
-        "the uncommitted file is listed as lost:\n{out}"
+        out.contains("kept   1 uncommitted file, pushed as a WIP commit")
+            && out.contains("lost   the turn in progress"),
+        "#1746: the uncommitted file is saved, not lost:\n{out}"
     );
     assert!(
         !out.contains("kept   the worktree"),
@@ -115,13 +119,10 @@ async fn kill_dialog_tells_the_truth_about_worktrees() {
 
     // What the dialog said is what happened.
     assert!(!worktree.exists(), "the worktree is deleted");
-    assert!(
-        !git(
-            repo.path(),
-            &["rev-parse", "--verify", "-q", "maestro/issue-1456"]
-        ),
-        "the local branch, with no commit of its own, is deleted"
-    );
+    let pushed = "refs/remotes/origin/maestro/issue-1456:work.txt";
+    assert!(git(repo.path(), &["cat-file", "-e", pushed]), "file pushed");
+    let branch = ["rev-parse", "--verify", "-q", "maestro/issue-1456"];
+    assert!(!git(repo.path(), &branch), "pushed local branch is deleted");
 }
 
 /// A clean worktree has nothing uncommitted to lose: no count is shown.
@@ -304,7 +305,7 @@ async fn kill_count_includes_ignored_files() {
     assert!(matches!(app.tui_mode, TuiMode::ConfirmKill(_)));
     let out = draw(&mut app);
     assert!(
-        out.contains("lost   2 uncommitted files, the turn in progress"),
+        out.contains("kept   2 uncommitted files, pushed as a WIP commit"),
         "untracked files count one per file, ignored ones not among them:\n{out}"
     );
     assert!(

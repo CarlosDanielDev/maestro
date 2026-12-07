@@ -9,6 +9,7 @@ use super::super::InteractionScreen;
 use super::super::view_state::CloseReason;
 use super::{Clock, WorktreeTeardownPort};
 use crate::session::interaction::{TurnRecord, TurnState};
+use crate::work::wip_save::WipSave;
 use crate::work::worktree_teardown::TeardownError;
 use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
@@ -16,16 +17,24 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 /// Canned [`WorktreeTeardownPort`] for tests. Records each call and returns a
-/// pre-seeded outcome on the first call (`take`-once), then `Ok(())`.
+/// pre-seeded outcome on the first call (`take`-once), then `Ok(Clean)`.
 pub(crate) struct MockTeardown {
-    canned: RefCell<Option<Result<(), TeardownError>>>,
+    canned: RefCell<Option<Result<WipSave, TeardownError>>>,
     calls: RefCell<Vec<(u64, PathBuf, String)>>,
 }
 
 impl MockTeardown {
     pub(crate) fn ok() -> Self {
         Self {
-            canned: RefCell::new(Some(Ok(()))),
+            canned: RefCell::new(Some(Ok(WipSave::Clean))),
+            calls: RefCell::new(Vec::new()),
+        }
+    }
+
+    /// #1746: the wipe saved `files` uncommitted files as WIP first.
+    pub(crate) fn saving(files: usize) -> Self {
+        Self {
+            canned: RefCell::new(Some(Ok(WipSave::Saved { files }))),
             calls: RefCell::new(Vec::new()),
         }
     }
@@ -53,11 +62,14 @@ impl WorktreeTeardownPort for MockTeardown {
         path: &Path,
         branch: &str,
         _worktree_root: &Path,
-    ) -> Result<(), TeardownError> {
+    ) -> Result<WipSave, TeardownError> {
         self.calls
             .borrow_mut()
             .push((issue_number, path.to_path_buf(), branch.to_string()));
-        self.canned.borrow_mut().take().unwrap_or(Ok(()))
+        self.canned
+            .borrow_mut()
+            .take()
+            .unwrap_or(Ok(WipSave::Clean))
     }
 }
 

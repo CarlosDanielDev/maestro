@@ -879,9 +879,18 @@ impl App {
                         // Screen navigated away (or stale event): still leave
                         // a trace so the outcome is not silently dropped.
                         let activity = match result {
-                            Ok(()) => crate::work::activity::InteractionActivity::TeardownOk {
-                                issue: issue_number,
-                                path: std::path::PathBuf::new(),
+                            Ok(saved) => match saved.describe("its branch") {
+                                Some(saved) => {
+                                    crate::work::activity::InteractionActivity::TeardownSaved {
+                                        issue: issue_number,
+                                        path: std::path::PathBuf::new(),
+                                        saved,
+                                    }
+                                }
+                                None => crate::work::activity::InteractionActivity::TeardownOk {
+                                    issue: issue_number,
+                                    path: std::path::PathBuf::new(),
+                                },
                             },
                             Err(err) => crate::work::activity::InteractionActivity::TeardownFail {
                                 issue: issue_number,

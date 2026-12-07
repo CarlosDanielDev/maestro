@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 
 use crate::util::validate_slug;
 use crate::work::unique_commits::wipe_worktree_keeping_unpushed;
+use crate::work::wip_save::{WipSave, save_uncommitted};
 use crate::work::worktree_teardown::TeardownError;
 
 /// Trait for managing git worktrees. Mockable in tests.
@@ -17,6 +18,14 @@ pub trait WorktreeManager: Send {
     /// Check if a worktree exists for the given slug.
     #[allow(dead_code)] // Reason: worktree existence check — used in session orchestration
     fn exists(&self, slug: &str) -> bool;
+
+    /// #1746: commit the slug's uncommitted files as WIP and push its
+    /// branch ([`save_uncommitted`]). `Err` carries the reason; the caller
+    /// must then keep the worktree. Test doubles without a real worktree
+    /// have nothing to save, hence the default.
+    fn save_wip(&self, _slug: &str, _issue_number: u64) -> Result<WipSave, String> {
+        Ok(WipSave::Clean)
+    }
 }
 
 /// Real implementation using `git worktree` commands.
@@ -53,7 +62,7 @@ impl GitWorktreeManager {
         branch: &str,
         worktree_root: &Path,
     ) -> Result<(), TeardownError> {
-        wipe_worktree_keeping_unpushed(0, path, branch, worktree_root)
+        wipe_worktree_keeping_unpushed(0, path, branch, worktree_root).map(drop)
     }
 }
 
@@ -120,6 +129,17 @@ impl WorktreeManager for GitWorktreeManager {
             return false;
         }
         self.worktree_path(slug).exists()
+    }
+
+    /// Only `.maestro/worktrees/<slug>` is touched — never the cwd a
+    /// session falls back to when it has no worktree.
+    fn save_wip(&self, slug: &str, issue_number: u64) -> Result<WipSave, String> {
+        validate_slug(slug).map_err(|e| e.to_string())?;
+        let path = self.worktree_path(slug);
+        if !path.exists() {
+            return Ok(WipSave::Clean);
+        }
+        save_uncommitted(issue_number, &path, &self.branch_name(slug))
     }
 }
 

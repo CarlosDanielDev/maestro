@@ -14,6 +14,7 @@ use crate::agent_provider::{AgentProvider, ClaudeProvider};
 use crate::state::file_claims::FileClaimManager;
 use crate::templates::RenderedTemplateStore;
 use crate::turboquant::adapter::TurboQuantAdapter;
+use crate::work::wip_save::{WipNotice, kept_message};
 
 pub struct SessionPool {
     max_concurrent: usize,
@@ -21,6 +22,9 @@ pub struct SessionPool {
     pub(super) active: Vec<ManagedSession>,
     pub(super) finished: Vec<ManagedSession>,
     worktree_mgr: Box<dyn WorktreeManager + Send>,
+    /// #1746: what session ends did with uncommitted work, for the app's
+    /// activity log ([`Self::take_wip_notices`]).
+    wip_notices: Vec<WipNotice>,
     pub file_claims: FileClaimManager,
     event_tx: mpsc::UnboundedSender<SessionEvent>,
     /// Permission mode passed to Claude CLI sessions.
@@ -62,6 +66,7 @@ impl SessionPool {
             active: Vec::new(),
             finished: Vec::new(),
             worktree_mgr,
+            wip_notices: Vec::new(),
             file_claims: FileClaimManager::new(),
             event_tx,
             permission_mode: "default".to_string(),
@@ -363,12 +368,40 @@ impl SessionPool {
             );
         }
         // #1412: an errored session keeps its worktree for inspection too.
-        let retain = matches!(
-            self.active[idx].session.status,
-            SessionStatus::FailedGates | SessionStatus::Errored
-        ) || (retrying && self.hand_worktree_to_retry(idx));
-        self.finalize_at(idx, retain);
+        let handed = retrying && self.hand_worktree_to_retry(idx);
+        let retain = handed
+            || matches!(
+                self.active[idx].session.status,
+                SessionStatus::FailedGates | SessionStatus::Errored
+            );
+        // #1746: a worktree handed to a retry is still in use; any other
+        // keeps no uncommitted work, or stays when it cannot be saved.
+        let saved = handed || self.save_session_work(idx);
+        self.finalize_at(idx, retain || !saved);
         true
+    }
+
+    /// #1746: commit the uncommitted work of the session at `idx` as WIP
+    /// and push it, telling the user in the session log and through
+    /// [`Self::take_wip_notices`]. False when it could not be saved.
+    fn save_session_work(&mut self, idx: usize) -> bool {
+        let managed = &mut self.active[idx];
+        let slug = session_slug(&managed.session);
+        let issue = managed.session.issue_number;
+        let branch = (managed.branch_name.clone()).unwrap_or_else(|| format!("maestro/{slug}"));
+        let (text, kept) = match self.worktree_mgr.save_wip(&slug, issue.unwrap_or(0)) {
+            Ok(saved) => match saved.describe(&branch) {
+                Some(text) => (text, false),
+                None => return true,
+            },
+            Err(reason) => {
+                let path = managed.worktree_path.clone().unwrap_or_default();
+                (kept_message(&path, &reason), true)
+            }
+        };
+        managed.session.log_activity(text.clone());
+        self.wip_notices.push(WipNotice { issue, text, kept });
+        !kept
     }
 
     /// The worktree of an active `Retrying` session with this slug.
@@ -443,6 +476,12 @@ impl SessionPool {
             let _ = self.worktree_mgr.remove(&slug);
         }
         self.finished.push(managed);
+    }
+
+    /// #1746: drain what session ends did with uncommitted work since the
+    /// last call, so the app can put it in its activity log.
+    pub fn take_wip_notices(&mut self) -> Vec<WipNotice> {
+        std::mem::take(&mut self.wip_notices)
     }
 
     /// Whether a worktree exists for the given slug. Test-only

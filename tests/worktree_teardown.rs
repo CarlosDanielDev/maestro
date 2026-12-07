@@ -84,8 +84,9 @@ fn idempotent_second_call_returns_ok() {
 }
 
 #[test]
-fn uncommitted_file_is_force_removed() {
-    // A destructive primitive must force-remove even a dirty worktree.
+fn uncommitted_file_is_never_force_removed() {
+    // #1746 reverses #740 here: a dirty worktree whose work cannot be
+    // saved (this repo has no remote to push the WIP to) is kept.
     let tmp = tempfile::tempdir().expect("tempdir");
     init_repo(tmp.path());
     let wt = tmp.path().join("wt");
@@ -98,10 +99,11 @@ fn uncommitted_file_is_force_removed() {
     let result = wipe_worktree(740, &wt, BRANCH, tmp.path());
 
     assert!(
-        result.is_ok(),
-        "force removal of dirty worktree must succeed, got {result:?}"
+        result.is_err(),
+        "a dirty worktree that cannot be saved must be refused, got {result:?}"
     );
-    assert!(!wt.exists(), "dirty worktree dir must be gone");
+    let kept = std::fs::read(wt.join("dirty.txt")).expect("the dirty file stays");
+    assert_eq!(kept, b"uncommitted");
 }
 
 #[test]

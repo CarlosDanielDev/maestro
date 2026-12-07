@@ -65,7 +65,9 @@ fn quit_modal_text_matches_teardown() {
                 drawn.contains("the remote branch, if pushed (no PR was created)"),
                 "{drawn}"
             );
-            assert!(drawn.contains("unpushed commits"), "{drawn}");
+            // #1746: quit pushes them as WIP before it deletes anything.
+            let saved = "kept   commits and uncommitted files, pushed as WIP";
+            assert!(drawn.contains(saved), "{drawn}");
         } else {
             assert!(drawn.contains("nothing is deleted"), "{drawn}");
         }

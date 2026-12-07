@@ -217,10 +217,12 @@ async fn run_loop_stop_tells_the_truth_about_worktrees() {
         out.contains("kept   branch maestro/issue-5 if it has unpushed commits"),
         "{out}"
     );
+    // #1746: teardown saves them as WIP, so they are kept, not lost.
     assert!(
-        out.contains("lost   2 uncommitted files, the turn in progress"),
+        out.contains("kept   2 uncommitted files, pushed as a WIP commit"),
         "{out}"
     );
+    assert!(out.contains("lost   the turn in progress"), "{out}");
 }
 
 /// #1514: the running item can still wait in the pool queue (every slot

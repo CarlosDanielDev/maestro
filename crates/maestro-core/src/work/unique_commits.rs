@@ -13,14 +13,14 @@ use super::worktree_teardown::{TeardownError, wipe};
 /// Session teardown (Kill and every other `pool.finalize`, #1469): the
 /// guarded [`super::worktree_teardown::wipe_worktree`], except the branch is
 /// kept when [`unique_commit_count`] is not `Some(0)`. Orphan cleanup uses
-/// it too (#1473); the interaction quit (its dialog says unpushed commits
-/// are lost) still calls `wipe_worktree`.
+/// it too (#1473); the interaction quit still calls `wipe_worktree`,
+/// which pushes the branch before deleting it (#1746).
 pub fn wipe_worktree_keeping_unpushed(
     issue_number: u64,
     path: &Path,
     branch: &str,
     worktree_root: &Path,
-) -> Result<(), TeardownError> {
+) -> Result<super::wip_save::WipSave, TeardownError> {
     wipe(issue_number, path, branch, worktree_root, true)
 }
 

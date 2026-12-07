@@ -1275,3 +1275,12 @@ first. One entry per decision.
 - **Rejected:** showing both keys on the row (`⏎/⌃S Launch`: wrong in Instructions, where `⏎` is a newline); keeping a dimmed launch key on the locked row (it names a key that does nothing).
 - **Source:** #1681.
 
+
+## 2026-12-07 — Kill dialog lists uncommitted files as kept, pushed as WIP
+
+- **What:** the Kill dialog (`X`) and Stop › Kill no longer list uncommitted files as lost. With N > 0 they read `kept   N uncommitted files, pushed as a WIP commit`, and the `lost` row keeps only `the turn in progress` (`nothing` when no agent runs). The count and the `count unknown` rows are unchanged. Snapshot `kill_confirm_lost_row` is one row taller.
+- **Why:** #1746. Teardown now commits uncommitted files as a WIP commit and pushes the branch before it removes a worktree; when that fails, the worktree stays and the activity log warns `kept worktree <path>: could not save (<reason>)`. A row saying the files are lost would no longer match what Kill does (#1469: what the dialog says is what teardown does).
+- **Also:** the interaction `End chat?` dialog row `lost   unpushed commits, uncommitted files` now reads `kept   commits and uncommitted files, pushed as WIP` (quit pushes the branch before deleting it). After quit, a System turn says `saved N uncommitted files to <branch> as WIP`.
+- **Section:** `§02` Dashboard kill confirm, run loop Stop dialog, interaction quit confirm.
+- **Rejected:** keeping the `lost` row (now false); a second row for the push-failure case (the dialog opens before the push is tried; the outcome lands in the activity log and the session log instead).
+- **Source:** #1746.

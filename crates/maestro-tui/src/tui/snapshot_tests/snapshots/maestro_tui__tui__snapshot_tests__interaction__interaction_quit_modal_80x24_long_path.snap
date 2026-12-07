@@ -12,7 +12,7 @@ expression: terminal.backend()
 "        ║ lost   worktree                                              ║        "
 "        ║ /Users/x/projects/maestro/.maestro/worktrees/issue-1242      ║        "
 "        ║ lost   local branch feat/issue-1242                          ║        "
-"        ║ lost   unpushed commits, uncommitted files                   ║        "
+"        ║ kept   commits and uncommitted files, pushed as WIP          ║        "
 "        ║ kept   the remote branch, if pushed (no PR was created)      ║        "
 "        ║                                                              ║        "
 "        ║ Type 1242 to confirm:                                        ║        "
