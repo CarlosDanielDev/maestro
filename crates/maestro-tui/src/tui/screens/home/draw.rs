@@ -209,8 +209,12 @@ impl HomeScreen {
         if self.suggestions.len() == 1
             && matches!(self.suggestions[0].kind, SuggestionKind::IdleSessions)
         {
-            EmptyState::idle("Suggestions", "No sessions running.", "Press [r] to start.")
-                .render(f, area, theme);
+            EmptyState::idle(
+                "Suggestions",
+                "No sessions running.",
+                format!("Press [{}] to start.", super::RUN_PROMPT_KEY),
+            )
+            .render(f, area, theme);
             return;
         }
 
@@ -266,7 +270,7 @@ impl HomeScreen {
             EmptyState::idle(
                 "Recent Activity",
                 "No recent sessions.",
-                "Press [r] to launch one.",
+                format!("Press [{}] to launch one.", super::RUN_PROMPT_KEY),
             )
             .render(f, area, theme);
             return;

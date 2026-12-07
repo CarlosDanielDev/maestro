@@ -118,7 +118,10 @@ impl Suggestion {
         if active_session_count == 0 {
             suggestions.push(Suggestion {
                 kind: SuggestionKind::IdleSessions,
-                message: "No sessions running — press [r] to start".to_string(),
+                message: format!(
+                    "No sessions running — press [{}] to start",
+                    super::RUN_PROMPT_KEY
+                ),
                 action: TuiMode::Dashboard,
             });
         }

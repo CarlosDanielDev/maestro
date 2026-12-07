@@ -1275,6 +1275,15 @@ first. One entry per decision.
 - **Rejected:** showing both keys on the row (`⏎/⌃S Launch`: wrong in Instructions, where `⏎` is a newline); keeping a dimmed launch key on the locked row (it names a key that does nothing).
 - **Source:** #1681.
 
+
+## 2026-12-07 — Dashboard Run Prompt is `z` and Review PRs is `b`, so `p` and `r` mean one thing across Home and the Dashboard
+
+- **What:** the Dashboard launcher letters move: Run Prompt `r` → `z` (`RUN_PROMPT_KEY` in `screens/home/mod.rs`; the `[z]` hints are built from it), Review PRs `p` → `b`. Home keeps `p` PRD and `r` Roadmap; on the Dashboard `p` and `r` now open nothing. `screens/home/letters_tests.rs` presses every letter through `dispatch_to_active_screen` on Home and on the Dashboard (Ops, a PR row, Deps): a letter bound on both must do the same thing unless listed (`a`, `i`, `m`, `t`, with reasons), no reserved letter (`w` `v` `r` `p`) may open a screen on the Dashboard, and every drawn `[x]` hint must name a key that answers there. It guards these two screens only.
+- **Why:** #1698. The same letter opened PRD on Home and Review PRs on the Dashboard (`r`: Roadmap vs Compose Prompt), and the Dashboard hints still said `[r]`. The issue's Expected names the Dashboard letters as the ones that differ, so the Dashboard moves. Council 2026-12-07 split between a free letter (A) and palette-only (B); the owner picked A, `z` (plain `z` is unbound everywhere; `⌃Z` is a different chord).
+- **Section:** `§02` Dashboard keymap (launcher letters, "removed" row); flow map data. The target removes these launcher letters and gives `r` (retry gates) and `p` (pause selected) new meanings; that is not built, so the letters move to free keys for now.
+- **Rejected:** palette-only Run Prompt (B, council option; the owner picked A); `y` (clashes with the confirm "yes"); `w` `v` `r` `p` (the target keeps them: `w` session switcher on every screen, `v` gate output, `r` retry gates, `p` pause); `x` (Shift-twin of `X` kill); `P` (no new Uppercase on the Dashboard except `X` and `D`). Learning: `LandingScreen::handle_input` (with Home's old `w` "measure network") was dead code, since `TuiMode::Landing` routes to Mission Control; a test proved it through `handle_key`, and this PR deletes those key arms (`home_keys_never_need_the_landing_screen` pins the routing).
+- **Source:** #1698.
+
 ## 2026-12-07 — Roadmap, PRD, Settings and PR Review rows end with `…` at 80 columns, never a silent cut
 
 - **What:** (1) The Roadmap hint box uses the PRD `fit_hints`: it keeps the leading hints that fit and drops the rest whole (`… [/] filter label`, no `[a] filter`). (2) The PRD welcome line ends with `…` (`screens::landing::draw::ellipsize`). (3) `draw_schema_help` fits the Settings help line with `ds::fit::ellipsize_line`, so a clipped help ends with `…`; this replaces the 2026-12-07 #1700 note "cut at the pane edge". (4) A PR Review list row still cuts the title first (#1692); a row too wide even then (a very long author) ends with `…`. Snapshots updated: Roadmap (4), PRD (2), Settings help rows (9).
