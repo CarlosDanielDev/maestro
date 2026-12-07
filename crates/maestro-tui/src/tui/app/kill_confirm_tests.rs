@@ -139,9 +139,8 @@ async fn kill_dialog_on_a_clean_worktree_counts_no_files() {
     assert!(out.contains("gone   the worktree"), "{out}");
 }
 
-/// Git cannot read the worktree (the path is gone): the dialog still warns,
-/// with the count unknown. #1746: any such files are saved locally (or the
-/// worktree stays), and the branch row says it is kept with any WIP commit.
+/// Git cannot read the worktree (the path is gone): the count is unknown.
+/// #1746: any such files are saved locally, or the worktree stays.
 #[tokio::test]
 async fn kill_dialog_with_an_unreadable_worktree_says_unknown() {
     let repo = repo();

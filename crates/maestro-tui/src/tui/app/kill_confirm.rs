@@ -219,34 +219,21 @@ impl App {
         });
         // #1746: teardown commits uncommitted files locally as WIP, never
         // pushed (or keeps the worktree), so they are kept, not lost.
-        let lost = match uncommitted.map(|l| l.uncommitted) {
-            Some(0) if no_turn => "nothing uncommitted".to_string(),
-            Some(0) => "the turn in progress".to_string(),
-            Some(n) => {
-                let s = if n == 1 { "" } else { "s" };
-                let saved = format!("{n} uncommitted file{s}, saved locally, not pushed");
-                rows.push(("kept".into(), saved));
-                let lost = if no_turn {
-                    "nothing"
-                } else {
-                    "the turn in progress"
-                };
-                lost.to_string()
-            }
-            // Saved like a known count; if git cannot read the worktree
-            // the save fails and the worktree stays, so nothing is lost.
-            None => {
-                let saved = "any uncommitted files (count unknown), saved locally";
-                rows.push(("kept".into(), saved.into()));
-                let lost = if no_turn {
-                    "nothing"
-                } else {
-                    "the turn in progress"
-                };
-                lost.to_string()
-            }
+        // An unknown count is saved like a known one; if git cannot read
+        // the worktree the save fails and the worktree stays.
+        let saved = match files {
+            Some(0) => None,
+            Some(1) => Some("1 uncommitted file, saved locally, not pushed".to_string()),
+            Some(n) => Some(format!("{n} uncommitted files, saved locally, not pushed")),
+            None => Some("any uncommitted files (count unknown), saved locally".to_string()),
         };
-        rows.push(("lost".into(), lost));
+        let lost = match (&saved, no_turn) {
+            (None, true) => "nothing uncommitted",
+            (_, true) => "nothing",
+            (_, false) => "the turn in progress",
+        };
+        rows.extend(saved.map(|text| ("kept".into(), text)));
+        rows.push(("lost".into(), lost.into()));
         // #1471: teardown deletes git-ignored files too. Their own row, so
         // build output (`target/`, one entry per folder) never reads as
         // lost work.
