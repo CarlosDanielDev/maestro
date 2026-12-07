@@ -22,6 +22,14 @@ first. One entry per decision.
 
 ---
 
+## 2026-12-07 — Help search with no match says so, and says Help is scoped to the mode
+
+- **What:** when a Help search query matches no binding, the overlay now draws `No match for "<query>" in <Mode> help` plus a hint that the search covers the current mode's keys only, instead of leaving an empty list.
+- **Why:** #1690 — searching `interact` on Home filtered the list to nothing and showed only the search line; Interaction is a separate mode with its own help, so the empty panel gave no signal.
+- **Section:** `§02.14 Usage` (Help overlay).
+- **Rejected:** making Help search global (out of scope per the issue); a generic "no matches" without the scope hint (does not explain why nothing was found).
+- **Source:** #1690.
+
 ## 2026-12-03 — Interaction: tool rows and reported cost inside the cards, End chat is a TypedConfirm on ⌃W; the queue moves to #1665
 
 - **What:** each agent card lists its tool calls, one row each (`✓` ok, `✗` error, spinner while running, `·` `(no result)` if the turn ended first), and a finished turn shows the provider's number on its bottom border, labelled `reported $0.42`. `⌃W` opens End chat, the shared `TypedConfirm` with the issue number, in every mode; `y`/`N` and the RC4 double `y` are gone. The composer keeps the #970 lock while a turn streams.
