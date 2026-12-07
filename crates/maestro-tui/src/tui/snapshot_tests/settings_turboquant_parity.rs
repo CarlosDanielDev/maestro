@@ -173,3 +173,70 @@ fn turboquant_sync_flag_on_preserves_other_config_sections() -> anyhow::Result<(
     assert_eq!(config.review.command, original.review.command);
     Ok(())
 }
+
+/// Draws Settings › TurboQuant at 80x24 through `SettingsScreen::draw`, the
+/// path a user goes through, and returns the screen text one row per line.
+fn turboquant_screen_80x24_text() -> String {
+    use crate::tui::screens::Screen;
+    use crate::tui::screens::settings::SettingsTab;
+    let mut screen = SettingsScreen::new(test_config(), FeatureFlags::default());
+    screen.jump_to_tab(SettingsTab::TurboQuant);
+    let mut terminal = Terminal::new(TestBackend::new(80, 24)).expect("backend must init");
+    let theme = Theme::dark();
+    terminal
+        .draw(|f| screen.draw(f, f.area(), &theme))
+        .expect("draw must succeed");
+    let buf = terminal.backend().buffer().clone();
+    (0..buf.area.height)
+        .map(|y| {
+            (0..buf.area.width)
+                .map(|x| buf[(x, y)].symbol().to_string())
+                .collect::<String>()
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// #1700: at 80x24 the `enabled` row must show both defaults: the config
+/// default (`TurboQuantConfig::default()`, off for existing projects) and
+/// what `maestro init` writes (on for new projects). Flipping either one
+/// without updating the copy fails here.
+#[test]
+fn turboquant_default_docs_consistent() {
+    let config_default = crate::config::TurboQuantConfig::default().enabled;
+    let schema_default = turboquant_table()
+        .fields
+        .iter()
+        .find(|f| f.key == "enabled")
+        .expect("turboquant.enabled in schema")
+        .default;
+    assert!(
+        matches!(schema_default, crate::config::schema::DefaultValue::Bool(b) if b == config_default),
+        "schema default must match TurboQuantConfig::default()"
+    );
+    let template = crate::init::template::render(&[crate::init::DetectedStack::Rust]);
+    let init_on = template.contains("[turboquant]\nenabled = true");
+    assert!(
+        init_on || template.contains("[turboquant]\nenabled = false"),
+        "init template must set turboquant.enabled: {template}"
+    );
+    let on_off = |b: bool| if b { "on" } else { "off" };
+
+    let text = turboquant_screen_80x24_text();
+    let help_row = text
+        .lines()
+        .find(|l| l.contains("TurboQuant Enabled"))
+        .unwrap_or_else(|| panic!("TurboQuant Enabled row not drawn:\n{text}"));
+    let existing = format!("default {config_default}");
+    let new = format!("new projects: {}", on_off(init_on));
+    assert!(
+        help_row.contains(&existing) && help_row.contains(&new),
+        "80x24 row must show `{existing}` and `{new}`, got:\n{help_row}"
+    );
+}
+
+/// #1700: the 80x24 screen the PR shows.
+#[test]
+fn settings_turboquant_default_text_80x24() {
+    assert_snapshot!(turboquant_screen_80x24_text());
+}
