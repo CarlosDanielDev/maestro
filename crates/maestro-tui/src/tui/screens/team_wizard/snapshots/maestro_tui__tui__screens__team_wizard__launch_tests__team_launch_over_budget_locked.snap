@@ -3,7 +3,7 @@ source: crates/maestro-tui/src/tui/screens/team_wizard/launch_tests.rs
 assertion_line: 347
 expression: screen
 ---
- MAESTRO  0.33.1 │ ○ no agents │ $12.00 spent │ TQ:OFF                          
+ MAESTRO  0.34.0 │ ○ no agents │ $12.00 spent │ TQ:OFF                          
  Teams                                                         Esc back  ? help 
  Step 3/3 · Plan & launch   ✓✓●                        default-coder · 3 issues 
  Preflight 4/4 ready                                                            

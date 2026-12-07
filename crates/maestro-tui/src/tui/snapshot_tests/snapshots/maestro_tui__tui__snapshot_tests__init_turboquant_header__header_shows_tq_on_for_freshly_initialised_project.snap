@@ -2,4 +2,4 @@
 source: crates/maestro-tui/src/tui/snapshot_tests/init_turboquant_header.rs
 expression: header
 ---
-" MAESTRO  0.33.1 │ ○ no agents │ $0.00 spent │ TQ:ON                                                                    "
+" MAESTRO  0.34.0 │ ○ no agents │ $0.00 spent │ TQ:ON                                                                    "

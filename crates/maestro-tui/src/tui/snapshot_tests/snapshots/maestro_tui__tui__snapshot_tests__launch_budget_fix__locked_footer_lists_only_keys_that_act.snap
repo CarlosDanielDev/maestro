@@ -2,7 +2,7 @@
 source: crates/maestro-tui/src/tui/snapshot_tests/launch_budget_fix.rs
 expression: t.backend()
 ---
-" MAESTRO  0.33.1 │ ○ no agents │ $1.20 spent │ TQ:OFF                           "
+" MAESTRO  0.34.0 │ ○ no agents │ $1.20 spent │ TQ:OFF                           "
 "  1 Home   2 Dashboard   3 Issues   4 Milestones   5 Roadmap   6 Stats   7 PRD  "
 "┏━━╭─────────────────────────[ Launch agent on #1 ]─────────────────────────╮━━┓"
 "┃ n│ #1 Add login flow                                                      │  ┃"

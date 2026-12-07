@@ -2,7 +2,7 @@
 source: crates/maestro-tui/src/tui/snapshot_tests/adapt.rs
 expression: t.backend()
 ---
-" MAESTRO  0.33.1 │ ○ no agents │ $0.00 spent │ TQ:OFF                           "
+" MAESTRO  0.34.0 │ ○ no agents │ $0.00 spent │ TQ:OFF                           "
 " Dashboard › Adapt                                             Esc back  ? help "
 "┏━━━━━━━━━━━━━━━━━━━━━━[ Review · ○ nothing written yet ]━━━━━━━━━━━━━━━━━━━━━━┓"
 "┃Plan · Milestones: 1 · Issues: 2                                              ┃"

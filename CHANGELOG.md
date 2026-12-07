@@ -14,6 +14,85 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.34.0] - 2026-12-07
+
+> The TUI redesign milestone: every main screen now follows the design in `docs/design-system/`, every key comes from one keymap registry, and every write to GitHub asks for an armed Enter first.
+
+### Added
+- **Home is Mission Control.** It shows a "Needs you" attention queue, the Fleet table and grouped Actions, and lays them out for three terminal widths. The "Needs you" count also shows in the terminal title. Wide Home shows What's new; the logo shows on the first run only. (#1381, #1383, #1430)
+- **The Dashboard is the operations cockpit.** It has a Work list, a detail pane and armed PR rows; Overview now opens there. Cost and Tokens are Dashboard views, with budget rules from config. Dashboard Deps has a Files lens that lists contested files first. (#1435, #1439, #1444)
+- **A ⌃K command palette** lists every bound key from the new keymap registry. Help is built from the same registry, so every bound key has a named row. From a focused text field, ⌃K also offers copy. (#1386, #1418, #1427, #1651, #1658)
+- **One launch dialog for Issues, prompts and one-PR runs.** It states the mode, model, projected spend and worktree, and locks Enter when the projected budget is over the limit. The Run settings Mode now applies to prompt and one-PR sessions too. (#1434, #1589, #1670, #1742)
+- **One session screen** with Detail, Output, Log, Gates and Events views, and a session switcher that filters as you type. (#1440)
+- **The run loop is one screen** with a decision card: `h` holds the queue, `S` stops it behind a typed confirm, and a Run summary screen shows the completion path. (#1443, #1602)
+- **Teams.** The Teams screen shows presets by tier. Compose has four steps and ends with an armed write that shows the file and the TOML. Teams Launch has three steps, plans the waves with the new `run_plan`, and shows the exact worst-case cost against the budget left. (#1432, #1437, #1442)
+- **Run ledger.** Team runs and queue runs write a run ledger with their stages, PR and run totals, and a merge event when auto-merge lands a PR. (#1593, #1606, #1631, #1633)
+- **Wizards.** A shared wizard frame (one-row stepper, checklist column, errors on field borders). The issue wizard has five steps, a live Draft checklist, a Blocked-by filter, per-section AI accept and a lint-gated armed create; its AI review starts only on `r`. The milestone wizard has four phases and blocks Create when an issue is stranded or two issues share a title. (#1433, #1450, #1451, #1467, #1477, #1586)
+- **Review PRs** groups PRs by what they need, shows the PR state on every row, gates merge on checks and arms every PR write. (#1600, #1737)
+- **Milestone review** lists findings by severity, lets you select changes one by one, and applies them in one armed write with a stale-data guard. (#1603)
+- **Fleet board** groups rows by project and scans off the UI thread. Enter on any row, external rows included, opens the Adopt confirm. (#1590, #1601, #1605, #1625)
+- **Project screens show health.** Roadmap shows schedule health and groups; Milestones show START counts, plan levels and risk; PRD shows section health and confirms reset and export; Issue rows say whether an agent can take them now; Project stats sections load and fail on their own. (#1438, #1594, #1595, #1596, #1598)
+- **Settings** shows schema rows, searches every field, reviews a save before an armed write, and edits text fields with the canonical Input. Open Settings from Home with `S` or from the palette. (#1599, #1711, #1726)
+- **Network diagnostics** run a real `gh` probe off the UI thread and open from the palette. (#1604, #1632)
+- **The Cost view shows quota windows**, and the burn rate is sampled on sync. (#1630)
+- **The Interaction chat** shows tool calls and the cost of each turn, queues one message during a turn and sends it when the turn is done, and ends the chat with a typed confirm. (#1660, #1672)
+- **The canonical Input widget** now has clipboard keys, sanitized paste, a notice when you paste an image into a text field, and a highlight engine for issue refs, mentions and Markdown. The prompt composer and the Interaction composer use it; Enter is a newline in Run prompt. (#1645, #1647, #1652, #1655, #1656, #1659, #1671)
+- **Design-system kit.** Theme tokens with high-contrast and no-color presets; status chips, gauges and money; sub-tabs, filter chips, KPI tiles and tree prefixes; Markdown blocks and checklist panels; an ArmedBar for GitHub writes; toasts with a ⌃Z undo countdown; a TabBar/CrumbBar row; one key-hints footer; a state-only status bar. Panel borders use one focus signal, and a SizeGuard shows below 80x24. (#1345, #1349, #1350, #1351, #1352, #1358, #1359, #1360, #1361)
+- **`maestro.toml` warns about unknown keys** and suggests a close match. (#1712)
+- **`maestro logs` prints real session ids** and `--session` accepts a unique prefix. (#1710)
+- **The updater runs the new binary with `--version`** before it swaps it in, and queues an upgrade while agents run (shown in the update chip and named at quit). (#1419, #1553, #1707)
+
+### Changed
+- **Quit is ⌃Q**, with a hold-to-confirm while agents run. ⌃C and ⌃X go through Confirm Exit. The Shift Q/M/C/P global keys are gone, and Milestones `r` reloads instead of running every issue. (#1410, #1431)
+- **Dashboard Run Prompt is now `z`** and Review PRs is `b`. (#1749)
+- **The Activity log stays on Home and Dashboard.** Other screens show a toast for WARN/ERR and a ⌃L log drawer, which never covers the Activity pane screens. (#1366, #1738)
+- **Adapt is a predictable run:** Plan dry run by default, a live plan, a Review pause before writes, and Esc stops between items. (#1452)
+- **Agents pause at the budget cap and on quit**, and `maestro resume` brings them back. Interactive, CI-fix and conflict-fix sessions are saved at quit too. `maestro resume` skips first-turn sessions unless you pass `--rerun-first-turn`. (#1422, #1425, #1426)
+- **The guards say what they guard.** Bypass always asks; the budget gate states the money and locks `S` on Block; Code health opens from the palette. (#1449)
+- **Kill and Stop dialogs say what is deleted**, list uncommitted files in a "lost" row, and keep the branch when it holds unpushed commits. Kill also takes a queued session out of the queue. (#1468, #1472, #1478, #1554)
+- **WIP saves are local only.** At teardown maestro saves uncommitted worktree work as a WIP commit and never pushes it; if the work cannot be saved, the worktree is kept. (#1751)
+- **Gate output is kept and grouped.** Gate stdout and stderr are kept, failures are grouped by file, and the digest shows in the Gates view and the CI log. (#1441)
+- **`sync-templates` renders only the providers enabled in `[agents]`**, and names a missing skill file in one line. (#1743)
+- **The TurboQuant benchmark is bounded by default** and prints progress per strategy; Settings explains both TurboQuant defaults. (#1739, #1740)
+- **Errors print without the anyhow backtrace.** Set `MAESTRO_BACKTRACE` for the full report. (#1735, #1744)
+- **The TUI runs on ratatui 0.30 and crossterm 0.29**, with `ratatui-textarea` in place of `tui-textarea`. (#1414)
+
+### Fixed
+- **Text fits at 80 columns.** Clipped Roadmap, PRD, Settings and PR Review rows end with `…`; no negative zero in Cost; no mid-word cuts. (#1428, #1750)
+- **Global keys never type into text fields**, including the `y` restart and the upgrade keys `u` / `n` / Esc. `j` and `k` type into the Adapt Project and Model fields. (#1374, #1380, #1547)
+- **Release Notes open on the newest release.** (#1736)
+- **A team wave starts only when the previous wave has finished.** Each queue item is tied to its own session, and a hollow run counts as a failure. (#1388, #1392)
+- **A live session never gets a second agent:** maestro refuses any spawn the session state machine refuses. (#1466)
+- **Retries keep the right worktree.** A retry child reuses its parent's worktree, a Stalled parent's turn stops before the child takes over, and Kill on a queued child removes the worktree it was handed. (#1502, #1510, #1511, #1569)
+- **Teardown is safer.** An orphan worktree's branch is kept when it holds commits no other ref has; the orphan scan removes nothing when git fails; a stuck missing-branch check gives up and keeps the branch; `maestro clean` lists the branches it kept. (#1475, #1551, #1555, #1564, #1568, #1570)
+- **The budget projector is wired in production**, so the pre-spawn budget gate fires. (#1385)
+- **PR reviews and label creation go to the configured repo.** (#1387)
+- **gh auth turns back on** after a successful `gh` call or a recheck before a PR action. (#1409)
+- **`maestro run --once` exits with an error** when the last attempt errors, instead of hanging. (#1415)
+- **Dashboard keys act on the marked session**, not a list index; digit keys open the row the Dashboard shows; Quick Actions scroll so Enter never runs a hidden row. (#1408, #1504, #1513)
+- **The status bar counts only live sessions as running**, and clears its text under the upgrade banner. (#1512, #1565)
+- **One alert, not two,** when an interaction's first turn fails to start or the workspace-trust gate blocks a turn. (#1476, #1584)
+- **Doctor marks rows as skipped** when `maestro.toml` is invalid, and the generic `maestro.toml` no longer asks to trust an empty test command. (#1713, #1714)
+- **Settings sync with no edit keeps absent optional fields absent.** (#1728, #1731)
+- **Headless Claude tool results are parsed** from `type:user` stream-json lines. (#1668)
+- **The updater smoke test retries** on `ETXTBSY` (Text file busy). (#1720)
+- Smaller screen fixes: Help scroll stops at the end and a scoped no-match message shows; the Budget box hides its header when no row fits; Stats names a key it really handles; the Landing link chart shows "not measured" instead of formula numbers; Fullscreen and the Agent graph have their own keys, so `k` never opens Kill there. (#1417, #1420, #1624, #1646, #1733, #1734, #1741)
+
+### Security
+- **Bypass is never shipped or enabled by accident.** `maestro.toml` no longer ships bypass; a config or CLI bypass asks for a typed CONFIRM; a Settings save never turns bypass on; the bypass chip shows on every bypass path. (#1391, #1393, #1407, #1416)
+- **Workspace trust is stricter.** Built-in agent names must match exactly, so a padded name needs trust; only same-repo PRs that match a session's PR number are trusted. (#1614, #1724)
+- **Secrets are masked in stored gate output**, not only GitHub tokens: common secret shapes and colon-separated values too. (#1573, #1581)
+- **`maestro logs` strips bidi and zero-width controls.** (#1706)
+- **Release assets are checked.** A release fails when an asset is not in the signed checksums; the Linux build image is pinned with a glibc floor; pre-release tags never update the Homebrew tap; every tarball ships the man page and completions. (#1702, #1703, #1704, #1705)
+- **Dependency advisories fixed:** `url` 2.5.9 (RUSTSEC-2026-0592), `serde_json` 1.0.157 (RUSTSEC-2026-0649, RUSTSEC-2026-0650), and `pin-project-lite` off the yanked 0.2.17. (#1436, #1627, #1732)
+
+### Removed
+- Dead TUI code: the merged TuiMode aliases, the UX Spine sidebar scaffold, the dead Overview overlays, the dead F6 grid keys, and helpers left by the Input migrations. The unused `image` and `tokio-stream` dependencies are gone. (#1474, #1513, #1546, #1669)
+
+### Documentation
+- The README documents the 80x24 minimum terminal and the minimum glibc, `minisign` verify commands with the release public key, which screen each F-key works on, and `MAESTRO_BACKTRACE`. (#1708, #1709, #1744, #1748)
+- `docs/design-system/` is the TUI design source of truth, with a CI design-drift check. (#1343)
+
 ## [0.33.1] - 2026-11-15
 
 ### Fixed

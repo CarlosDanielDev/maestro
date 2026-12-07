@@ -2,7 +2,7 @@
 source: crates/maestro-tui/src/tui/screens/session/tests.rs
 expression: out
 ---
-" MAESTRO  0.33.1 │ ● 0 run ◐ 0 wait ✗ 1 fail │ $0.00 spent │ TQ:OFF                                 "
+" MAESTRO  0.34.0 │ ● 0 run ◐ 0 wait ✗ 1 fail │ $0.00 spent │ TQ:OFF                                 "
 " Gate Output                                                                       Esc back  ? help "
 " ⊠ gates failed   claude-opus-4-5 · — · $0.00 · retry 0                                             "
 " auth-refactor                                                                                      "

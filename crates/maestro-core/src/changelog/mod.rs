@@ -240,6 +240,20 @@ mod tests {
         let _ = current_version();
     }
 
+    /// A version bump without its CHANGELOG section ships a binary whose
+    /// Release Notes and Landing "What's new" have nothing to show (#1676).
+    #[test]
+    fn current_version_has_a_dated_changelog_section() {
+        let version = env!("CARGO_PKG_VERSION");
+        let entry = current_version()
+            .unwrap_or_else(|| panic!("CHANGELOG.md has no ## [{version}] section"));
+        assert!(entry.date.is_some(), "## [{version}] has no date");
+        assert!(
+            !entry.sections.is_empty(),
+            "## [{version}] has no change groups"
+        );
+    }
+
     #[test]
     fn changelog_static_accessor_does_not_panic() {
         let data = changelog();

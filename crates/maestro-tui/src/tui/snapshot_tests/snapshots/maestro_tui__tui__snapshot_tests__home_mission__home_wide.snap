@@ -2,7 +2,7 @@
 source: crates/maestro-tui/src/tui/snapshot_tests/home_mission.rs
 expression: t.backend()
 ---
-" MAESTRO  0.33.1 │ ● 2 run ◐ 2 wait ✗ 1 fail │ $4.82/20 │ TQ:OFF                                                                                                "
+" MAESTRO  0.34.0 │ ● 2 run ◐ 2 wait ✗ 1 fail │ $4.82/20 │ TQ:OFF                                                                                                "
 "  1 Home   2 Dashboard   3 Issues   4 Milestones   5 Roadmap   6 Stats   7 PRD                                                                           ? help "
 "┌──────[ Actions ]───────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━[ Needs you (3) ]━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌────────────[ Budget & quota ]────────────┐"
 "│ RUN                    │┃▌⊠ gates failed #412     Auth refactor · completion gates failed               ⏎ open   ┃│ spend      ▓▓▓▓░░░░░░░░░░░░░ $4.82/$20.00│"
