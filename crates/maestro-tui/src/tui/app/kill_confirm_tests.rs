@@ -96,13 +96,14 @@ async fn kill_dialog_tells_the_truth_about_worktrees() {
     assert!(matches!(app.tui_mode, TuiMode::ConfirmKill(_)));
     let out = draw(&mut app);
     assert!(
-        out.contains("gone   the worktree and branch maestro/issue-1456"),
+        out.contains("gone   the worktree\n") || out.contains("gone   the worktree "),
         "the dialog names what Kill deletes:\n{out}"
     );
     assert!(
-        out.contains("kept   1 uncommitted file, pushed as a WIP commit")
+        out.contains("kept   branch maestro/issue-1456, with the WIP commit")
+            && out.contains("kept   1 uncommitted file, saved locally, not pushed")
             && out.contains("lost   the turn in progress"),
-        "#1746: the uncommitted file is saved, not lost:\n{out}"
+        "#1746: the uncommitted file is saved locally, not lost:\n{out}"
     );
     assert!(
         !out.contains("kept   the worktree"),
@@ -119,10 +120,13 @@ async fn kill_dialog_tells_the_truth_about_worktrees() {
 
     // What the dialog said is what happened.
     assert!(!worktree.exists(), "the worktree is deleted");
-    let pushed = "refs/remotes/origin/maestro/issue-1456:work.txt";
-    assert!(git(repo.path(), &["cat-file", "-e", pushed]), "file pushed");
-    let branch = ["rev-parse", "--verify", "-q", "maestro/issue-1456"];
-    assert!(!git(repo.path(), &branch), "pushed local branch is deleted");
+    let wip = "maestro/issue-1456:work.txt";
+    assert!(
+        git(repo.path(), &["cat-file", "-e", wip]),
+        "kept on the branch"
+    );
+    let origin = ["ls-remote", "--exit-code", "origin", "maestro/issue-1456"];
+    assert!(!git(repo.path(), &origin), "#1746: nothing is pushed");
 }
 
 /// A clean worktree has nothing uncommitted to lose: no count is shown.
@@ -305,7 +309,7 @@ async fn kill_count_includes_ignored_files() {
     assert!(matches!(app.tui_mode, TuiMode::ConfirmKill(_)));
     let out = draw(&mut app);
     assert!(
-        out.contains("kept   2 uncommitted files, pushed as a WIP commit"),
+        out.contains("kept   2 uncommitted files, saved locally, not pushed"),
         "untracked files count one per file, ignored ones not among them:\n{out}"
     );
     assert!(

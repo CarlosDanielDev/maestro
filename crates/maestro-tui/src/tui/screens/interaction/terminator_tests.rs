@@ -141,7 +141,11 @@ fn quit_teardown_wipes_once_and_terminates_userquit() {
             .content
             .contains("worktree removed at /tmp/maestro/issue-42")
     );
-    assert!(sys[1].content.contains("branch feat/issue-42 deleted"));
+    assert!(
+        sys[1]
+            .content
+            .contains("branch feat/issue-42 deleted unless it has its own commits")
+    );
 }
 
 // ── RC4 (2026-06-14) → #1293: quit must not silently discard unpushed work ──
@@ -266,11 +270,18 @@ fn quit_teardown_reports_uncommitted_files_saved_as_wip() {
     screen.begin_quit_teardown();
     let action = resolve_teardown(&mut screen, &teardown);
 
-    let saved = "saved 2 uncommitted files to feat/issue-42 as WIP";
+    let saved = "saved 2 uncommitted files locally on feat/issue-42, not pushed \
+                 — run `git push -u origin feat/issue-42` to share";
     let sys = system_turns(&screen);
     assert!(
         sys.iter().any(|t| t.content == saved),
         "an in-screen System turn says what was saved"
+    );
+    assert!(
+        sys.iter().any(|t| t
+            .content
+            .ends_with("branch feat/issue-42 kept with the WIP commit")),
+        "the branch holding the WIP commit is kept"
     );
     match action {
         Some(ScreenAction::LogActivity { message, level, .. }) => {

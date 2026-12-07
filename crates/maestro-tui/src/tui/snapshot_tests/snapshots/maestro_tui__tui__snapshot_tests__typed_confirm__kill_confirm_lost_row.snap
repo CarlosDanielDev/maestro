@@ -11,7 +11,7 @@ expression: terminal.backend()
 "┃       ║                                                              ║       ┃"
 "┃ PR PIP║ gone   the worktree                                          ║       ┃"
 "┃   ○ No║ kept   branch maestro/issue-407 if it has unpushed commits   ║       ┃"
-"┗━━━━━━━║ kept   3 uncommitted files, pushed as a WIP commit           ║━━━━━━━┛"
+"┗━━━━━━━║ kept   3 uncommitted files, saved locally, not pushed        ║━━━━━━━┛"
 "┌───────║ lost   the turn in progress                                  ║───────┐"
 "│ ● runn║ kept   the transcript                                        ║       │"
 "│ Add lo║ other  no other session is running                           ║       │"

@@ -65,8 +65,8 @@ fn quit_modal_text_matches_teardown() {
                 drawn.contains("the remote branch, if pushed (no PR was created)"),
                 "{drawn}"
             );
-            // #1746: quit pushes them as WIP before it deletes anything.
-            let saved = "kept   commits and uncommitted files, pushed as WIP";
+            // #1746: quit commits them locally as WIP; nothing is pushed.
+            let saved = "kept   uncommitted files, as a local WIP commit, not pushed";
             assert!(drawn.contains(saved), "{drawn}");
         } else {
             assert!(drawn.contains("nothing is deleted"), "{drawn}");

@@ -14,9 +14,9 @@
 //! 2. **Idempotent.** The terminator may fire twice across crashes, so a
 //!    missing path, an already-removed worktree, or a missing branch are all
 //!    treated as success, not error.
-//! 3. **Never loses work (#1746).** Uncommitted files become a WIP commit
-//!    and the branch is pushed before the worktree goes; when the branch
-//!    is deleted too, its unpushed commits are pushed first. A failed save
+//! 3. **Never loses work (#1746).** Uncommitted files become a local WIP
+//!    commit before the worktree goes, and a branch holding commits no
+//!    other ref has is never deleted. Nothing is pushed. A failed commit
 //!    keeps the worktree (`Unsaved`) — see [`super::wip_save`].
 
 use std::io::Read;
@@ -68,17 +68,19 @@ pub enum TeardownError {
 }
 
 /// Remove the worktree at `path` and delete `branch`, refusing to act unless
-/// `path` canonicalizes safely under `worktree_root`. Uncommitted files and
-/// commits only `branch` holds are pushed first as WIP, or the worktree is
-/// kept (#1746). Idempotent: a second call after the worktree is gone
-/// returns `Ok(WipSave::Clean)`.
+/// `path` canonicalizes safely under `worktree_root`. Uncommitted files are
+/// committed locally as WIP first, or the worktree is kept; `branch` is
+/// kept when it holds commits no other ref has (#1746, never pushed).
+/// Idempotent: a second call after the worktree is gone returns
+/// `Ok(WipSave::Clean)`.
 pub fn wipe_worktree(
     issue_number: u64,
     path: &Path,
     branch: &str,
     worktree_root: &Path,
 ) -> Result<WipSave, TeardownError> {
-    wipe(issue_number, path, branch, worktree_root, false)
+    // #1746: a branch with local-only commits is never deleted.
+    wipe(issue_number, path, branch, worktree_root, true)
 }
 
 /// How many commits only `branch` holds (`None`: unknown), read from a
@@ -152,8 +154,7 @@ fn wipe_counting(
         }
         Some(canon_path) => {
             // #1746: never remove work that exists nowhere else.
-            let deletes_branch = keep_unpushed.is_none();
-            let saved = save_before_remove(issue_number, &canon_path, branch, deletes_branch)?;
+            let saved = save_before_remove(issue_number, &canon_path)?;
             run_git_worktree_remove(worktree_root, &canon_path)?;
             delete_branch(worktree_root, branch, keep_unpushed, missing)?;
             if canon_path.exists() {
@@ -289,7 +290,7 @@ fn delete_branch(
 /// True only when git answers, within [`GIT_COUNT_TIMEOUT`], that
 /// `refs/heads/<branch>` does not exist. A failure or a timeout is not
 /// proof the branch is gone, so the caller keeps it (#1567).
-pub(super) fn is_branch_missing(repo_dir: &Path, branch: &str) -> bool {
+fn is_branch_missing(repo_dir: &Path, branch: &str) -> bool {
     let mut git = Command::new("git");
     git.args(["for-each-ref", "--format=%(refname)"])
         .arg(format!("refs/heads/{branch}"))

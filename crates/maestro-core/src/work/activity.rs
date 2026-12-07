@@ -146,7 +146,7 @@ impl InteractionActivity {
             }
             Self::TeardownOk { issue, path } => {
                 format!(
-                    "#{issue} worktree removed at {}; branch deleted",
+                    "#{issue} worktree removed at {}; branch deleted unless it has its own commits",
                     path.display()
                 )
             }
@@ -289,7 +289,7 @@ mod tests {
         assert_eq!(activity.tag(), "TEARDOWN");
         assert_eq!(
             activity.message(),
-            "#42 worktree removed at /tmp/maestro/issue-42; branch deleted"
+            "#42 worktree removed at /tmp/maestro/issue-42; branch deleted unless it has its own commits"
         );
     }
 

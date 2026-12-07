@@ -103,12 +103,12 @@ async fn kill_on_queued_retry_child_says_its_handed_worktree_goes() {
         "the dialog says the queue place goes:\n{out}"
     );
     assert!(
-        out.contains("gone   the worktree and its branch"),
-        "the dialog says the handed worktree goes:\n{out}"
+        out.contains("kept   its branch, with the WIP commit"),
+        "the dialog says the handed worktree goes, its branch stays:\n{out}"
     );
     assert!(
-        out.contains("kept   1 uncommitted file, pushed as a WIP commit"),
-        "#1746: the file left in it is saved, not lost:\n{out}"
+        out.contains("kept   1 uncommitted file, saved locally, not pushed"),
+        "#1746: the file left in it is saved locally, not lost:\n{out}"
     );
     assert!(
         !out.contains("no worktree is touched"),
@@ -120,10 +120,13 @@ async fn kill_on_queued_retry_child_says_its_handed_worktree_goes() {
     assert_eq!(status, Some(SessionStatus::Killed));
     // What the dialog said is what happened.
     assert!(!worktree.exists(), "the worktree is deleted");
-    let branch = ["rev-parse", "--verify", "-q", "maestro/issue-1556"];
-    assert!(!git(repo.path(), &branch), "the branch, pushed, is deleted");
-    let pushed = "refs/remotes/origin/maestro/issue-1556:work.txt";
-    assert!(git(repo.path(), &["cat-file", "-e", pushed]), "file pushed");
+    let wip = "maestro/issue-1556:work.txt";
+    assert!(
+        git(repo.path(), &["cat-file", "-e", wip]),
+        "kept on the branch"
+    );
+    let origin = ["ls-remote", "--exit-code", "origin", "maestro/issue-1556"];
+    assert!(!git(repo.path(), &origin), "#1746: nothing is pushed");
 }
 
 #[tokio::test]

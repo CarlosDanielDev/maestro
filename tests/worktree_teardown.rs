@@ -85,8 +85,8 @@ fn idempotent_second_call_returns_ok() {
 
 #[test]
 fn uncommitted_file_is_never_force_removed() {
-    // #1746 reverses #740 here: a dirty worktree whose work cannot be
-    // saved (this repo has no remote to push the WIP to) is kept.
+    // #1746 reverses #740 here: a dirty worktree's files become a local WIP
+    // commit before the folder goes, and the branch holding it is kept.
     let tmp = tempfile::tempdir().expect("tempdir");
     init_repo(tmp.path());
     let wt = tmp.path().join("wt");
@@ -99,11 +99,19 @@ fn uncommitted_file_is_never_force_removed() {
     let result = wipe_worktree(740, &wt, BRANCH, tmp.path());
 
     assert!(
-        result.is_err(),
-        "a dirty worktree that cannot be saved must be refused, got {result:?}"
+        result.is_ok(),
+        "the save then removal succeeds, got {result:?}"
     );
-    let kept = std::fs::read(wt.join("dirty.txt")).expect("the dirty file stays");
-    assert_eq!(kept, b"uncommitted");
+    assert!(!wt.exists(), "the worktree folder goes");
+    let kept = std::process::Command::new("git")
+        .args(["show", &format!("{BRANCH}:dirty.txt")])
+        .current_dir(tmp.path())
+        .output()
+        .expect("git");
+    assert_eq!(
+        kept.stdout, b"uncommitted",
+        "the file is on the kept branch"
+    );
 }
 
 #[test]

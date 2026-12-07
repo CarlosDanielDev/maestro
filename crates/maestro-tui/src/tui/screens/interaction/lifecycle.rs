@@ -169,8 +169,14 @@ impl InteractionScreen {
                 if let Some(line) = &saved {
                     self.push_system_now(line.clone());
                 }
+                // A branch with commits of its own (the WIP one too) is kept.
+                let fate = if saved.is_some() {
+                    "kept with the WIP commit"
+                } else {
+                    "deleted unless it has its own commits"
+                };
                 self.push_system_now(format!(
-                    "worktree removed at {}; branch {} deleted",
+                    "worktree removed at {}; branch {} {fate}",
                     self.worktree_path.display(),
                     self.branch
                 ));

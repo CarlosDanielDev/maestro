@@ -19,8 +19,8 @@ pub trait WorktreeManager: Send {
     #[allow(dead_code)] // Reason: worktree existence check — used in session orchestration
     fn exists(&self, slug: &str) -> bool;
 
-    /// #1746: commit the slug's uncommitted files as WIP and push its
-    /// branch ([`save_uncommitted`]). `Err` carries the reason; the caller
+    /// #1746: commit the slug's uncommitted files as a local WIP commit
+    /// ([`save_uncommitted`]; never pushed). `Err` carries the reason; the caller
     /// must then keep the worktree. Test doubles without a real worktree
     /// have nothing to save, hence the default.
     fn save_wip(&self, _slug: &str, _issue_number: u64) -> Result<WipSave, String> {
@@ -139,7 +139,7 @@ impl WorktreeManager for GitWorktreeManager {
         if !path.exists() {
             return Ok(WipSave::Clean);
         }
-        save_uncommitted(issue_number, &path, &self.branch_name(slug))
+        save_uncommitted(issue_number, &path)
     }
 }
 

@@ -132,9 +132,10 @@ impl App {
     /// #1456: what Kill does to the session's work, read from the real
     /// teardown. A Killed session is finalized on the next tick, and
     /// `pool.finalize` keeps the worktree only for FailedGates and Errored,
-    /// so its worktree (`git worktree remove --force`) goes, and its
-    /// uncommitted files with it. #1469: the local branch is deleted only
-    /// when it holds no unpushed commit; otherwise it is kept.
+    /// so its worktree (`git worktree remove --force`) goes. #1746: its
+    /// uncommitted files become a local WIP commit first (never pushed).
+    /// #1469: the local branch is deleted only when it holds no unpushed
+    /// commit (a WIP commit is one); otherwise it is kept.
     /// `uncommitted` is [`Self::uncommitted_files`] and `unpushed`
     /// [`Self::unpushed_commits`]; `None` reads "unknown", never "nothing".
     pub(crate) fn kill_teardown_rows(
@@ -186,8 +187,15 @@ impl App {
             Some(branch) => format!("branch {branch}"),
             None => "its branch".to_string(),
         };
+        // #1746: uncommitted files become a local WIP commit, which keeps
+        // the branch.
+        let dirty = uncommitted.is_some_and(|l| l.uncommitted > 0);
         rows.extend(match unpushed {
-            Some(0) => vec![("gone".into(), format!("the worktree and {branch}"))],
+            Some(0) if !dirty => vec![("gone".into(), format!("the worktree and {branch}"))],
+            Some(0) => vec![
+                ("gone".into(), "the worktree".into()),
+                ("kept".into(), format!("{branch}, with the WIP commit")),
+            ],
             Some(n) => {
                 let s = if n == 1 { "" } else { "s" };
                 let kept = format!("{branch}, {n} unpushed commit{s}");
@@ -204,14 +212,14 @@ impl App {
                 ]
             }
         });
-        // #1746: teardown saves uncommitted files as a pushed WIP commit
-        // (or keeps the worktree), so they are kept, not lost.
+        // #1746: teardown commits uncommitted files locally as WIP, never
+        // pushed (or keeps the worktree), so they are kept, not lost.
         let lost = match uncommitted.map(|l| l.uncommitted) {
             Some(0) if no_turn => "nothing uncommitted".to_string(),
             Some(0) => "the turn in progress".to_string(),
             Some(n) => {
                 let s = if n == 1 { "" } else { "s" };
-                let saved = format!("{n} uncommitted file{s}, pushed as a WIP commit");
+                let saved = format!("{n} uncommitted file{s}, saved locally, not pushed");
                 rows.push(("kept".into(), saved));
                 let lost = if no_turn {
                     "nothing"

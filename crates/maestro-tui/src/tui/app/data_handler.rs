@@ -879,7 +879,10 @@ impl App {
                         // Screen navigated away (or stale event): still leave
                         // a trace so the outcome is not silently dropped.
                         let activity = match result {
-                            Ok(saved) => match saved.describe("its branch") {
+                            // The interaction branch (`SessionPool` names it).
+                            Ok(saved) => match saved
+                                .describe(&format!("maestro/issue-{issue_number}"))
+                            {
                                 Some(saved) => {
                                     crate::work::activity::InteractionActivity::TeardownSaved {
                                         issue: issue_number,

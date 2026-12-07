@@ -45,8 +45,9 @@ mod tests {
         assert!(ok, "git {args:?}");
     }
 
-    /// A killed session whose worktree holds a file no remote can take
-    /// keeps its worktree, and the activity log warns about it.
+    /// A killed session whose uncommitted file cannot be committed (a
+    /// pre-commit hook refuses) keeps its worktree, and the activity log
+    /// warns about it.
     #[test]
     fn kept_worktree_is_a_warning_in_the_activity_log() {
         let repo = tempfile::tempdir().expect("tempdir");
@@ -58,6 +59,18 @@ mod tests {
         ] {
             git(repo.path(), args);
         }
+        let hooks = repo.path().join(".git").join("refuse-hooks");
+        std::fs::create_dir_all(&hooks).expect("mkdir");
+        std::fs::write(hooks.join("pre-commit"), "#!/bin/sh\nexit 1\n").expect("hook");
+        let chmod = std::process::Command::new("chmod")
+            .arg("+x")
+            .arg(hooks.join("pre-commit"))
+            .status();
+        assert!(chmod.expect("chmod").success());
+        git(
+            repo.path(),
+            &["config", "core.hooksPath", &hooks.to_string_lossy()],
+        );
         let store = StateStore::new(repo.path().join("state-1746.json"));
         let worktrees = Box::new(GitWorktreeManager::new(repo.path().to_path_buf()));
         let mut app = App::new(store, 3, worktrees, "bypassPermissions".into(), vec![]);

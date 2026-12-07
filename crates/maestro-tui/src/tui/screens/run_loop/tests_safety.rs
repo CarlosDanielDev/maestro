@@ -217,9 +217,9 @@ async fn run_loop_stop_tells_the_truth_about_worktrees() {
         out.contains("kept   branch maestro/issue-5 if it has unpushed commits"),
         "{out}"
     );
-    // #1746: teardown saves them as WIP, so they are kept, not lost.
+    // #1746: teardown commits them locally as WIP, so they are kept, not lost.
     assert!(
-        out.contains("kept   2 uncommitted files, pushed as a WIP commit"),
+        out.contains("kept   2 uncommitted files, saved locally, not pushed"),
         "{out}"
     );
     assert!(out.contains("lost   the turn in progress"), "{out}");

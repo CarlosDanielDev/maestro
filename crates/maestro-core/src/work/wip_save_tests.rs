@@ -1,5 +1,6 @@
-//! #1746: teardown never destroys work that exists nowhere else. Real git
-//! in temp dirs; `origin` is a local bare repo, so a push needs no network.
+//! #1746: teardown never destroys work that exists nowhere else, and never
+//! pushes it. Real git in temp dirs; `origin` is a local bare repo, so the
+//! tests can prove nothing reached it.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -72,35 +73,66 @@ fn make_dirty(worktree: &Path) {
     std::fs::write(worktree.join("new.txt"), "agent work\n").expect("write");
 }
 
-/// The content of `file` on `BRANCH` in the bare origin.
-fn on_origin(origin: &Path, file: &str) -> String {
-    git(origin, &["show", &format!("{BRANCH}:{file}")])
+/// Whether `rev` resolves in `dir` (`git rev-parse --verify -q`).
+fn resolves(dir: &Path, rev: &str) -> bool {
+    Command::new("git")
+        .args(["rev-parse", "--verify", "-q", rev])
+        .current_dir(dir)
+        .output()
+        .expect("git must be on PATH")
+        .status
+        .success()
+}
+
+/// A pre-commit hook (shared by every worktree) that refuses all commits.
+/// `core.hooksPath` is set in the repo so a global hooks path cannot win.
+fn refuse_commits(repo: &Path) {
+    let hooks = repo.join(".git").join("refuse-hooks");
+    std::fs::create_dir_all(&hooks).expect("mkdir");
+    git(
+        repo,
+        &["config", "core.hooksPath", &hooks.to_string_lossy()],
+    );
+    let hook = hooks.join("pre-commit");
+    std::fs::write(&hook, "#!/bin/sh\necho refused >&2\nexit 1\n").expect("write hook");
+    let ok = Command::new("chmod")
+        .arg("+x")
+        .arg(&hook)
+        .status()
+        .expect("chmod");
+    assert!(ok.success());
 }
 
 #[test]
-fn wipe_saves_uncommitted_files_to_origin_before_removing() {
+fn wipe_commits_uncommitted_files_locally_and_keeps_the_branch() {
     let f = fixture(true);
     make_dirty(&f.worktree);
 
     let saved = wipe_worktree(1746, &f.worktree, BRANCH, &f.root).expect("teardown");
 
     assert_eq!(saved, WipSave::Saved { files: 2 });
-    assert!(!f.worktree.exists(), "the worktree is removed once saved");
-    assert_eq!(on_origin(&f.origin, "tracked.txt"), "v2", "edit kept");
-    assert_eq!(
-        on_origin(&f.origin, "new.txt"),
-        "agent work",
-        "new file kept"
+    assert!(
+        !f.worktree.exists(),
+        "the worktree folder goes once committed"
     );
-    let subject = git(&f.origin, &["log", "-1", "--format=%s", BRANCH]);
+    assert_eq!(
+        git(&f.repo, &["show", &format!("{BRANCH}:tracked.txt")]),
+        "v2"
+    );
+    assert_eq!(
+        git(&f.repo, &["show", &format!("{BRANCH}:new.txt")]),
+        "agent work"
+    );
+    let subject = git(&f.repo, &["log", "-1", "--format=%s", BRANCH]);
     assert!(
         subject.starts_with(crate::git::WIP_SUBJECT_PREFIX),
         "canonical WIP subject, got {subject:?}"
     );
+    assert!(!resolves(&f.origin, BRANCH), "nothing is pushed");
 }
 
 #[test]
-fn wipe_pushes_unpushed_commits_before_deleting_the_branch() {
+fn wipe_never_deletes_a_branch_holding_local_only_commits() {
     let f = fixture(true);
     git(
         &f.worktree,
@@ -111,17 +143,15 @@ fn wipe_pushes_unpushed_commits_before_deleting_the_branch() {
     let saved = wipe_worktree(1746, &f.worktree, BRANCH, &f.root).expect("teardown");
 
     assert_eq!(saved, WipSave::Clean, "nothing was uncommitted");
-    assert!(!f.worktree.exists(), "the worktree is removed once pushed");
-    assert_eq!(
-        git(&f.origin, &["rev-parse", BRANCH]),
-        head,
-        "commit pushed"
-    );
+    assert!(!f.worktree.exists(), "the worktree folder goes");
+    assert_eq!(git(&f.repo, &["rev-parse", BRANCH]), head, "branch kept");
+    assert!(!resolves(&f.origin, BRANCH), "nothing is pushed");
 }
 
 #[test]
-fn wipe_keeps_a_dirty_worktree_when_the_push_fails() {
+fn wipe_keeps_a_dirty_worktree_when_the_commit_fails() {
     let f = fixture(false);
+    refuse_commits(&f.repo);
     make_dirty(&f.worktree);
 
     let err = wipe_worktree(1746, &f.worktree, BRANCH, &f.root).expect_err("must refuse");
@@ -134,31 +164,13 @@ fn wipe_keeps_a_dirty_worktree_when_the_push_fails() {
             && text.contains("could not save ("),
         "the user is told, got {text:?}"
     );
-    assert!(f.worktree.exists(), "the worktree stays");
     let new = std::fs::read_to_string(f.worktree.join("new.txt")).expect("still there");
     assert_eq!(new, "agent work\n");
-    let kept = git(&f.repo, &["rev-parse", "--verify", "-q", BRANCH]);
-    assert!(!kept.is_empty(), "the branch stays");
+    assert!(resolves(&f.repo, BRANCH), "the branch stays");
 }
 
 #[test]
-fn wipe_keeps_unpushed_commits_when_the_push_fails() {
-    let f = fixture(false);
-    git(
-        &f.worktree,
-        &["commit", "-q", "--allow-empty", "-m", "agent"],
-    );
-    let head = git(&f.worktree, &["rev-parse", "HEAD"]);
-
-    let err = wipe_worktree(1746, &f.worktree, BRANCH, &f.root).expect_err("must refuse");
-
-    assert!(matches!(err, TeardownError::Unsaved { .. }), "got {err:?}");
-    assert!(f.worktree.exists(), "the worktree stays");
-    assert_eq!(git(&f.repo, &["rev-parse", BRANCH]), head, "commit kept");
-}
-
-#[test]
-fn keeping_teardown_saves_uncommitted_files_too() {
+fn keeping_teardown_commits_uncommitted_files_locally_too() {
     let f = fixture(true);
     make_dirty(&f.worktree);
 
@@ -167,17 +179,25 @@ fn keeping_teardown_saves_uncommitted_files_too() {
 
     assert_eq!(saved, WipSave::Saved { files: 2 });
     assert!(!f.worktree.exists());
-    assert_eq!(on_origin(&f.origin, "new.txt"), "agent work");
+    assert_eq!(
+        git(&f.repo, &["show", &format!("{BRANCH}:new.txt")]),
+        "agent work"
+    );
+    assert!(!resolves(&f.origin, BRANCH), "nothing is pushed");
 }
 
 #[test]
-fn clean_worktree_is_removed_without_a_remote() {
+fn clean_worktree_and_branch_are_removed() {
     let f = fixture(false);
 
     let saved = wipe_worktree(1746, &f.worktree, BRANCH, &f.root).expect("teardown");
 
     assert_eq!(saved, WipSave::Clean);
     assert!(!f.worktree.exists());
+    assert!(
+        !resolves(&f.repo, BRANCH),
+        "a branch with nothing of its own goes"
+    );
 }
 
 #[test]
@@ -185,14 +205,17 @@ fn describe_and_kept_message_wording() {
     assert_eq!(WipSave::Clean.describe("b"), None);
     assert_eq!(
         WipSave::Saved { files: 1 }.describe("maestro/x").as_deref(),
-        Some("saved 1 uncommitted file to maestro/x as WIP")
+        Some(
+            "saved 1 uncommitted file locally on maestro/x, not pushed \
+             — run `git push -u origin maestro/x` to share"
+        )
     );
+    let three = WipSave::Saved { files: 3 }
+        .describe("maestro/x")
+        .expect("saved");
+    assert!(three.starts_with("saved 3 uncommitted files locally on maestro/x"));
     assert_eq!(
-        WipSave::Saved { files: 3 }.describe("maestro/x").as_deref(),
-        Some("saved 3 uncommitted files to maestro/x as WIP")
-    );
-    assert_eq!(
-        kept_message(Path::new("/w/x"), "push failed"),
-        "kept worktree /w/x: could not save (push failed)"
+        kept_message(Path::new("/w/x"), "commit refused"),
+        "kept worktree /w/x: could not save (commit refused)"
     );
 }

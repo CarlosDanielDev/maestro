@@ -8,7 +8,7 @@ expression: terminal.backend()
 "│HH:MM:SS [INTERACTION] #42 resumed                                                                                    │"
 "│HH:MM:SS [INTERACTION] #42 PR #7 linked; session stays open                                                           │"
 "│HH:MM:SS [INTERACTION] #42 closing (reason: UserQuit); wiping worktree                                                │"
-"│HH:MM:SS [TEARDOWN] #42 worktree removed at /tmp/maestro/issue-42; branch deleted                                     │"
+"│HH:MM:SS [TEARDOWN] #42 worktree removed at /tmp/maestro/issue-42; branch deleted unless it has its own commits       │"
 "│                                                                                                                      │"
 "│                                                                                                                      │"
 "└──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘"
