@@ -82,7 +82,16 @@ pub(super) fn read_sandboxed(root: &Path, path: &Path) -> Result<String, Templat
 pub(super) fn read_skill_body(name: &str) -> Result<String, TemplateError> {
     const SKILLS_ROOT: &str = ".claude/skills";
     let skill_path = format!("{name}/SKILL.md");
-    read_sandboxed(Path::new(SKILLS_ROOT), Path::new(&skill_path))
+    // A missing skills root reports the skill file the caller needs, not the
+    // directory, so `sync-templates` can name it (#1683).
+    read_sandboxed(Path::new(SKILLS_ROOT), Path::new(&skill_path)).map_err(|e| match e {
+        TemplateError::Io { source, .. } if source.kind() == std::io::ErrorKind::NotFound => {
+            TemplateError::FileMissing {
+                path: Path::new(SKILLS_ROOT).join(&skill_path),
+            }
+        }
+        other => other,
+    })
 }
 
 /// Per-provider rendering rules for the five canonical placeholder kinds.

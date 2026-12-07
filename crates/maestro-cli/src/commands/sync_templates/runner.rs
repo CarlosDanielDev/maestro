@@ -19,7 +19,10 @@ use super::banner::with_banner;
 use super::diff::line_diff;
 use super::golden_rules::{self, GoldenRulesError};
 use super::lockfile::{FileEntry, Lockfile, sha256_hex};
-use super::registry::{COMMANDS, PROVIDERS, ProviderEntry, entries_for};
+use super::registry::{
+    COMMANDS, PROVIDERS, ProviderEntry, configured_provider_ids, entries_for, missing_skill_hint,
+};
+use maestro_core::config::AgentsConfig;
 
 const LOCKFILE_RELPATH: &str = ".maestro/templates.lock";
 const TEMPLATES_ROOT: &str = ".maestro/templates";
@@ -32,6 +35,13 @@ pub enum SyncTemplatesError {
         command: String,
         #[source]
         source: Box<TemplateError>,
+    },
+    #[error("provider `{provider}` needs `{}` to render `{command}`; hint: {hint}", path.display())]
+    MissingSkill {
+        provider: String,
+        command: String,
+        path: PathBuf,
+        hint: String,
     },
     #[error("unknown provider `{0}` (known: claude, codex, opencode, qwen, ollama, minimax)")]
     UnknownProvider(String),
@@ -107,6 +117,9 @@ pub struct SyncRunner<'a> {
     repo_root: &'a Path,
     cache_root: &'a Path,
     fs: Box<dyn SyncFs + 'a>,
+    /// `[agents]`: the selection when `--provider` is absent. `None` (tests
+    /// only) means every registered provider.
+    agents: Option<AgentsConfig>,
 }
 
 impl<'a> SyncRunner<'a> {
@@ -115,7 +128,14 @@ impl<'a> SyncRunner<'a> {
             repo_root,
             cache_root,
             fs: Box::new(RealFs),
+            agents: None,
         }
+    }
+
+    /// Without `--provider`, render only the providers enabled in `[agents]`.
+    pub fn with_agents(mut self, agents: AgentsConfig) -> Self {
+        self.agents = Some(agents);
+        self
     }
 
     #[cfg(test)]
@@ -124,6 +144,7 @@ impl<'a> SyncRunner<'a> {
             repo_root,
             cache_root,
             fs,
+            agents: None,
         }
     }
 
@@ -134,7 +155,16 @@ impl<'a> SyncRunner<'a> {
             return Err(SyncTemplatesError::UnknownProvider(filter.to_string()));
         }
 
-        let mut plans = self.build_plans(args.provider.as_deref())?;
+        let mut plans = Vec::new();
+        match (args.provider.as_deref(), &self.agents) {
+            (Some(filter), _) => plans.extend(self.build_plans(Some(filter))?),
+            (None, None) => plans.extend(self.build_plans(None)?),
+            (None, Some(agents)) => {
+                for id in configured_provider_ids(agents) {
+                    plans.extend(self.build_plans(Some(id))?);
+                }
+            }
+        }
         plans.extend(self.build_golden_rules_plans(args.provider.as_deref())?);
 
         if args.check {
@@ -184,14 +214,8 @@ impl<'a> SyncRunner<'a> {
                 continue;
             }
             for command in COMMANDS {
-                let rendered =
-                    render_command_for_rules(&templates_root, rules, command).map_err(|e| {
-                        SyncTemplatesError::Render {
-                            provider: entry.id.to_string(),
-                            command: (*command).to_string(),
-                            source: Box::new(e),
-                        }
-                    })?;
+                let rendered = render_command_for_rules(&templates_root, rules, command)
+                    .map_err(|e| render_error(entry.id, command, e, self.agents.as_ref()))?;
                 let content = with_banner(&rendered, command);
                 let target = self.resolve_target(entry, rules, command);
                 plans.push(RenderPlan {
@@ -290,6 +314,30 @@ impl<'a> SyncRunner<'a> {
                 source,
             })?;
         Ok(SyncOutcome::Wrote(written))
+    }
+}
+
+/// Map a render failure; a missing skill file gets the one-line `MissingSkill`.
+fn render_error(
+    provider: &str,
+    command: &str,
+    e: TemplateError,
+    agents: Option<&AgentsConfig>,
+) -> SyncTemplatesError {
+    match e {
+        TemplateError::FileMissing { path } if path.starts_with(".claude/skills") => {
+            SyncTemplatesError::MissingSkill {
+                provider: provider.to_string(),
+                command: command.to_string(),
+                path,
+                hint: missing_skill_hint(agents, provider),
+            }
+        }
+        e => SyncTemplatesError::Render {
+            provider: provider.to_string(),
+            command: command.to_string(),
+            source: Box::new(e),
+        },
     }
 }
 

@@ -13,6 +13,47 @@ use crate::templates::{
     TemplateProviderRules, null_rules,
     provider_rules::{claude_rules, codex_rules, http_generic_rules},
 };
+use maestro_core::config::AgentsConfig;
+
+/// Provider ids enabled in `[agents]` (default selection).
+///
+/// Matches `Config::resolve_agent(None)`'s semantics: an empty `[agents]`
+/// table means the builtin `claude` default; entries match by `kind`, and
+/// disabled entries are skipped.
+pub fn configured_provider_ids(agents: &AgentsConfig) -> Vec<&'static str> {
+    if agents.entries.is_empty() {
+        return vec!["claude"];
+    }
+    PROVIDERS
+        .iter()
+        .filter(|e| {
+            agents
+                .entries
+                .values()
+                .any(|a| a.enabled && a.kind.as_str() == e.id)
+        })
+        .map(|e| e.id)
+        .collect()
+}
+
+/// Hint for a missing skill file: name the enabled `[agents.<name>]`
+/// tables of that provider's kind, so the user knows what to disable.
+pub fn missing_skill_hint(agents: Option<&AgentsConfig>, provider: &str) -> String {
+    let tables: Vec<String> = agents
+        .into_iter()
+        .flat_map(|a| a.entries.iter())
+        .filter(|(_, a)| a.enabled && a.kind.as_str() == provider)
+        .map(|(name, _)| format!("[agents.{name}]"))
+        .collect();
+    if tables.is_empty() {
+        "add the skill file, or render another provider with `--provider <id>`".to_string()
+    } else {
+        format!(
+            "add the skill file, or disable {} in the maestro config",
+            tables.join(", ")
+        )
+    }
+}
 
 pub struct ProviderEntry {
     pub id: &'static str,
@@ -95,6 +136,39 @@ mod tests {
         for expected in ["implement", "pushup", "plan-feature", "simplify"] {
             assert!(COMMANDS.contains(&expected), "missing command: {expected}");
         }
+    }
+
+    #[test]
+    fn configured_provider_ids_skips_disabled_entries() {
+        let agents: AgentsConfig = toml::from_str(
+            "default = \"claude\"\n\n[claude]\nkind = \"claude\"\n\n[reviewer]\nkind = \"codex\"\n\n[opencode]\nkind = \"opencode\"\nenabled = false\n",
+        )
+        .expect("parse agents config");
+        assert_eq!(
+            super::configured_provider_ids(&agents),
+            vec!["claude", "codex"],
+            "enabled [agents] entries select by `kind`, not table name; disabled ones are skipped"
+        );
+    }
+
+    #[test]
+    fn configured_provider_ids_defaults_to_claude_without_entries() {
+        let agents = AgentsConfig::default();
+        assert_eq!(
+            super::configured_provider_ids(&agents),
+            vec!["claude"],
+            "no [agents] table matches resolve_agent's builtin claude default"
+        );
+    }
+
+    #[test]
+    fn missing_skill_hint_names_the_agents_tables_of_that_kind() {
+        let agents: AgentsConfig =
+            toml::from_str("[reviewer]\nkind = \"codex\"\n").expect("parse agents config");
+        let hint = super::missing_skill_hint(Some(&agents), "codex");
+        assert!(hint.contains("[agents.reviewer]"), "{hint}");
+        let hint = super::missing_skill_hint(None, "codex");
+        assert!(hint.contains("--provider"), "{hint}");
     }
 
     #[test]
