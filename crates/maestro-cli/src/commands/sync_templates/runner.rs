@@ -33,6 +33,15 @@ pub enum SyncTemplatesError {
         #[source]
         source: Box<TemplateError>,
     },
+    #[error(
+        "provider `{provider}` needs `{}` to render `{command}`; hint: add the skill file, or disable `{provider}` in [agents] of maestro.toml",
+        path.display()
+    )]
+    MissingSkill {
+        provider: String,
+        command: String,
+        path: PathBuf,
+    },
     #[error("unknown provider `{0}` (known: claude, codex, opencode, qwen, ollama, minimax)")]
     UnknownProvider(String),
     #[error("writing `{path}`: {source}")]
@@ -108,9 +117,9 @@ pub struct SyncRunner<'a> {
     cache_root: &'a Path,
     fs: Box<dyn SyncFs + 'a>,
     /// Implicit selection when `--provider` is absent: ids enabled in
-    /// `[agents]`. Empty means the registry default (all providers) —
-    /// only tests construct the runner without a config.
-    default_providers: Vec<&'static str>,
+    /// `[agents]`. `None` means every registered provider — only tests
+    /// construct the runner without a config.
+    default_providers: Option<Vec<&'static str>>,
 }
 
 impl<'a> SyncRunner<'a> {
@@ -119,14 +128,14 @@ impl<'a> SyncRunner<'a> {
             repo_root,
             cache_root,
             fs: Box::new(RealFs),
-            default_providers: Vec::new(),
+            default_providers: None,
         }
     }
 
     /// Restrict the implicit (no `--provider`) selection to these provider
-    /// ids — the ones enabled in `[agents]`. Empty means all providers.
+    /// ids — the ones enabled in `[agents]`.
     pub fn with_default_providers(mut self, ids: Vec<&'static str>) -> Self {
-        self.default_providers = ids;
+        self.default_providers = Some(ids);
         self
     }
 
@@ -136,7 +145,7 @@ impl<'a> SyncRunner<'a> {
             repo_root,
             cache_root,
             fs,
-            default_providers: Vec::new(),
+            default_providers: None,
         }
     }
 
@@ -148,11 +157,11 @@ impl<'a> SyncRunner<'a> {
         }
 
         let mut plans = Vec::new();
-        match args.provider.as_deref() {
-            Some(filter) => plans.extend(self.build_plans(Some(filter))?),
-            None if self.default_providers.is_empty() => plans.extend(self.build_plans(None)?),
-            None => {
-                for id in &self.default_providers {
+        match (args.provider.as_deref(), &self.default_providers) {
+            (Some(filter), _) => plans.extend(self.build_plans(Some(filter))?),
+            (None, None) => plans.extend(self.build_plans(None)?),
+            (None, Some(ids)) => {
+                for id in ids {
                     plans.extend(self.build_plans(Some(id))?);
                 }
             }
@@ -207,13 +216,8 @@ impl<'a> SyncRunner<'a> {
             }
             for command in COMMANDS {
                 let rendered =
-                    render_command_for_rules(&templates_root, rules, command).map_err(|e| {
-                        SyncTemplatesError::Render {
-                            provider: entry.id.to_string(),
-                            command: (*command).to_string(),
-                            source: Box::new(e),
-                        }
-                    })?;
+                    render_command_for_rules(&templates_root, rules, command)
+                        .map_err(|e| render_error(entry.id, command, e))?;
                 let content = with_banner(&rendered, command);
                 let target = self.resolve_target(entry, rules, command);
                 plans.push(RenderPlan {
@@ -312,6 +316,25 @@ impl<'a> SyncRunner<'a> {
                 source,
             })?;
         Ok(SyncOutcome::Wrote(written))
+    }
+}
+
+/// Map a render failure; a missing `.claude/skills/<name>/SKILL.md` gets its
+/// own one-line error naming the provider and file (#1683).
+fn render_error(provider: &str, command: &str, e: TemplateError) -> SyncTemplatesError {
+    match e {
+        TemplateError::FileMissing { path } if path.starts_with(".claude/skills") => {
+            SyncTemplatesError::MissingSkill {
+                provider: provider.to_string(),
+                command: command.to_string(),
+                path,
+            }
+        }
+        e => SyncTemplatesError::Render {
+            provider: provider.to_string(),
+            command: command.to_string(),
+            source: Box::new(e),
+        },
     }
 }
 
