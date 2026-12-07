@@ -824,7 +824,7 @@ Handled **before** any screen by `handle_global_shortcuts` in
 
 | Key | Action | Note |
 |---|---|---|
-| `Ctrl+Q` | Toggle TurboQuant | always |
+| `Ctrl+Q` | Quit (opens Confirm Exit while agents run) | always |
 | `Ctrl+B` | Toggle bypass mode | always |
 | `Ctrl+X` | Exit | always |
 | `F1`, `?` | Help overlay | `?` skipped in text-input mode |

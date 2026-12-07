@@ -209,7 +209,7 @@ work_tick_interval_secs = 10
 agent_graph_enabled = true
 
 [turboquant]
-enabled = true                          # Context compression. Set to false (or press Ctrl+q) to turn it off
+enabled = true                          # Context compression. Set to false (or use Settings › TurboQuant) to turn it off
 bit_width = 4
 strategy = "turboquant"                 # Options: turboquant, polarquant, qjl
 
