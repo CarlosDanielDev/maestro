@@ -1,0 +1,28 @@
+---
+source: crates/maestro-tui/src/tui/snapshot_tests/settings_turboquant_parity.rs
+expression: turboquant_screen_80x24_text()
+---
+┌─────────────────────────────────[ Settings ]─────────────────────────────────┐
+│Search: press /   │○ enabled                                                  │
+│──────────────────│  TurboQuant Enabled · default false · new projects: on (ma│
+│  Advanced        │bit_width: < 4 >                                           │
+│  Providers       │  Bit Width · default 4 · Bits per coefficient used by the │
+│  Budget          │strategy:  turboquant                                    │
+│  Flags           │  Strategy · default turboquant · Quantization algorithm   │
+│  Gates           │apply_to:  both                                          │
+│  GitHub          │  Apply To · default both · Vector components to compress  │
+│  Layout          │○ auto_on_overflow                                         │
+│  Modes           │  Auto on Overflow · default false · Enable compression aut│
+│  Notifications   │fork_handoff_budget: < 4096 >                              │
+│  Project         │  Fork Handoff Budget · default 4096 · Token budget for for│
+│  Review          │system_prompt_budget: < 2048 >                             │
+│  Sessions        │  System Prompt Budget · default 2048 · Token budget for sy│
+│  Teams           │knowledge_budget: < 4096 >                                 │
+│  Theme           │  Knowledge Budget · default 4096 · Token budget for knowle│
+│▸ TurboQuant      │                                                           │
+│                  │                                                           │
+│                  │                                                           │
+│                  │                                                           │
+│                  │                                                           │
+│                                                                              │
+└──────────────────────────────────────────────────────────────────────────────┘

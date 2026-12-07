@@ -790,7 +790,7 @@ TurboQuant vector-quantization configuration. See [`docs/research/`](research/) 
 <!-- BEGIN AUTOGEN:turboquant -->
 | Field | Type | Default | Description |
 |---|---|---|---|
-| `enabled` | bool | `false` | Compress contexts before forking or compacting; default off for existing projects, on for new projects (maestro init) |
+| `enabled` | bool | `false` | new projects: on (maestro init) · Compress contexts before forking or compacting |
 | `bit_width` | int (1..=8) | `4` | Bits per coefficient used by the quantizer |
 | `strategy` | enum (`turboquant`, `polarquant`, `qjl`) | `turboquant` | Quantization algorithm |
 | `apply_to` | enum (`keys`, `values`, `both`) | `both` | Vector components to compress |
