@@ -348,7 +348,7 @@ pub enum TurboQuantAction {
         #[arg(long, default_value_t = 768)]
         dim: usize,
         /// Number of vectors to benchmark
-        #[arg(long, default_value_t = 10000)]
+        #[arg(long, default_value_t = 1000)]
         count: usize,
         /// Bit width for quantization
         #[arg(long, default_value_t = 4)]

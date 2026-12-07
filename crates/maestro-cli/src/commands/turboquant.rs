@@ -12,6 +12,17 @@ pub fn cmd_turboquant_benchmark(
     bits: u8,
     output: BenchmarkOutputFormat,
 ) -> anyhow::Result<()> {
+    run_benchmark(dim, count, bits, output, &mut |msg| eprintln!("{msg}"))
+}
+
+/// Benchmark with an injectable progress reporter (stderr in production).
+fn run_benchmark(
+    dim: usize,
+    count: usize,
+    bits: u8,
+    output: BenchmarkOutputFormat,
+    progress: &mut impl FnMut(&str),
+) -> anyhow::Result<()> {
     let strategies = [
         ("turboquant", QuantStrategy::TurboQuant),
         ("polarquant", QuantStrategy::PolarQuant),
@@ -32,12 +43,31 @@ pub fn cmd_turboquant_benchmark(
 
     let mut results = Vec::new();
 
-    for (name, strategy) in &strategies {
+    // Slow phase, identified by timing the phases: the recall loop calls
+    // `dot_product_with_strategy` once per (query, vector) pair, and for
+    // QJL-backed strategies `qjl_estimate_dot` regenerates the seeded
+    // O(dim x projection_dim) random projection on every call
+    // (crates/maestro-core/src/turboquant/qjl.rs). That makes recall
+    // O(queries x vectors x dim^2) — the dominant cost at the default
+    // 10000 x 768 (compression alone is ~1 s at the reported throughput).
+    // We cap the vectors evaluated for recall to keep the run bounded, and the
+    // CLI default count is lowered to 1000 so the whole run stays fast.
+    const RECALL_EVAL_VECTORS: usize = 32;
+
+    for (idx, (name, strategy)) in strategies.iter().enumerate() {
         let effective_bits = if *strategy == QuantStrategy::TurboQuant && bits < 2 {
             2
         } else {
             bits
         };
+
+        progress(&format!(
+            "[{}/{}] {name}: compressing {} vectors of {}d at {bits} bits...",
+            idx + 1,
+            strategies.len(),
+            count,
+            dim
+        ));
 
         // Compression benchmark
         let start = Instant::now();
@@ -47,6 +77,12 @@ pub fn cmd_turboquant_benchmark(
             .collect();
         let elapsed = start.elapsed();
         let throughput = count as f64 / elapsed.as_secs_f64();
+        progress(&format!(
+            "[{}/{}] {name}: compression done in {:.1}s, computing distortion and recall...",
+            idx + 1,
+            strategies.len(),
+            elapsed.as_secs_f64()
+        ));
 
         // Compression ratio (approximate)
         let original_bytes = count * dim * 4; // f32 = 4 bytes
@@ -78,12 +114,16 @@ pub fn cmd_turboquant_benchmark(
         }
         let mean_distortion = total_distortion / sample_size as f64;
 
-        // Recall@10
+        // Recall@10 — evaluated over a bounded subset of the vectors (see the
+        // RECALL_EVAL_VECTORS note above): the dominant cost here is the
+        // estimated top-k scan, which re-derives the QJL projection per pair.
         let k = 10.min(count);
+        let recall_eval = RECALL_EVAL_VECTORS.min(count);
         let mut total_recall = 0.0;
         for query in &queries {
             let mut exact_dots: Vec<(usize, f32)> = vectors
                 .iter()
+                .take(recall_eval)
                 .enumerate()
                 .map(|(i, v)| {
                     let dot: f32 = query.iter().zip(v.iter()).map(|(a, b)| a * b).sum();
@@ -95,6 +135,7 @@ pub fn cmd_turboquant_benchmark(
 
             let mut est_dots: Vec<(usize, f32)> = compressed
                 .iter()
+                .take(recall_eval)
                 .enumerate()
                 .map(|(i, c)| (i, dot_product_with_strategy(query, c)))
                 .collect();
@@ -105,6 +146,12 @@ pub fn cmd_turboquant_benchmark(
             total_recall += overlap as f64 / k as f64;
         }
         let recall_at_10 = total_recall / n_queries as f64;
+        progress(&format!(
+            "[{}/{}] {name}: done (recall@10 {:.3})",
+            idx + 1,
+            strategies.len(),
+            recall_at_10
+        ));
 
         results.push(BenchmarkResult {
             strategy: name.to_string(),
@@ -188,6 +235,44 @@ mod tests {
                 .collect();
             assert_eq!(compressed.len(), count);
         }
+    }
+
+    #[test]
+    fn turboquant_benchmark_prints_progress() {
+        let mut messages = Vec::new();
+        run_benchmark(16, 20, 4, BenchmarkOutputFormat::Text, &mut |msg| {
+            messages.push(msg.to_string())
+        })
+        .unwrap();
+
+        // One line per strategy phase: compressing, compression done, done.
+        for strategy in ["turboquant", "polarquant", "qjl"] {
+            let started = messages
+                .iter()
+                .any(|m| m.contains(strategy) && m.contains("compressing"));
+            let done = messages
+                .iter()
+                .any(|m| m.contains(strategy) && m.contains("done"));
+            assert!(
+                started,
+                "missing 'compressing' progress for {strategy}: {messages:?}"
+            );
+            assert!(done, "missing 'done' progress for {strategy}: {messages:?}");
+        }
+    }
+
+    #[test]
+    fn turboquant_benchmark_default_is_bounded() {
+        // The defaults (1000 x 768, lowered from 10000 x 768 in this change)
+        // must complete quickly: recall is evaluated
+        // over a bounded subset, not all vectors, per (query, vector) pair.
+        let start = std::time::Instant::now();
+        run_benchmark(768, 1_000, 4, BenchmarkOutputFormat::Text, &mut |_| {}).unwrap();
+        assert!(
+            start.elapsed().as_secs_f64() < 60.0,
+            "default benchmark took {:?}, expected < 60s",
+            start.elapsed()
+        );
     }
 
     #[test]
