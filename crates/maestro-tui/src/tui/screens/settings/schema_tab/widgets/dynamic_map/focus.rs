@@ -147,10 +147,7 @@ impl DynamicMapWidget {
         let Some(entry) = self.entries.get_mut(active) else {
             return WidgetAction::None;
         };
-        let Some(field) = entry.fields.get_mut(n) else {
-            return WidgetAction::None;
-        };
-        let action = field.widget.handle_input(key);
+        let action = entry.field_input(n, key);
         self.clamp_focus_to_visible();
         action
     }

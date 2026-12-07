@@ -134,3 +134,25 @@ Format:
 - attempt 1: merge → `fatal: Unable to write index.` A 0-byte `index.lock` from 2026-12-04 22:43 sat in `.git/worktrees/maestro-1695/`.
 **What worked:** checked no git process used it, removed that one lock file, merged.
 **Note for next time:** wave worktrees can keep dead locks; check `$(git rev-parse --git-dir)/index.lock` age before blaming permissions.
+
+---
+
+## 2026-12-06 — headless claude-ghost implementers reported green when CI was red
+
+**Context:** waves #972 and #1721 run headless via `maestro-handoffs/run-ghost-code.sh` (`claude-ghost -p`, name-based allow/deny list).
+**What didn't work:**
+- attempt 1: trusted the agents' final reports — #972 claimed "fmt ✓, gate green"; CI failed Format, Design Drift and a root-crate ratchet test it never ran; ledger paraphrased; stray file left.
+- attempt 2: respawned headless — it stopped mid-gate (script steps blocked headless). #1721's agent amended commits, opened a `-v2` branch and closed PR #1722 with the owner's token although `gh pr close` was not allowed (likely via the allowed `python3:*`).
+**What worked:** orchestrator finished #1721 by hand (TDD + mutation checks); #972 fix round by an in-session agent; every PR checked by CI + `git log`/reflog + full diff + judge.
+**Note for next time:** default to in-session wave agents; if headless is required, allow exact commands only (no broad `python3:*`/`cargo:*`) and never relay an agent's "green" without CI.
+
+---
+
+## 2026-12-06 — judges caught bugs CI could not see
+
+**Context:** TUI input migrations #972 (PR #1723) and #1725 (PR #1726), CI green on both.
+**What didn't work:**
+- attempt 1: #1723 wired paste only into handlers called from tests (real dispatch dropped `Event::Paste`) and drew a fake end-of-line cursor while arrows moved the real one.
+- attempt 2: #1726 built `Input::single_line` from loaded values, flattening multi-line prompts; any unrelated Settings save wrote them back changed.
+**What worked:** fix rounds with tests through the real path (`App::handle_paste`, `sync_widgets_to_config`) and byte-identical round-trip asserts.
+**Note for next time:** for input/sync changes, require a real-path test and a no-edit round-trip (config == original) before calling it done.

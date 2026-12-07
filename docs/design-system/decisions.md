@@ -22,6 +22,14 @@ first. One entry per decision.
 
 ---
 
+## 2026-12-07 — Help search with no match says so, and says Help is scoped to the mode
+
+- **What:** when a Help search query matches no binding, the overlay now draws `No match for "<query>" in <Mode> help` plus a hint that the search covers the current mode's keys only, instead of leaving an empty list.
+- **Why:** #1690 — searching `interact` on Home filtered the list to nothing and showed only the search line; Interaction is a separate mode with its own help, so the empty panel gave no signal.
+- **Section:** `§02.14 Usage` (Help overlay).
+- **Rejected:** making Help search global (out of scope per the issue); a generic "no matches" without the scope hint (does not explain why nothing was found).
+- **Source:** #1690.
+
 ## 2026-12-03 — Interaction: tool rows and reported cost inside the cards, End chat is a TypedConfirm on ⌃W; the queue moves to #1665
 
 - **What:** each agent card lists its tool calls, one row each (`✓` ok, `✗` error, spinner while running, `·` `(no result)` if the turn ended first), and a finished turn shows the provider's number on its bottom border, labelled `reported $0.42`. `⌃W` opens End chat, the shared `TypedConfirm` with the issue number, in every mode; `y`/`N` and the RC4 double `y` are gone. The composer keeps the #970 lock while a turn streams.
@@ -994,7 +1002,7 @@ first. One entry per decision.
 - **Why:** #1273. The audit (§02.4 findings 1 and 2) found one full-screen spinner that waited for all six GitHub calls, and a failed call that became a real-looking `0`. A milestone has no risk signal without its due date.
 - **Section:** `§02.4` Project stats, audit findings 1 and 2, "Reimagined" item 3 (milestones by risk), and the MilestoneRiskTable rules (`! at risk`, `◐ stale`, `✓ on track`, `○ no due`).
 - **ADR (pace = closed per day since creation vs open per day until due):** a milestone is at risk when the open issues per day still needed to finish by the due date are more than the closed issues per day so far. Without a creation date the pace is unknown, so the row counts as on track. An overdue milestone with open issues is at risk. Rejected: the due date alone, which cannot tell a slipping milestone from one that is simply far from due. Rejected: wiring `r` now for retry, because the keymap change is its own issue; retry happens when the tab is opened again.
-- **Differs from the target:** not built here, because they are outside #1273's Done-when: the KPI strip, the throughput chart, the outcomes panel, the spend breakdown and the `p` period key. Also not built: the `◐ stale` rule (it needs a version parse of the milestone title), the 15s timeout that marks a hung section `Failed` (a hung call still shows Loading), and the neutral bar colour (the bars still use `milestone_gauge_color`). The Recent activity empty hint `Press [r] to launch one.` is still shown, although the target removes it. The cache lives while the app runs; it is not saved to disk.
+- **Differs from the target:** not built here, because they are outside #1273's Done-when: the KPI strip, the throughput chart, the outcomes panel, the spend breakdown and the `p` period key. Also not built: the `◐ stale` rule (it needs a version parse of the milestone title), the 15s timeout that marks a hung section `Failed` (a hung call still shows Loading), and the neutral bar colour (the bars still use `milestone_gauge_color`). The Recent activity empty hint said `Press [r] to launch one.` although Stats has no `r` binding; #1691 replaced it (see the 2026-12-07 entry). The target removes the box. The cache lives while the app runs; it is not saved to disk.
 - **Source:** #1273.
 
 ## 2026-11-30 — Roadmap shows schedule health, groups and kept fetch errors; the rest of 02.6 waits for its own issues
@@ -1197,3 +1205,21 @@ first. One entry per decision.
 - **Section:** `§02` Settings, schema rows.
 - **Rejected:** keeping the green fill behind `Input` (a second edit look next to the add-entry modal and the PRD row, which both draw plain `Input`); rewriting `TextInput` in place (its file is the one #973 deletes, and it would keep a hand-rolled file on the allowlist); flattening the value on load (a save caused by another field would rewrite a prompt the user never touched); changing the shared `Input` to keep newlines in single-line mode (every other single-line site relies on the collapse).
 - **Source:** #1725.
+
+## 2026-12-07 — Settings writes an absent `[agents.*]` / `[modes.*]` / `[teams.*]` entry key only once the user touches it
+
+- **What:** (1) An entry loaded from `maestro.toml` remembers which keys were absent. Such a key stays out of the saved file while the user has not changed its widget. The first change (a key that makes the widget report `Changed`, through `EntryState::field_input` / `field_paste`) marks the field touched, and from then on the chosen value is written, even when it ends on the value the widget showed at first (for example `permission_mode` plan → default writes `default`). A key present at load is always written as it is. (2) Optional entry fields (`OptionalString` / `OptionalStringList`, as in #1728) leave out an empty value, so clearing a field removes the key. (3) Entries created with the Add modal start touched and keep writing their defaults, so `kind` is always written. (4) A cancelled bypass on an agent or mode whose `permission_mode` is not in the saved config puts the field back to untouched, so nothing is written.
+- **Why:** #1729: a no-edit sync wrote every entry widget back, so absent fields came back as `""`, `permission_mode = "default"`, `transport = "headless"`, `num_ctx = 0` or `primitive = "pipeline"`, and the config looked dirty. Some absent keys do not mean the shown default: an absent `permission_mode` inherits `[sessions].permission_mode` (agents) or the pool's mode (modes), and an absent team `primitive` inherits through `extends`. So a choice the user makes must be written even when it equals the shown value, or the user could never pin `default` or `pipeline`.
+- **Known gap (accepted by the owner):** an untouched absent `permission_mode` or `primitive` still *shows* the built value (`default`, `pipeline`) while the runtime inherits another one. A possible follow-up is an explicit "(inherit)" choice in those dropdowns.
+- **Section:** `§02` Settings, Providers, Modes and Teams entry editors.
+- **Rejected:** (A) omit a key while its widget equals the built value: picking `default` or `pipeline` again was never written, so the user could not pin them and the agent kept a possibly more permissive session mode; (B) always write every widget (today's behaviour): turns `None` into `""` and silently pins inherited values on every save; (D) an "inherit" option in each dropdown now: changes the widgets and the schema for every optional enum, larger than #1729; a string-only fix that pins `permission_mode` / `transport` / `num_ctx` in the test fixture (every real agent would still get them written).
+- **Source:** #1729.
+
+## 2026-12-07 — Project Stats "Recent activity" empty hint names a key Stats handles
+
+- **What:** the empty state now says `[Esc] to go back and launch one` instead of `Press [r] to launch one.`. Only that line changes (snapshot `text_fit_stats_80x24`). A test reads every `Press [<key>]` hint the Stats screen draws and checks the screen really handles that key.
+- **Why:** #1691. Stats never bound `r`, so the hint pointed at a dead key. `Esc` returns `Pop`, which goes back to the previous screen (usually Home or Dashboard, where a session can be launched).
+- **Section:** `§02.4` Project stats, audit finding 8.
+- **Differs from the target:** the target removes the Recent activity box and makes `r` a read-only Refresh key that replaces this hint. Not done here: binding `r` is a keymap change for its own issue, and removing the box changes the layout. Until then the box stays with a truthful hint.
+- **Rejected:** binding `r` to launch a session from Stats (duplicates Home on a read-only screen); removing the box now (layout change beyond #1691).
+- **Source:** #1691.

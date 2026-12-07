@@ -171,10 +171,12 @@ impl DynamicMapWidget {
         if let MapFocus::EntryField(n) = self.focus
             && let Some(active) = self.active_idx
             && let Some(entry) = self.entries.get_mut(active)
-            && let Some(field) = entry.fields.get_mut(n)
-            && field.widget.needs_insert_mode()
+            && entry
+                .fields
+                .get(n)
+                .is_some_and(|f| f.widget.needs_insert_mode())
         {
-            return field.widget.handle_input(key);
+            return entry.field_input(n, key);
         }
 
         // ListEditor owns its own `a` / `d` / Enter chords. Defer to the
@@ -210,9 +212,9 @@ impl DynamicMapWidget {
                 if let MapFocus::EntryField(n) = self.focus
                     && let Some(active) = self.active_idx
                     && let Some(entry) = self.entries.get_mut(active)
-                    && let Some(field) = entry.fields.get_mut(n)
+                    && n < entry.fields.len()
                 {
-                    let action = field.widget.handle_input(key);
+                    let action = entry.field_input(n, key);
                     // Changing `kind` can hide the currently focused field
                     // (e.g. switching to `ollama` hides `command`). Snap
                     // focus to the nearest visible field so the cursor
@@ -235,10 +237,12 @@ impl DynamicMapWidget {
         if let MapFocus::EntryField(n) = self.focus
             && let Some(active) = self.active_idx
             && let Some(entry) = self.entries.get_mut(active)
-            && let Some(field) = entry.fields.get_mut(n)
-            && field.widget.needs_insert_mode()
+            && entry
+                .fields
+                .get(n)
+                .is_some_and(|f| f.widget.needs_insert_mode())
         {
-            return field.widget.handle_paste(text);
+            return entry.field_paste(n, text);
         }
         WidgetAction::None
     }

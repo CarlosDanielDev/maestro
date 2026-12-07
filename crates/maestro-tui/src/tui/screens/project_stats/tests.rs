@@ -154,6 +154,8 @@ fn j_does_not_scroll_past_end() {
     assert_eq!(s.scroll_offset, 1);
 }
 
+mod empty_state_keys;
+
 #[test]
 fn k_does_not_scroll_below_zero() {
     let mut s = ProjectStatsScreen::new();

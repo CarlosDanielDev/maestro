@@ -290,7 +290,7 @@ impl ProjectStatsScreen {
             EmptyState::idle(
                 "Recent activity",
                 "No recent sessions.",
-                "Press [r] to launch one.",
+                "Press [Esc] to go back and launch one.",
             )
             .render(f, area, theme);
             return;
