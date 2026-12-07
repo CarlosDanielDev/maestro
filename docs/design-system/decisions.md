@@ -1257,3 +1257,12 @@ first. One entry per decision.
 - **Section:** `§02` Settings, schema row help line (#1278).
 - **Rejected:** appending the explanation to the end of the help (cut off at 80 and 120 columns); wrapping the help line for every row (changes row heights and every Settings snapshot for one field); a new schema field for a second default (touches every `FieldSchema` literal); changing the default itself (out of scope).
 - **Source:** #1700.
+
+## 2026-12-07 — Launch dialog button row names the launch key for the current focus
+
+- **What:** the button row reads `⌃S Launch` while Instructions has focus and `⏎ Launch` only when Mode has focus (with `n` sessions, `⌃S Launch n` / `⏎ Launch n`). A locked dialog drops the dimmed `⏎ launch` and keeps only `⊘ locked: <reason>` and `Esc cancel`.
+- **Why:** #1681. `Enter` is a newline in Instructions (footer `⌃S Launch   Enter New line`), but the row still said `⏎ Launch`; a user who pressed it inserted a newline. Footer and row now name the same key for each focus. A locked dialog accepts no launch key, so it names none (target: "Locked states … never accept `⏎`").
+- **Section:** `§02.8` Issues browser, "Launch dialog `widgets::launch_dialog` shared", button row.
+- **Rejected:** showing both keys on the row (`⏎/⌃S Launch`: wrong in Instructions, where `⏎` is a newline); keeping a dimmed launch key on the locked row (it names a key that does nothing).
+- **Source:** #1681.
+
