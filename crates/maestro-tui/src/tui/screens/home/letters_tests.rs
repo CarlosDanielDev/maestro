@@ -22,7 +22,14 @@ enum Dest {
 /// Letters that open different places on Home and on the Dashboard. Each one
 /// was there before #1698; re-lettering them is an owner decision, so they
 /// are named here instead. Remove an entry when the two screens agree.
-const LETTER_EXCEPTIONS: &[(char, &str)] = &[];
+const LETTER_EXCEPTIONS: &[(char, &str)] = &[
+    ('a', "Home: Adopt Session; Dashboard: Adapt Project"),
+    ('i', "Home: Create Issue; Dashboard: Browse Issues"),
+    ('m', "Home: Create Milestone; Dashboard: Browse Milestones"),
+    ('p', "Home: PRD; Dashboard: Review PRs"),
+    ('r', "Home: Roadmap; Dashboard: Run Prompt"),
+    ('t', "Home: Teams; Dashboard: Tokens view"),
+];
 
 /// Letters the registry binds globally run before any screen, so they mean
 /// the same everywhere and are left out.
