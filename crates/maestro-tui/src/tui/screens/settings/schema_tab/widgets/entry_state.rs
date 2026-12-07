@@ -8,13 +8,24 @@
 
 use crate::config::schema::{DefaultValue, FieldKind, FieldSchema};
 use crate::tui::screens::settings::SettingsField;
+use crate::tui::screens::settings::schema_tab::sync::is_empty_optional;
 use crate::tui::screens::settings::schema_tab::teams_bindings::collapse_team_bindings_into_array;
 use crate::tui::screens::settings::schema_tab::widgets::{DynamicMapWidget, DynamicRowsWidget};
-use crate::tui::widgets::{Dropdown, ListEditor, NumberStepper, TextField, Toggle, WidgetKind};
+use crate::tui::widgets::{
+    Dropdown, ListEditor, NumberStepper, TextField, Toggle, WidgetAction, WidgetKind,
+};
+use crossterm::event::KeyEvent;
 
 pub struct EntryState {
     pub id: String,
     pub fields: Vec<SettingsField>,
+    /// Per field: true while the key was absent from a loaded entry and
+    /// the user has not changed the widget. Such a key stays absent on
+    /// serialize, so a no-edit sync keeps the loaded config as it was;
+    /// any change writes the chosen value, even the built one (#1729).
+    /// New entries (`existing == None`) start all false and keep writing
+    /// their defaults.
+    absent_untouched: Vec<bool>,
 }
 
 impl EntryState {
@@ -33,15 +44,61 @@ impl EntryState {
         let collapsed = collapse_team_bindings_into_array(section_path, existing);
         let existing = collapsed.as_ref().or(existing);
         let mut fields = Vec::with_capacity(entry_fields.len());
+        let mut absent_untouched = Vec::with_capacity(entry_fields.len());
         for fs in entry_fields {
             let label = label_for(section_path, &id, fs.key);
             let value = existing.and_then(|v| v.get(fs.key));
+            absent_untouched.push(existing.is_some() && value.is_none());
             fields.push(SettingsField {
                 widget: build_widget(label, fs, value),
                 schema: None,
             });
         }
-        Self { id, fields }
+        Self {
+            id,
+            fields,
+            absent_untouched,
+        }
+    }
+
+    /// Send `key` to field `n`. A change marks the field as touched, so an
+    /// absent key is written from now on.
+    pub fn field_input(&mut self, n: usize, key: KeyEvent) -> WidgetAction {
+        let Some(field) = self.fields.get_mut(n) else {
+            return WidgetAction::None;
+        };
+        let action = field.widget.handle_input(key);
+        self.touch_if_changed(n, &action);
+        action
+    }
+
+    /// Paste `text` into field `n`; a change marks it as touched.
+    pub fn field_paste(&mut self, n: usize, text: &str) -> WidgetAction {
+        let Some(field) = self.fields.get_mut(n) else {
+            return WidgetAction::None;
+        };
+        let action = field.widget.handle_paste(text);
+        self.touch_if_changed(n, &action);
+        action
+    }
+
+    /// The field labelled `label` goes back to "absent, untouched", for a
+    /// change that was undone (a cancelled bypass on a key absent from the
+    /// saved config).
+    pub fn forget_change(&mut self, label: &str) {
+        if let Some(n) = self.fields.iter().position(|f| f.widget.label() == label)
+            && let Some(flag) = self.absent_untouched.get_mut(n)
+        {
+            *flag = true;
+        }
+    }
+
+    fn touch_if_changed(&mut self, n: usize, action: &WidgetAction) {
+        if *action == WidgetAction::Changed
+            && let Some(flag) = self.absent_untouched.get_mut(n)
+        {
+            *flag = false;
+        }
     }
 
     pub fn label_for(&self, section_path: &str, key: &str) -> String {
@@ -95,7 +152,13 @@ impl EntryState {
                 }
                 continue;
             }
-            table.insert(fs.key.to_string(), widget_value(&sf.widget));
+            if self.absent_untouched.get(idx) == Some(&true) {
+                continue;
+            }
+            let v = widget_value(&sf.widget);
+            if !is_empty_optional(&fs.kind, &v) {
+                table.insert(fs.key.to_string(), v);
+            }
         }
         toml::Value::Table(table)
     }

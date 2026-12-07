@@ -60,15 +60,14 @@ fn worker_pool_team_with_overrides() -> TeamConfig {
 }
 
 #[test]
-fn tui_driven_add_role_serializes_with_all_five_subfields() {
+fn tui_driven_add_role_serializes_an_empty_role_table() {
     // #901 — drive the outer Teams DynamicMap via handle_input to:
     //   1. focus the role_overrides field (idx 4) of an existing team
     //   2. press `a` (chord delegated to inner DynamicMap)
     //   3. submit an id "architect"
     //   4. serialize the outer widget
-    //   5. assert the new role sub-table is present with default values
-    //      for all five fields (empty strings — they survive the round-trip
-    //      via the typed Option<String> re-serialization in Config -> toml)
+    //   5. assert the new role sub-table is present and its five empty
+    //      optional fields are omitted, so they load back as `None` (#1729)
     use crate::tui::screens::settings::schema_tab::widgets::dynamic_map::DynamicMapWidget;
     use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyEventState, KeyModifiers};
 
@@ -131,8 +130,8 @@ fn tui_driven_add_role_serializes_with_all_five_subfields() {
         "fallback_agent",
     ] {
         assert!(
-            architect.contains_key(k),
-            "architect role must register all 5 sub-fields after TUI-driven add; missing {k}"
+            !architect.contains_key(k),
+            "an empty optional role field must be omitted after TUI-driven add; found {k}"
         );
     }
 }
