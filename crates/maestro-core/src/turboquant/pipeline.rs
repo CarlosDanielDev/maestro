@@ -4,7 +4,7 @@
 //! strategy-aware wrappers for quantization and dot-product estimation.
 
 use super::polar::{polar_dequantize, polar_quantize};
-use super::qjl::{qjl_compress, qjl_estimate_dot};
+use super::qjl::{QjlQuerySketch, qjl_compress, qjl_estimate_dot};
 use super::types::{QjlBitVector, QuantStrategy, QuantizedVector, TurboQuantized};
 
 /// Full TurboQuant pipeline: PolarQuant at (total_bits - 1) + QJL residual at 1 bit.
@@ -43,14 +43,8 @@ pub fn turbo_quantize(vector: &[f32], total_bits: u8) -> TurboQuantized {
 ///
 /// dot(q, v) ≈ dot(q, polar_reconstruct) + qjl_estimate_dot(q, residual)
 pub fn turbo_dot_product(query: &[f32], compressed: &TurboQuantized) -> f32 {
-    let polar_reconstructed = polar_dequantize(&compressed.polar);
-
     // Exact dot product with polar reconstruction
-    let polar_dot: f32 = query
-        .iter()
-        .zip(polar_reconstructed.iter())
-        .map(|(a, b)| a * b)
-        .sum();
+    let polar_dot = polar_dot(query, &compressed.polar);
 
     // QJL residual correction
     let residual_dot = qjl_estimate_dot(query, &compressed.residual, compressed.residual.seed);
@@ -97,18 +91,47 @@ pub fn quantize_with_strategy(vector: &[f32], strategy: QuantStrategy, bits: u8)
 pub fn dot_product_with_strategy(query: &[f32], compressed: &TurboQuantized) -> f32 {
     match compressed.strategy {
         QuantStrategy::TurboQuant => turbo_dot_product(query, compressed),
-        QuantStrategy::PolarQuant => {
-            let reconstructed = polar_dequantize(&compressed.polar);
-            query
-                .iter()
-                .zip(reconstructed.iter())
-                .map(|(a, b)| a * b)
-                .sum()
-        }
+        QuantStrategy::PolarQuant => polar_dot(query, &compressed.polar),
         QuantStrategy::Qjl => {
             qjl_estimate_dot(query, &compressed.residual, compressed.residual.seed)
         }
     }
+}
+
+/// [`dot_product_with_strategy`] with a QJL query sketch built once per query.
+///
+/// The sketch is used only when it fits `compressed` (same seed and
+/// projection size); otherwise the query is projected again. Either way the
+/// result is the same as [`dot_product_with_strategy`].
+pub fn dot_product_with_sketch(
+    query: &[f32],
+    sketch: &QjlQuerySketch,
+    compressed: &TurboQuantized,
+) -> f32 {
+    let residual_dot = |residual: &QjlBitVector| {
+        if sketch.fits(residual) {
+            sketch.estimate_dot(residual)
+        } else {
+            qjl_estimate_dot(query, residual, residual.seed)
+        }
+    };
+    match compressed.strategy {
+        QuantStrategy::TurboQuant => {
+            polar_dot(query, &compressed.polar) + residual_dot(&compressed.residual)
+        }
+        QuantStrategy::PolarQuant => polar_dot(query, &compressed.polar),
+        QuantStrategy::Qjl => residual_dot(&compressed.residual),
+    }
+}
+
+/// Exact dot product of `query` with the PolarQuant reconstruction.
+fn polar_dot(query: &[f32], polar: &QuantizedVector) -> f32 {
+    let reconstructed = polar_dequantize(polar);
+    query
+        .iter()
+        .zip(reconstructed.iter())
+        .map(|(a, b)| a * b)
+        .sum()
 }
 
 #[cfg(test)]
@@ -255,7 +278,10 @@ mod tests {
             let c = quantize_with_strategy(&v, strategy, 4);
             let expected = dot_product_with_strategy(&q, &c).to_bits();
             let fitting = QjlQuerySketch::new(&q, c.residual.projection_dim, c.residual.seed);
-            assert_eq!(dot_product_with_sketch(&q, &fitting, &c).to_bits(), expected);
+            assert_eq!(
+                dot_product_with_sketch(&q, &fitting, &c).to_bits(),
+                expected
+            );
             // A sketch built for another seed must not be used.
             let stale = QjlQuerySketch::new(&q, c.residual.projection_dim, c.residual.seed + 1);
             assert_eq!(

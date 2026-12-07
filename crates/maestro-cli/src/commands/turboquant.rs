@@ -1,6 +1,9 @@
 use crate::cli::BenchmarkOutputFormat;
-use crate::turboquant::pipeline::{dot_product_with_strategy, quantize_with_strategy};
-use crate::turboquant::types::{BenchmarkResult, QuantStrategy};
+use crate::turboquant::pipeline::{
+    dot_product_with_sketch, dot_product_with_strategy, quantize_with_strategy,
+};
+use crate::turboquant::qjl::QjlQuerySketch;
+use crate::turboquant::types::{BenchmarkResult, QuantStrategy, TurboQuantized};
 use rand::rngs::SmallRng;
 use rand::{Rng, SeedableRng};
 use std::time::Instant;
@@ -42,17 +45,6 @@ fn run_benchmark(
         .collect();
 
     let mut results = Vec::new();
-
-    // Slow phase, identified by timing the phases: the recall loop calls
-    // `dot_product_with_strategy` once per (query, vector) pair, and for
-    // QJL-backed strategies `qjl_estimate_dot` regenerates the seeded
-    // O(dim x projection_dim) random projection on every call
-    // (crates/maestro-core/src/turboquant/qjl.rs). That makes recall
-    // O(queries x vectors x dim^2) — the dominant cost at the default
-    // 10000 x 768 (compression alone is ~1 s at the reported throughput).
-    // We cap the vectors evaluated for recall to keep the run bounded, and the
-    // CLI default count is lowered to 1000 so the whole run stays fast.
-    const RECALL_EVAL_VECTORS: usize = 32;
 
     for (idx, (name, strategy)) in strategies.iter().enumerate() {
         let effective_bits = if *strategy == QuantStrategy::TurboQuant && bits < 2 {
@@ -114,38 +106,8 @@ fn run_benchmark(
         }
         let mean_distortion = total_distortion / sample_size as f64;
 
-        // Recall@10 — evaluated over a bounded subset of the vectors (see the
-        // RECALL_EVAL_VECTORS note above): the dominant cost here is the
-        // estimated top-k scan, which re-derives the QJL projection per pair.
-        let k = 10.min(count);
-        let recall_eval = RECALL_EVAL_VECTORS.min(count);
-        let mut total_recall = 0.0;
-        for query in &queries {
-            let mut exact_dots: Vec<(usize, f32)> = vectors
-                .iter()
-                .take(recall_eval)
-                .enumerate()
-                .map(|(i, v)| {
-                    let dot: f32 = query.iter().zip(v.iter()).map(|(a, b)| a * b).sum();
-                    (i, dot)
-                })
-                .collect();
-            exact_dots.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap());
-            let exact_top_k: Vec<usize> = exact_dots.iter().take(k).map(|(i, _)| *i).collect();
-
-            let mut est_dots: Vec<(usize, f32)> = compressed
-                .iter()
-                .take(recall_eval)
-                .enumerate()
-                .map(|(i, c)| (i, dot_product_with_strategy(query, c)))
-                .collect();
-            est_dots.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap());
-            let est_top_k: Vec<usize> = est_dots.iter().take(k).map(|(i, _)| *i).collect();
-
-            let overlap = exact_top_k.iter().filter(|i| est_top_k.contains(i)).count();
-            total_recall += overlap as f64 / k as f64;
-        }
-        let recall_at_10 = total_recall / n_queries as f64;
+        // Recall@10 over every vector
+        let recall_at_10 = recall_at_k(&queries, &vectors, &compressed, 10);
         progress(&format!(
             "[{}/{}] {name}: done (recall@10 {:.3})",
             idx + 1,
@@ -173,6 +135,58 @@ fn run_benchmark(
     }
 
     Ok(())
+}
+
+/// Mean recall@k: how many of each query's exact top-k vectors also rank in
+/// the top-k by estimated dot product, over all vectors.
+///
+/// Slow phase (#1686): this scores every (query, vector) pair. The QJL part
+/// of each estimate used to project the query again per pair, which draws
+/// dim x dim random values each time. That made recall O(queries x vectors x
+/// dim^2): about 80 s of the 1000 x 768 run, and past 300 s at 10000. All
+/// vectors of one strategy share a QJL seed, so the query is projected once
+/// per query into a [`QjlQuerySketch`]; the estimates are unchanged.
+fn recall_at_k(
+    queries: &[Vec<f32>],
+    vectors: &[Vec<f32>],
+    compressed: &[TurboQuantized],
+    k: usize,
+) -> f64 {
+    if queries.is_empty() {
+        return 0.0;
+    }
+    let k = k.min(vectors.len());
+    let (projection_dim, seed) = compressed
+        .first()
+        .map_or((0, 0), |c| (c.residual.projection_dim, c.residual.seed));
+    let top_k = |mut scored: Vec<(usize, f32)>| -> Vec<usize> {
+        scored.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap());
+        scored.iter().take(k).map(|(i, _)| *i).collect()
+    };
+    let mut total_recall = 0.0;
+    for query in queries {
+        let exact_top_k = top_k(
+            vectors
+                .iter()
+                .enumerate()
+                .map(|(i, v)| {
+                    let dot: f32 = query.iter().zip(v.iter()).map(|(a, b)| a * b).sum();
+                    (i, dot)
+                })
+                .collect(),
+        );
+        let sketch = QjlQuerySketch::new(query, projection_dim, seed);
+        let est_top_k = top_k(
+            compressed
+                .iter()
+                .enumerate()
+                .map(|(i, c)| (i, dot_product_with_sketch(query, &sketch, c)))
+                .collect(),
+        );
+        let overlap = exact_top_k.iter().filter(|i| est_top_k.contains(i)).count();
+        total_recall += overlap as f64 / k as f64;
+    }
+    total_recall / queries.len() as f64
 }
 
 fn print_table(results: &[BenchmarkResult]) {
