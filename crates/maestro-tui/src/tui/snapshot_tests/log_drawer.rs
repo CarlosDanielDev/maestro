@@ -179,11 +179,11 @@ fn warn_on_non_log_screen_raises_toast() {
 
 #[tokio::test]
 async fn ctrl_l_toggles_log_drawer() {
+    // #1701: Home and Dashboard draw the Activity pane, so Ctrl+L does not
+    // open the drawer there (`ctrl_l_on_activity_screens_feedback`).
     for mode in [
         TuiMode::IssueBrowser,
         TuiMode::Settings,
-        TuiMode::Landing,
-        TuiMode::Dashboard,
         TuiMode::Roadmap,
         TuiMode::Interaction,
     ] {
@@ -198,6 +198,44 @@ async fn ctrl_l_toggles_log_drawer() {
         let _ = handle_key(&mut app, esc()).await;
         assert!(!app.activity_log.drawer_open, "{mode:?}: Esc closes");
         assert_eq!(app.tui_mode, mode, "{mode:?}: Esc only closes the drawer");
+    }
+}
+
+/// #1701: on screens that draw the Activity pane the drawer never shows,
+/// even with `drawer_open` set — `Ctrl+L` must not draw a second log.
+#[test]
+fn log_drawer_not_shown_on_home_dashboard() {
+    for mode in [TuiMode::Landing, TuiMode::Dashboard] {
+        let mut app = log_app(mode);
+        app.activity_log.drawer_open = true;
+        assert!(
+            !ui::log_drawer_shown(&app),
+            "{mode:?}: drawer hidden over the Activity pane"
+        );
+        let t = draw(&mut app, 100, 40);
+        let titles = (0..t.backend().buffer().area.height)
+            .filter(|y| row_text(&t, *y).contains("Activity Log"))
+            .count();
+        assert_eq!(titles, 1, "{mode:?}: exactly one Activity Log on screen");
+    }
+}
+
+/// #1701: on the pane screens `Ctrl+L` gives visible feedback (a toast)
+/// instead of opening the drawer.
+#[tokio::test]
+async fn ctrl_l_on_activity_screens_feedback() {
+    for mode in [TuiMode::Landing, TuiMode::Dashboard] {
+        let mut app = log_app(mode);
+        let _ = handle_key(&mut app, ctrl_l()).await;
+        assert!(
+            !app.activity_log.drawer_open,
+            "{mode:?}: Ctrl+L does not open the drawer"
+        );
+        let view = app
+            .toasts
+            .visible(Instant::now())
+            .expect("{mode:?}: Ctrl+L raises a toast");
+        assert!(view.message.contains("already"), "{:?}", view.message);
     }
 }
 
