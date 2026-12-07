@@ -8,7 +8,7 @@ use crate::tui::screens::landing::draw::ellipsize;
 /// hint is cut mid-word (#1399). Hints are split on two spaces; a lone `·`
 /// separator is never left dangling at the end. A first hint wider than the
 /// row ends with `…`.
-pub(super) fn fit_hints(hint: &str, width: usize) -> String {
+pub(crate) fn fit_hints(hint: &str, width: usize) -> String {
     if hint.width() <= width {
         return hint.to_string();
     }

@@ -58,6 +58,8 @@ fn draw_schema_help(
         text.push_str(&format!(" · {}", schema.help));
     }
     let line = Line::from(Span::styled(text, Style::default().fg(theme.text_muted)));
+    // #1688: a help line wider than the row ends with `…`.
+    let line = crate::tui::ds::fit::ellipsize_line(line, help_area.width as usize);
     f.render_widget(Paragraph::new(line), help_area);
 }
 

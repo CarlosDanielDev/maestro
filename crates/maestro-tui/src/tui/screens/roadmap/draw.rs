@@ -4,6 +4,7 @@
 #![allow(dead_code)]
 
 use crate::tui::panels::compact_gauge_bar_counts;
+use crate::tui::screens::prd::fit_hints::fit_hints;
 use crate::tui::screens::roadmap::dep_levels::dep_levels;
 use crate::tui::screens::roadmap::health::Health;
 use crate::tui::screens::roadmap::state::RoadmapScreen;
@@ -314,6 +315,8 @@ fn draw_hints(f: &mut Frame, area: Rect, screen: &RoadmapScreen, theme: &Theme) 
     } else {
         "[j/k] move  [Enter] expand/collapse  [r] refresh  [/] filter label  [a] filter assignee  [o] open-only  [c] closed-only  [x] clear filters  [Esc] back"
     };
+    // #1688: drop whole hints that do not fit, never cut one mid-word.
+    let hint = fit_hints(hint, area.width.saturating_sub(2) as usize);
     f.render_widget(
         Paragraph::new(hint)
             .style(Style::default().fg(theme.text_secondary))

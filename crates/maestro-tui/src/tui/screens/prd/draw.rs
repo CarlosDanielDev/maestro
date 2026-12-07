@@ -4,6 +4,7 @@
 
 use crate::prd::model::{Prd, TimelineStatus};
 use crate::tui::ds::armed::ArmedState;
+use crate::tui::screens::landing::draw::ellipsize;
 use crate::tui::screens::prd::doc_strip::{draw_doc_strip, health_span};
 use crate::tui::screens::prd::fit_hints::fit_hints;
 use crate::tui::screens::prd::state::{EditTarget, PrdPane, PrdScreen, PrdSection};
@@ -51,8 +52,13 @@ fn draw_intro(f: &mut Frame, area: Rect, theme: &Theme) {
         .borders(Borders::ALL)
         .border_style(Style::default().fg(theme.accent_info))
         .title(" 👋 Welcome to your PRD ");
-    let line = Line::from(Span::styled(
+    // #1688: a line wider than the box ends with `…`.
+    let text = ellipsize(
         "Live document for your project. [Tab] switches pane, [j/k] moves rows, [n] adds items, [y] syncs, [s] saves, [Esc] exits.",
+        area.width.saturating_sub(2) as usize,
+    );
+    let line = Line::from(Span::styled(
+        text,
         Style::default().fg(theme.text_secondary),
     ));
     f.render_widget(Paragraph::new(line).block(block), area);
