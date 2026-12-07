@@ -175,6 +175,29 @@ fn template_render_turns_turboquant_on_by_default() {
 }
 
 #[test]
+fn turboquant_default_docs_consistent() {
+    // #1700: the Settings help text must explain both defaults — the config
+    // default (off, `Default for TurboQuantConfig`) and what `maestro init`
+    // writes (on for new projects) — so the screen cannot contradict the
+    // template or the README.
+    let field = crate::config::schema::schema_for_config()
+        .iter()
+        .find(|t| t.name == "turboquant")
+        .expect("turboquant table in schema")
+        .fields
+        .iter()
+        .find(|f| f.key == "enabled")
+        .expect("turboquant.enabled in schema");
+    assert!(
+        field.help.contains("existing projects") && field.help.contains("maestro init"),
+        "help must state both defaults: {}",
+        field.help
+    );
+    let out = render(&[DetectedStack::Rust]);
+    assert!(out.contains("[turboquant]\nenabled = true"), "{out}");
+}
+
+#[test]
 fn reinit_merge_keeps_existing_turboquant_opt_out() {
     // #1162: `maestro init` on a project that already says
     // `enabled = false` must not flip it on through the merge path.
