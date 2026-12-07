@@ -248,6 +248,10 @@ pub fn draw_budget(
     let width = (inner.width as usize).saturating_sub(16).min(24);
     let (full, empty) = bar(ratio, width, nerd_font);
     let pct = (ratio.clamp(0.0, 9.99) * 100.0).round();
+    // #1689: the header introduces the threshold rows, so it is only drawn
+    // when at least one row fits under it (otherwise `Spent` + bar + header
+    // would fill a short box and the list it announces is never shown).
+    let rows_fit = inner.height >= 4;
     let mut lines = vec![
         Line::from(vec![
             Span::styled(" Spent ", muted),
@@ -260,11 +264,13 @@ pub fn draw_budget(
             Span::styled(empty, muted),
             Span::styled(format!(" {pct:.0}%"), level),
         ]),
-        Line::from(Span::styled(
+    ];
+    if rows_fit {
+        lines.push(Line::from(Span::styled(
             " What happens",
             muted.add_modifier(Modifier::BOLD),
-        )),
-    ];
+        )));
+    }
     for t in budget_thresholds(cfg) {
         // The per-session line is per session, so it is never "now" here.
         let now = t.label != "one session" && t.at_usd > 0.0 && facts.spent >= t.at_usd;

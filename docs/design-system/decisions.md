@@ -22,6 +22,14 @@ first. One entry per decision.
 
 ---
 
+## 2026-12-07 — Budget box omits the "What happens" header when no threshold row fits
+
+- **What:** the Budget · this run panel draws its `What happens` header only when at least one threshold row fits under it (`inner.height >= 4`); in a short box it shows `Spent`, the bar and the first threshold row instead of an orphaned header.
+- **Why:** #1689 — at 80x24 the box was 5 rows tall: the header announced a list that was never shown.
+- **Section:** `§02.14 Usage` (Budget panel).
+- **Rejected:** giving the panel more rows at short sizes (steals rows from Spend by session and still cannot fit the whole list).
+- **Source:** `#1689`.
+
 ## 2026-12-07 — Help search with no match says so, and says Help is scoped to the mode
 
 - **What:** when a Help search query matches no binding, the overlay now draws `No match for "<query>" in <Mode> help` plus a hint that the search covers the current mode's keys only, instead of leaving an empty list.
