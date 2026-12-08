@@ -2,7 +2,7 @@
 source: crates/maestro-tui/src/tui/snapshot_tests/status_bar.rs
 expression: out
 ---
-" MAESTRO  0.33.1 │ ○ no agents │ $0.00 spent │ TQ:OFF                                                          ↑ 9.8.7 u"
+" MAESTRO  0.34.0 │ ○ no agents │ $0.00 spent │ TQ:OFF                                                          ↑ 9.8.7 u"
 "  1 Home   2 Dashboard   3 Issues   4 Milestones   5 Roadmap   6 Stats   7 PRD                                   ? help "
 "  o Ops   c Cost  t Tokens  g Deps                                                            0 live · 0 in PR pipeline "
 "┏━━━━━━━━━━━━━━━━━━━━━━[ Work (0) ]━━━━━━━━━━━━━━━━━━━━━━┓┌─────────────────────────[ Detail ]─────────────────────────┐"

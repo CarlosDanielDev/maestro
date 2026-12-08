@@ -3,7 +3,7 @@ source: crates/maestro-tui/src/tui/session_summary_tests.rs
 assertion_line: 143
 expression: screen
 ---
-" MAESTRO  0.33.1 │ ○ no agents │ $0.00 spent │ TQ:OFF                           "
+" MAESTRO  0.34.0 │ ○ no agents │ $0.00 spent │ TQ:OFF                           "
 " Summary                                                       Esc back  ? help "
 "┏━━━━━━━━━━━━━━━━━━━━━━━━━[ Run summary (2 sessions) ]━━━━━━━━━━━━━━━━━━━━━━━━━┓"
 "┃Total Cost: $0.69  2 sessions                                                 ┃"

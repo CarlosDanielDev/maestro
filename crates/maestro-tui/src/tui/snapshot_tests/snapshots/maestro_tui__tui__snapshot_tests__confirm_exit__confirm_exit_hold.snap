@@ -2,7 +2,7 @@
 source: crates/maestro-tui/src/tui/snapshot_tests/confirm_exit.rs
 expression: terminal.backend()
 ---
-" MAESTRO  0.33.1 │ ● 2 run ◐ 0 wait ✗ 0 fail │ $0.00 spent │ TQ:OFF             "
+" MAESTRO  0.34.0 │ ● 2 run ◐ 0 wait ✗ 0 fail │ $0.00 spent │ TQ:OFF             "
 " Dashboard › Confirm Exit                                      Esc back  ? help "
 "  o Ops   c Cost  t Tokens  g Deps                                              "
 "┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━[ Work (2) ]━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓"

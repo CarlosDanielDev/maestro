@@ -2,7 +2,7 @@
 source: crates/maestro-tui/src/tui/snapshot_tests/dashboard_cockpit.rs
 expression: "draw(&mut app, 160, 48).backend()"
 ---
-" MAESTRO  0.33.1 │ ● 1 run ◐ 0 wait ✗ 1 fail │ $0.00 spent │ TQ:OFF                                                                                             "
+" MAESTRO  0.34.0 │ ● 1 run ◐ 0 wait ✗ 1 fail │ $0.00 spent │ TQ:OFF                                                                                             "
 "  1 Home   2 Dashboard   3 Issues   4 Milestones   5 Roadmap   6 Stats   7 PRD                                                                           ? help "
 "  o Ops   c Cost  t Tokens  g Deps                                                                                                    1 live · 3 in PR pipeline "
 "┏━━━━━━━━━━━━━━━━━━━━━━━━━━[ Work (6) ]━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌───────────────────────[ #412 Refactor token refresh in auth module ]───────────────────────┐"

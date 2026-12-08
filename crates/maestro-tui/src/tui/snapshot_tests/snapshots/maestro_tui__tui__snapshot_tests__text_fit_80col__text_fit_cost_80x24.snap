@@ -3,7 +3,7 @@ source: crates/maestro-tui/src/tui/snapshot_tests/text_fit_80col.rs
 assertion_line: 252
 expression: "draw(&mut cost, 80, 24).backend()"
 ---
-" MAESTRO  0.33.1 │ ● 0 run ◐ 1 wait ✗ 0 fail │ $0.00 spent │ TQ:OFF             "
+" MAESTRO  0.34.0 │ ● 0 run ◐ 1 wait ✗ 0 fail │ $0.00 spent │ TQ:OFF             "
 "  1 Home   2 Dashboard   3 Issues   4 Milestones   5 Roadmap   6 Stats   7 PRD  "
 " o Ops   c Cost   t Tokens  g Deps                                              "
 "┌──────────────[ Spent ]───────────────┐┌───────────────[ Rate ]───────────────┐"
