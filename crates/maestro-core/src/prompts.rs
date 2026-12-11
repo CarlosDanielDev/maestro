@@ -95,6 +95,16 @@ pub fn resolve_guardrail(custom: Option<&str>, test_command: &str, project_dir: 
     default_guardrail(lang, configured)
 }
 
+/// Closing notice for autonomous runs: no human is at the terminal.
+const UNATTENDED_NOTICE: &str = "IMPORTANT: You are running in unattended mode (no human at the terminal). \
+     Do NOT use AskUserQuestion or ask for clarification — make your best judgment \
+     and proceed autonomously.";
+
+/// Closing notice for Interaction/Chat sessions (#1758): a human is present.
+pub const INTERACTIVE_NOTICE: &str = "IMPORTANT: You are running in interactive mode. \
+     A human is at the terminal and can answer you. If something is ambiguous or \
+     needs a decision, ask the user before proceeding.";
+
 /// Builds structured prompts for Claude sessions based on issue type and config.
 pub struct PromptBuilder;
 
@@ -114,6 +124,16 @@ impl PromptBuilder {
 
     /// Build a structured prompt for an issue-based session.
     pub fn build_issue_prompt(issue: &Issue, config: &Config) -> String {
+        Self::issue_prompt_with_notice(issue, config, UNATTENDED_NOTICE)
+    }
+
+    /// Build the issue prompt for an Interaction/Chat session (#1758): a human
+    /// is at the terminal, so the agent may ask before deciding.
+    pub fn build_interaction_prompt(issue: &Issue, config: &Config) -> String {
+        Self::issue_prompt_with_notice(issue, config, INTERACTIVE_NOTICE)
+    }
+
+    fn issue_prompt_with_notice(issue: &Issue, config: &Config, notice: &str) -> String {
         let task_type = Self::detect_task_type(issue);
         let phase_instructions = Self::phase_instructions(&task_type);
         let safety_guards = Self::safety_guards();
@@ -133,9 +153,7 @@ impl PromptBuilder {
              - Base branch: {base_branch}\n\
              - Model: {model}\n\
              - Mode: {mode}\n\n\
-             IMPORTANT: You are running in unattended mode (no human at the terminal). \
-             Do NOT use AskUserQuestion or ask for clarification — make your best judgment \
-             and proceed autonomously.",
+             {notice}",
             issue_number = issue.number,
             title = issue.title,
             body = issue.body,
@@ -277,6 +295,21 @@ mod tests {
         let config = make_config();
         let prompt = PromptBuilder::build_issue_prompt(&issue, &config);
         assert!(prompt.contains("unattended mode"));
+    }
+
+    #[test]
+    fn chat_prompt_is_attended() {
+        let issue = make_issue(&[]);
+        let config = make_config();
+        let prompt = PromptBuilder::build_interaction_prompt(&issue, &config);
+        assert!(prompt.contains(
+            "IMPORTANT: You are running in interactive mode. A human is at the terminal \
+             and can answer you. If something is ambiguous or needs a decision, ask the \
+             user before proceeding."
+        ));
+        assert!(!prompt.contains("unattended mode"));
+        assert!(!prompt.contains("Do NOT use AskUserQuestion"));
+        assert!(prompt.contains("Work on GitHub issue #42."));
     }
 
     #[test]
