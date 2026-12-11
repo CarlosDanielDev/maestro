@@ -67,6 +67,20 @@ impl App {
         (killed, retries)
     }
 
+    /// #1816: a confirmed Kill on `session_id` stops the completion jobs
+    /// of every session of its issue: they share one worktree, so the
+    /// earlier session of a retry is covered too. A running job skips
+    /// its push; one not started yet skips its gates too.
+    pub(crate) fn stop_completions_of(&self, session_id: uuid::Uuid) {
+        let issue = (self.pool.get_session(session_id)).and_then(|s| s.issue_number);
+        let same_issue = (self.pool.all_sessions().into_iter())
+            .filter(|s| issue.is_some() && s.issue_number == issue)
+            .map(|s| s.id);
+        let mut kills = (self.completion_kills.lock()).unwrap_or_else(|e| e.into_inner());
+        kills.insert(session_id);
+        kills.extend(same_issue);
+    }
+
     /// #1753: the retries a Kill on `session_id` stops with it
     /// ([`SessionPool::retries_of`]), as (label, retry number). Read it
     /// before the Kill: the stopped retries are no longer `Retrying` kin.

@@ -168,6 +168,7 @@ impl App {
         let (killed, retries) = self.kill_with_retries(session_id).await;
         match killed {
             Ok(true) => {
+                self.stop_completions_of(session_id);
                 if let Some(issue) = needs_pr_issue {
                     self.cancel_pr_retry(issue);
                 }

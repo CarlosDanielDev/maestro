@@ -47,6 +47,8 @@ pub(super) struct CompletionJobOutcome {
     pub pr: Option<PrPhaseOutcome>,
     /// The pre-PR recheck found gh signed in again (#1241).
     pub gh_auth_recovered: bool,
+    /// #1816: a Kill stopped the session; the job pushed nothing.
+    pub killed: bool,
 }
 
 /// Snapshot of one pending completion plus the Arc clones it needs.
@@ -62,6 +64,8 @@ pub(super) struct CompletionJob {
     pub pr_input: PrPhaseInput,
     pub attempted: Arc<Mutex<HashSet<u64>>>,
     pub sink: Arc<Mutex<Vec<CompletionJobOutcome>>>,
+    /// #1816: sessions a confirmed Kill stopped (`App::completion_kills`).
+    pub kills: Arc<Mutex<HashSet<uuid::Uuid>>>,
 }
 
 impl CompletionJob {
@@ -98,9 +102,15 @@ impl CompletionJob {
         let success_in = completion.success;
         let unified = completion.issue_numbers.len() >= 2;
         let issue_numbers = completion.issue_numbers.clone();
+        let session_id = completion.session_id;
+        let kills = Arc::clone(&self.kills);
         let sync = tokio::task::spawn_blocking(move || {
             let _span =
                 tracing::info_span!("completion.sync_phases", issue = issue_for_sync).entered();
+            // #1816: a Kill before the job started: no backup, no gates.
+            if was_killed(&kills, session_id) {
+                return (false, Vec::new(), Vec::new(), None, None);
+            }
 
             let (head_is_wip, deferred_logs) = match worktree.as_ref().filter(|_| gates_ran) {
                 Some(wt) => {
@@ -131,7 +141,10 @@ impl CompletionJob {
             // where a gate failure set `success = false` before the
             // push block.
             let success_after_gates = all_required_passed.unwrap_or(success_in);
+            // #1816: a Kill while the gates ran: they cannot be undone,
+            // the push can.
             let push_outcome = if success_after_gates
+                && !was_killed(&kills, session_id)
                 && let (Some(wt), Some(branch)) = (worktree.as_deref(), branch.as_deref())
             {
                 let commit_msg = if unified {
@@ -174,6 +187,13 @@ impl CompletionJob {
             };
 
         completion.success = success_after_gates;
+
+        // #1816: killed during the job: report nothing it did, call no
+        // GitHub (labels, PR).
+        if was_killed(&self.kills, completion.session_id) {
+            completion.success = false;
+            return CompletionJobOutcome::killed(completion);
+        }
 
         // GitHub labels — run regardless of the gate outcome (a failed
         // session still gets marked failed on the issue).
@@ -234,8 +254,37 @@ impl CompletionJob {
             labels,
             pr,
             gh_auth_recovered,
+            killed: false,
         }
     }
+}
+
+impl CompletionJobOutcome {
+    /// #1816: the outcome of a job a Kill stopped.
+    fn killed(completion: PendingIssueCompletion) -> Self {
+        Self {
+            completion,
+            all_required_passed: None,
+            gate_results: Vec::new(),
+            deferred_logs: Vec::new(),
+            push_outcome: None,
+            labels: None,
+            pr: None,
+            gh_auth_recovered: false,
+            killed: true,
+        }
+    }
+}
+
+/// #1816: a confirmed Kill stopped `session`. A completion restored
+/// after a restart has no session and is never stopped here.
+fn was_killed(kills: &Mutex<HashSet<uuid::Uuid>>, session: Option<uuid::Uuid>) -> bool {
+    session.is_some_and(|id| {
+        kills
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .contains(&id)
+    })
 }
 
 /// Results of the blocking phases: success after gates, backup logs,

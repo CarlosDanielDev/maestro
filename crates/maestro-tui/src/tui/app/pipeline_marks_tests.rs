@@ -91,6 +91,7 @@ async fn a_new_push_clears_ci_passed() {
         labels: None,
         pr: None,
         gh_auth_recovered: false,
+        killed: false,
     };
 
     app.apply_completion_outcome(outcome).await;
@@ -140,6 +141,7 @@ fn apply(
         labels: None,
         pr,
         gh_auth_recovered: false,
+        killed: false,
     }
 }
 

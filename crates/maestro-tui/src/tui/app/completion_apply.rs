@@ -22,6 +22,18 @@ impl App {
         let issue_number = completion.issue_number;
         let issue_label = format!("#{issue_number}");
 
+        // #1816: a Kill stopped the job: no push, no gate result, no PR.
+        if out.killed {
+            self.activity_log.push_simple(
+                issue_label,
+                "Completion stopped by Kill: nothing pushed".into(),
+                LogLevel::Warn,
+            );
+            self.apply_issue_completion_side_effects(issue_number, false);
+            self.settle_session_pr(issue_number);
+            return;
+        }
+
         // 1. Backup-phase activity lines, in event order.
         for (label, message, level) in out.deferred_logs {
             self.activity_log.push_simple(label, message, level);

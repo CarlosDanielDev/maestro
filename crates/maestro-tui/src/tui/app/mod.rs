@@ -323,6 +323,9 @@ pub struct App {
     /// keeps `all_done()` false so `--once` / continuous mode never
     /// exit or advance while a push or PR is still running.
     pub(crate) completions_in_flight: Vec<PendingIssueCompletion>,
+    /// #1816: sessions a confirmed Kill stopped. Completion jobs read it
+    /// before the gates and before the push. Memory only, never saved.
+    completion_kills: std::sync::Arc<std::sync::Mutex<std::collections::HashSet<uuid::Uuid>>>,
     /// Override for `$HOME` in tests. Production reads `std::env::var("HOME")`.
     /// Used by `pushup_marker` to find `~/.maestro/last-pr-created`.
     pub(crate) home_dir_override: Option<std::path::PathBuf>,
@@ -507,6 +510,7 @@ impl App {
             git_ops: std::sync::Arc::new(crate::git::CliGitOps),
             completion_jobs: std::sync::Arc::new(std::sync::Mutex::new(Vec::new())),
             completions_in_flight: Vec::new(),
+            completion_kills: Default::default(),
             home_dir_override: None,
             last_pr_marker_mtime: None,
             minimax_forced_count_5h: 0,
