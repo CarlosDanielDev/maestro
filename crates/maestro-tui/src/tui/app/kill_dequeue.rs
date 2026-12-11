@@ -87,4 +87,33 @@ impl App {
             self.activity_log.push_simple(label, text, level);
         }
     }
+
+    /// The Kill dialog's last rows: the retries this Kill stops with it
+    /// (#1753, [`SessionPool::retries_of`]), then the other sessions that
+    /// keep running. A stopped retry is never counted as running on.
+    ///
+    /// [`SessionPool::retries_of`]: crate::session::pool::SessionPool::retries_of
+    pub(crate) fn kill_other_rows(&self, session_id: uuid::Uuid) -> Vec<(String, String)> {
+        let retries = self.pool.retries_of(session_id);
+        let others = (self.pool.all_sessions().iter())
+            .filter(|s| s.id != session_id && !s.status.is_terminal())
+            .filter(|s| !retries.contains(&s.id))
+            .count();
+        let mut rows = Vec::new();
+        match retries.len() {
+            0 => {}
+            1 => rows.push(("gone".into(), "1 retry: it stops with this session".into())),
+            n => rows.push((
+                "gone".into(),
+                format!("{n} retries: they stop with this session"),
+            )),
+        }
+        let other = match others {
+            0 => "no other session is running".to_string(),
+            1 => "1 other session keeps running".to_string(),
+            n => format!("{n} other sessions keep running"),
+        };
+        rows.push(("other".into(), other));
+        rows
+    }
 }

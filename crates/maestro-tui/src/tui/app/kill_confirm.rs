@@ -90,17 +90,6 @@ impl App {
         let token = session
             .and_then(|s| s.issue_number)
             .map_or(short, |n| n.to_string());
-        let others = self
-            .pool
-            .all_sessions()
-            .iter()
-            .filter(|s| s.id != session_id && !s.status.is_terminal())
-            .count();
-        let other = match others {
-            0 => "no other session is running".to_string(),
-            1 => "1 other session keeps running".to_string(),
-            n => format!("{n} other sessions keep running"),
-        };
         // #1514: a queued session has no agent yet; `⏎` takes it out of
         // the queue (`pool.kill_session` → `dequeue`).
         let queued = self.place_of(session_id) == Some(Place::Queued);
@@ -125,7 +114,7 @@ impl App {
             let text = "its PR retry: no PR is opened";
             rows.push(("gone".into(), text.into()));
         }
-        rows.push(("other".into(), other));
+        rows.extend(self.kill_other_rows(session_id));
         TypedConfirm::new(title, token, action, rows)
     }
 
