@@ -10,6 +10,11 @@ mod cli_team;
 #[allow(unused_imports)]
 pub use cli_team::{TeamSubcommand, TeamTier};
 
+#[path = "cli_completions.rs"]
+mod cli_completions;
+#[allow(unused_imports)] // build.rs uses only completion_command
+pub use cli_completions::{cmd_completions, completion_command, generate_completions};
+
 /// Output format for sanitize reports (CLI-local, converted to sanitize::OutputFormat in `lib.rs`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
 pub enum SanitizeOutputFormat {
@@ -357,21 +362,6 @@ pub enum TurboQuantAction {
         #[arg(long, value_enum, default_value_t = BenchmarkOutputFormat::Text)]
         output: BenchmarkOutputFormat,
     },
-}
-
-#[allow(dead_code)]
-pub fn generate_completions<W: std::io::Write>(shell: Shell, out: &mut W) {
-    use clap::CommandFactory;
-    use clap_complete::generate;
-
-    let mut cmd = Cli::command();
-    generate(shell, &mut cmd, "maestro", out);
-}
-
-#[allow(dead_code)]
-pub fn cmd_completions(shell: Shell) -> anyhow::Result<()> {
-    generate_completions(shell, &mut std::io::stdout());
-    Ok(())
 }
 
 pub fn cmd_mangen(out_dir: &std::path::Path) -> anyhow::Result<()> {
