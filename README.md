@@ -10,6 +10,10 @@ Maestro is a Rust CLI/TUI execution engine. It turns well-specified GitHub issue
 
 It is opinionated where it counts: completion gates (`fmt` / `clippy` / tests) must pass before a PR opens, agents pause at the budget cap instead of being killed, and in the TUI every GitHub write waits for an armed Enter. Headless runs have no such pause today: with the default `auto_pr = true`, `maestro run --once` pushes, opens the PR and moves labels with no confirmation, and the opt-in `auto_merge` can merge without one.
 
+![maestro v0.34.0: three prompt sessions run side by side on the Dashboard, each in its own worktree](docs/assets/demo.gif)
+
+*v0.34.0 capture of the real binary with a scripted stand-in agent (`docs/assets/demo-agent.sh`), recorded by [`docs/assets/capture.sh`](docs/assets/capture.sh).*
+
 Status, plainly: **solo-maintained, pre-1.0, macOS / Linux / WSL**. The engine gates are still landing — see [Landing next](#landing-next). Give it issues that are worth an agent.
 
 Landing page: [carlosdanieldev.github.io/maestro](https://carlosdanieldev.github.io/maestro/) — static shell, no build step ([site source](https://github.com/CarlosDanielDev/maestro/tree/gh-pages)).
