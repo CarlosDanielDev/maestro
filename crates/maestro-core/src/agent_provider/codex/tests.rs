@@ -133,8 +133,10 @@ async fn run_streams_events_from_mock_codex_cli_and_records_process_context() {
             {
                 saw_message = true;
             }
-            AgentProviderEvent::Stream(StreamEvent::Error { message })
-                if message == "codex stderr line" =>
+            // #1754: stderr after a successful run is a warning, not an error.
+            AgentProviderEvent::Stream(StreamEvent::Warning { code, message })
+                if code == crate::agent_provider::STDERR_AFTER_RESULT_CODE
+                    && message == "codex stderr line" =>
             {
                 saw_stderr = true;
             }
@@ -196,13 +198,22 @@ async fn run_returns_session_error_on_nonzero_exit() {
         ]),
         None,
     );
-    let (tx, _rx) = mpsc::unbounded_channel();
+    let (tx, mut rx) = mpsc::unbounded_channel();
     let mut request = request();
     request.cwd = None;
     let err = provider
         .run(request, tx, CancellationToken::new())
         .await
         .expect_err("nonzero exit should fail");
+
+    // #1754: the stderr of a failed run stays an error, never a warning.
+    let mut stderr_as_error = false;
+    while let Ok(event) = rx.try_recv() {
+        if let AgentProviderEvent::Stream(StreamEvent::Error { message }) = event {
+            stderr_as_error |= message == "auth failed";
+        }
+    }
+    assert!(stderr_as_error, "stderr of a failed run is an Error event");
 
     assert!(
         err.to_string().contains("auth failed"),
