@@ -93,6 +93,7 @@ pub(super) fn enqueue_pending_completion(
         worktree_branch: Some(branch.to_string()),
         worktree_path: Some(worktree),
         is_ci_fix: false,
+        session_id: None,
     });
 }
 

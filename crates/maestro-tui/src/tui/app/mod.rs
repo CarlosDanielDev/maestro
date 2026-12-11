@@ -46,6 +46,7 @@ mod interaction_turn_tests;
 mod issue_completion;
 mod kill_confirm;
 pub(crate) mod mission;
+mod pipeline_marks;
 mod plugins;
 mod pr_retry;
 mod pushup_marker;

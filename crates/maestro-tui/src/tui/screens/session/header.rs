@@ -20,7 +20,14 @@ pub fn header(
     nerd_font: bool,
 ) -> Vec<Line<'static>> {
     let mut lines = session_header(s, now, theme, nerd_font);
-    let (stage, failed) = pipeline_stage(s.status);
-    lines.push(stepper(stage, failed, frame_width, width, theme));
+    let stage = pipeline_stage(s);
+    lines.push(stepper(
+        stage.current,
+        stage.failed,
+        &stage.skipped,
+        frame_width,
+        width,
+        theme,
+    ));
     lines
 }

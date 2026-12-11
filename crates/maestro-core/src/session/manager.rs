@@ -702,6 +702,8 @@ mod tests {
             branch: None,
             pr_number: None,
             pr_settled: false,
+            ci_passed: false,
+            pushed: false,
             transition_flash_remaining: 0,
             is_thinking: false,
             thinking_started_at: None,

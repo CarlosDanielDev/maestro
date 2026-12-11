@@ -165,6 +165,7 @@ impl App {
         let mut fix_requests: Vec<crate::provider::github::ci::CiFixRequest> = Vec::new();
         let mut detail_updates: Vec<(u64, Vec<CheckRun>)> = Vec::new();
         let mut merged: Vec<(u64, MergeResult)> = Vec::new();
+        let mut ci_passed: Vec<u64> = Vec::new();
 
         for (i, check) in self.ci_poller.pending_pr_checks.iter_mut().enumerate() {
             check.check_count += 1;
@@ -193,6 +194,7 @@ impl App {
                     }
                     Ok(CiStatus::Passed) => {
                         check.awaiting_fix_ci = false;
+                        ci_passed.push(check.pr_number); // #1757: the stepper's CI step
                         self.activity_log.push_simple(
                             format!("PR #{}", check.pr_number),
                             format!("CI passed after {} fix attempt(s)", check.fix_attempt),
@@ -216,6 +218,7 @@ impl App {
             let status = provider.ci_status_for_pr(check.pr_number).await;
             match status {
                 Ok(CiStatus::Passed) => {
+                    ci_passed.push(check.pr_number); // #1757: the stepper's CI step
                     self.activity_log.push_simple(
                         format!("PR #{}", check.pr_number),
                         "CI passed".into(),
@@ -368,6 +371,9 @@ impl App {
             self.ci_poller.ci_check_details.insert(pr_number, details);
         }
 
+        for pr_number in ci_passed {
+            self.set_ci_passed(pr_number, true);
+        }
         for (pr_number, result) in merged {
             self.ci_poller.run_ledgers.record_merge(pr_number, result);
         }

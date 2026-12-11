@@ -15,6 +15,7 @@ fn completion(issue_number: u64) -> PendingIssueCompletion {
         worktree_branch: Some(format!("maestro/issue-{issue_number}")),
         worktree_path: None,
         is_ci_fix: false,
+        session_id: None,
     }
 }
 

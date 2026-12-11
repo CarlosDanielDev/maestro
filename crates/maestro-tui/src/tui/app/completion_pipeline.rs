@@ -630,6 +630,10 @@ mod completion_job_race_tests;
 mod ledger_pr_settle_tests;
 
 #[cfg(test)]
+#[path = "pipeline_marks_tests.rs"]
+mod pipeline_marks_tests;
+
+#[cfg(test)]
 #[path = "gh_auth_tests.rs"]
 mod gh_auth_tests;
 

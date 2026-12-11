@@ -87,10 +87,12 @@ fn section(label: &str, theme: &Theme) -> Line<'static> {
 
 /// ` PIPELINE  ✓ run ─ ✗ gates ─ ○ push ─ ○ PR ─ ○ CI` through
 /// `ds::stepper` (#1274): a failed step is `✗` + error colour, never colour
-/// alone; a narrow terminal gets the `Step n/N` form.
+/// alone; a skipped step is `○` (#1757); a narrow terminal gets the
+/// `Step n/N` form.
 pub(crate) fn stepper(
     stage: usize,
     failed: Option<usize>,
+    skipped: &[usize],
     frame_width: u16,
     width: u16,
     theme: &Theme,
@@ -101,6 +103,7 @@ pub(crate) fn stepper(
         labels: &STEPS,
         current: stage,
         errors: &errors,
+        skipped,
     };
     let room = width.saturating_sub(label.len() as u16);
     let mut spans = vec![Span::styled(
@@ -184,10 +187,11 @@ fn session(
         lines.push(Line::from(Span::styled(format!(" {wt}"), muted(theme))));
         lines.push(Line::raw(""));
     }
-    let (stage, failed) = pipeline_stage(s.status);
+    let stage = pipeline_stage(s);
     lines.push(stepper(
-        stage,
-        failed,
+        stage.current,
+        stage.failed,
+        &stage.skipped,
         f.area().width,
         area.width.saturating_sub(2),
         theme,
@@ -313,6 +317,7 @@ fn pending(
     lines.push(stepper(
         3,
         Some(3),
+        &[],
         f.area().width,
         area.width.saturating_sub(2),
         theme,
