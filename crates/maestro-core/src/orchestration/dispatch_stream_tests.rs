@@ -266,28 +266,46 @@ fn mode_allowlist_is_not_overridden_by_agent_bypass() {
 #[test]
 fn fallback_never_yields_bypass() {
     let dir = tempfile::tempdir().unwrap();
-    // (agent kind, agent mode, inherited mode; None = refused)
+    // (agent kind, agent mode, outcome). `Inherit(None)` = nothing.
+    use Outcome::*;
     let table = [
-        ("claude", "bypassPermissions", Some("acceptEdits")),
-        ("claude", "yolo", Some("acceptEdits")),
-        ("claude", "dontAsk", Some("acceptEdits")),
-        ("claude", "auto", Some("acceptEdits")),
-        ("claude", "acceptEdits", Some("acceptEdits")),
-        ("claude", "plan", Some("plan")),
-        ("codex", "yolo", None),
-        ("codex", "bypassPermissions", None),
-        ("codex", "acceptEdits", Some("acceptEdits")),
-        ("qwen", "yolo", None),
-        ("qwen", "bypassPermissions", None),
-        ("qwen", "plan", None),
-        ("qwen", "acceptEdits", Some("acceptEdits")),
+        ("claude", "bypassPermissions", Inherit(Some("acceptEdits"))),
+        ("claude", "BypassPermissions", Inherit(Some("acceptEdits"))),
+        ("claude", "yolo", Inherit(Some("acceptEdits"))),
+        ("claude", "dontAsk", Inherit(Some("acceptEdits"))),
+        ("claude", "auto", Inherit(Some("acceptEdits"))),
+        ("claude", "acceptEdits", Inherit(Some("acceptEdits"))),
+        ("claude", " AcceptEdits ", Inherit(Some("acceptEdits"))),
+        ("claude", "plan", Inherit(Some("plan"))),
+        ("codex", "yolo", Refused),
+        ("codex", " Yolo ", Refused),
+        ("codex", "bypassPermissions", Refused),
+        ("codex", "acceptEdits", Inherit(Some("acceptEdits"))),
+        ("qwen", "yolo", Refused),
+        ("qwen", "YOLO", Refused),
+        ("qwen", "bypassPermissions", Refused),
+        ("qwen", "plan", Refused),
+        ("qwen", "some-new-mode", Refused),
+        ("qwen", "acceptEdits", Inherit(Some("acceptEdits"))),
+        // Spelled any way, the provider gets the exact value it maps.
+        ("qwen", " ACCEPTEDITS ", Inherit(Some("acceptEdits"))),
+        // opencode reads no permission mode: never refused, nothing inherited.
+        ("opencode", "yolo", Inherit(None)),
+        ("opencode", "bypassPermissions", Inherit(None)),
     ];
     for (kind, mode, want) in table {
         let config = agent_config(dir.path(), kind, mode);
         let got = with_agent_permissions(Some(&config), "a", vec![], None);
-        let got = got.ok().map(|(_, inherited)| inherited);
-        assert_eq!(got, want.map(|m| Some(m.to_string())), "{kind}/{mode}");
-        if let ("claude", Some(want)) = (kind, want) {
+        let got = match got {
+            Ok((_, inherited)) => Inherit(inherited.as_deref().map(str::to_owned)),
+            Err(_) => Refused,
+        };
+        let expected = match want {
+            Inherit(m) => Inherit(m.map(str::to_owned)),
+            Refused => Refused,
+        };
+        assert_eq!(got, expected, "{kind}/{mode:?}");
+        if let ("claude", Inherit(Some(want))) = (kind, want) {
             // The real argv builder carries exactly the inherited mode.
             let argv = dispatch_argv(&config, vec![], None);
             assert!(
@@ -296,6 +314,12 @@ fn fallback_never_yields_bypass() {
             );
         }
     }
+}
+
+#[derive(Debug, PartialEq)]
+enum Outcome<T> {
+    Inherit(Option<T>),
+    Refused,
 }
 
 /// One agent `a` of this kind, with this permission mode.
