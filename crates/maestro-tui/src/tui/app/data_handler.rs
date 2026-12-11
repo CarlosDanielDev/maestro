@@ -69,16 +69,21 @@ impl App {
     }
 
     /// Build a prompt from issue + optional custom instructions.
+    /// `interactive` picks the Chat notice (a human can answer) over the
+    /// unattended one (#1758).
     fn build_issue_prompt_with_custom(
         &self,
         gh_issue: &crate::provider::types::Issue,
         custom_prompt: &Option<String>,
+        interactive: bool,
     ) -> String {
-        let base = self
-            .config
-            .as_ref()
-            .map(|c| crate::prompts::PromptBuilder::build_issue_prompt(gh_issue, c))
-            .unwrap_or_else(|| gh_issue.unattended_prompt());
+        use crate::prompts::PromptBuilder;
+        let base = match (self.config.as_ref(), interactive) {
+            (Some(c), false) => PromptBuilder::build_issue_prompt(gh_issue, c),
+            (Some(c), true) => PromptBuilder::build_interaction_prompt(gh_issue, c),
+            (None, false) => gh_issue.unattended_prompt(),
+            (None, true) => gh_issue.interactive_prompt(),
+        };
         match custom_prompt {
             Some(cp) if !cp.trim().is_empty() => {
                 format!("{}\n\n## Additional Instructions\n\n{}", base, cp.trim())
@@ -111,7 +116,7 @@ impl App {
         let issue = self.lookup_issue(issue_number)?;
         let (_model, _mode, mode_config) =
             self.resolve_model_and_mode(&issue.labels, Some(&self.selected_agent_id()));
-        let body = self.build_issue_prompt_with_custom(issue, custom_prompt);
+        let body = self.build_issue_prompt_with_custom(issue, custom_prompt, true);
         Some(match self.pool.interaction_appendix(mode_config.as_ref()) {
             Some(appendix) => format!("{body}\n\n{appendix}"),
             None => body,
@@ -256,7 +261,7 @@ impl App {
                 let agent_id = agent_id.unwrap_or_else(|| self.selected_agent_id());
                 let (model, issue_mode, mode_config) =
                     self.resolve_model_and_mode(&gh_issue.labels, Some(&agent_id));
-                let prompt = self.build_issue_prompt_with_custom(&gh_issue, &custom_prompt);
+                let prompt = self.build_issue_prompt_with_custom(&gh_issue, &custom_prompt, false);
                 let user_text = crate::session::role::user_text_from_issue(
                     &gh_issue.title,
                     &gh_issue.body,
@@ -590,7 +595,8 @@ impl App {
                     if i > 0 {
                         combined_prompt.push_str("\n\n---\n\n");
                     }
-                    combined_prompt.push_str(&self.build_issue_prompt_with_custom(issue, &None));
+                    combined_prompt
+                        .push_str(&self.build_issue_prompt_with_custom(issue, &None, false));
                 }
                 if let Some(ref cp) = custom_prompt
                     && !cp.trim().is_empty()
@@ -1258,6 +1264,34 @@ mod tests {
             idx_guardrail > idx_body,
             "appendix must come after the issue prompt body"
         );
+    }
+
+    #[test]
+    fn build_interaction_launch_prompt_is_attended_without_config() {
+        let mut app = crate::tui::make_test_app("launch-prompt-attended");
+        app.state
+            .issue_cache
+            .insert(1758, issue_numbered(1758, "Title", "body"));
+        let p = app.build_interaction_launch_prompt(1758, &None).unwrap();
+        assert!(p.contains("You are running in interactive mode."));
+        assert!(!p.contains("unattended mode"));
+    }
+
+    #[test]
+    fn build_interaction_launch_prompt_is_attended_with_config() {
+        let mut app = crate::tui::make_test_app("launch-prompt-attended-cfg");
+        app.config = Some(
+            toml::from_str(
+                "[project]\nrepo = \"owner/repo\"\n[sessions]\n[budget]\n[github]\n[notifications]\n",
+            )
+            .expect("test config parse"),
+        );
+        app.state
+            .issue_cache
+            .insert(1758, issue_numbered(1758, "Title", "body"));
+        let p = app.build_interaction_launch_prompt(1758, &None).unwrap();
+        assert!(p.contains("You are running in interactive mode."));
+        assert!(!p.contains("unattended mode"));
     }
 
     #[test]
