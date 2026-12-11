@@ -209,6 +209,7 @@ impl App {
                                     worktree_branch: managed.branch_name.clone(),
                                     worktree_path: managed.worktree_path.clone(),
                                     is_ci_fix: managed.session.ci_fix_context.is_some(),
+                                    session_id: Some(managed.session.id),
                                 },
                             );
                         }
@@ -263,6 +264,7 @@ impl App {
                                     worktree_branch: managed.branch_name.clone(),
                                     worktree_path: managed.worktree_path.clone(),
                                     is_ci_fix: managed.session.ci_fix_context.is_some(),
+                                    session_id: Some(managed.session.id),
                                 },
                             );
                         }

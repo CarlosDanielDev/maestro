@@ -3,6 +3,7 @@
 //! between the look and the key does not move the target.
 
 use crate::provider::github::types::PendingPr;
+use crate::session::transition::TransitionReason;
 use crate::session::types::{Session, SessionStatus};
 
 /// A group header of the work list.
@@ -151,11 +152,24 @@ impl WorkList {
     }
 }
 
-/// (current step, failed step) on the `run ─ gates ─ push ─ PR ─ CI`
-/// stepper. Step 5 means every step is done.
-pub fn pipeline_stage(status: SessionStatus) -> (usize, Option<usize>) {
+/// Where a session stands on the `run ─ gates ─ push ─ PR ─ CI` stepper.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PipelineStage {
+    /// The step the status says the session is at; 5 means the flow is over.
+    pub current: usize,
+    pub failed: Option<usize>,
+    /// Steps before `current` with no evidence they ran and passed (#1757).
+    pub skipped: Vec<usize>,
+}
+
+/// The status gives the current and failed step; each step before it is
+/// done only when the session data says so (#1757): gates when the
+/// pipeline moved past them (`GatesPassed`, which ignores optional gates)
+/// or every result passed; push from `pushed` or the PR in work (a PR
+/// needs its branch pushed); PR from the PR in work; CI from `ci_passed`.
+pub fn pipeline_stage(s: &Session) -> PipelineStage {
     use SessionStatus::*;
-    match status {
+    let (current, failed) = match s.status {
         Queued | Spawning | Running | Retrying | Stalled | Paused | NeedsReview | Interactive => {
             (0, None)
         }
@@ -165,6 +179,19 @@ pub fn pipeline_stage(status: SessionStatus) -> (usize, Option<usize>) {
         CiFix | ConflictFix => (4, Some(4)),
         Completed => (5, None),
         Errored | Killed => (0, Some(0)),
+    };
+    let pr = s.pr_in_work().is_some();
+    let gates = s
+        .transition_history
+        .iter()
+        .any(|t| t.reason == TransitionReason::GatesPassed)
+        || (!s.gate_results.is_empty() && s.gate_results.iter().all(|g| g.passed));
+    let done = [true, gates, s.pushed || pr, pr, s.ci_passed];
+    let skipped = (0..current).filter(|&i| !done[i]).collect();
+    PipelineStage {
+        current,
+        failed,
+        skipped,
     }
 }
 

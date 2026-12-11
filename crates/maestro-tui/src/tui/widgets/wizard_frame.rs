@@ -159,6 +159,7 @@ impl WizardFrame {
             labels: header.steps,
             current: header.current,
             errors: header.errors,
+            skipped: &[],
         };
         let row = rects.stepper.width;
         let right = header

@@ -72,6 +72,11 @@ pub struct PendingIssueCompletion {
     pub worktree_branch: Option<String>,
     pub worktree_path: Option<PathBuf>,
     pub is_ci_fix: bool,
+    /// The session that finished (#1757), so the push mark lands on it and
+    /// not on another session of the issue. Not saved: a completion
+    /// restored after a restart has `None` and marks nothing.
+    #[serde(skip)]
+    pub session_id: Option<uuid::Uuid>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -522,6 +527,7 @@ mod tests {
             worktree_branch: Some("maestro/unified-42-99".into()),
             worktree_path: Some(std::path::PathBuf::from("/tmp/wt")),
             is_ci_fix: false,
+            session_id: None,
         });
 
         let json = serde_json::to_string(&state).unwrap();

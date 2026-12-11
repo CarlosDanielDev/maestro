@@ -469,6 +469,14 @@ pub struct Session {
     /// none will be made. The run ledger waits on it (#1370).
     #[serde(default)]
     pub pr_settled: bool,
+    /// CI passed on this session's PR (#1757). Set by the CI poller, which
+    /// drops the PR's checks once they pass; the pipeline stepper reads it.
+    #[serde(default)]
+    pub ci_passed: bool,
+    /// The completion pipeline pushed this session's branch (#1757). Set
+    /// on the session that pushed, by id; the pipeline stepper reads it.
+    #[serde(default)]
+    pub pushed: bool,
     /// User dismissed the hollow-completion recovery modal (`[s]` Skip or
     /// Esc) for this session. In-memory only — re-firing after a restart
     /// is acceptable. Prevents the completion pipeline from re-opening the
@@ -644,6 +652,8 @@ impl Session {
             branch: None,
             pr_number: None,
             pr_settled: false,
+            ci_passed: false,
+            pushed: false,
             hollow_dismissed: false,
             transition_flash_remaining: 0,
             is_thinking: false,
@@ -684,6 +694,15 @@ impl Session {
     /// Mirrors the activity-log cap but ×5 because one prompt can produce
     /// many tool calls and tool results (#868).
     pub const CALL_LOG_CAP: usize = 500;
+
+    /// The PR this session works on (#1757): the one it opened or linked,
+    /// or the one its CI / conflict fix targets.
+    pub fn pr_in_work(&self) -> Option<u64> {
+        self.pr_number
+            .or(self.pr_linked)
+            .or(self.ci_fix_context.as_ref().map(|c| c.pr_number))
+            .or(self.conflict_fix_context.as_ref().map(|c| c.pr_number))
+    }
 
     /// Bind the provider-side conversation id (#947). The id is later
     /// reused verbatim as a `--resume <id>` argv operand, so it must pass
@@ -1268,6 +1287,28 @@ mod tests {
         json.as_object_mut().unwrap().remove("session_mode");
         let s: Session = serde_json::from_value(json).unwrap();
         assert_eq!(s.session_mode, SessionMode::OneShot);
+    }
+
+    #[test]
+    fn ci_passed_deserializes_missing_as_false() {
+        // Pre-#1757 state files carry no `ci_passed` key.
+        let mut done = make_947_session();
+        done.ci_passed = true;
+        let mut json = serde_json::to_value(done).unwrap();
+        assert!(json.as_object_mut().unwrap().remove("ci_passed").is_some());
+        let s: Session = serde_json::from_value(json).unwrap();
+        assert!(!s.ci_passed);
+    }
+
+    #[test]
+    fn pushed_deserializes_missing_as_false() {
+        // Pre-#1757 state files carry no `pushed` key.
+        let mut done = make_947_session();
+        done.pushed = true;
+        let mut json = serde_json::to_value(done).unwrap();
+        assert!(json.as_object_mut().unwrap().remove("pushed").is_some());
+        let s: Session = serde_json::from_value(json).unwrap();
+        assert!(!s.pushed);
     }
 
     #[test]
