@@ -301,6 +301,20 @@ pub fn extract_session_id(line: &str) -> Option<String> {
     Some(id.to_string())
 }
 
+/// A `result` line the CLI marked as failed: `is_error: true` or an
+/// `error_*` subtype (#1754). [`parse_stream_line`] still turns it into
+/// `Completed`, so the headless transport asks this to tell a clean result
+/// from a failed one.
+pub fn is_error_result(line: &str) -> bool {
+    let Ok(v) = serde_json::from_str::<Value>(line.trim()) else {
+        return false;
+    };
+    v.get("is_error").and_then(|e| e.as_bool()) == Some(true)
+        || v.get("subtype")
+            .and_then(|s| s.as_str())
+            .is_some_and(|s| s.starts_with("error"))
+}
+
 /// Defense-in-depth allowlist for provider session ids: the id is reused
 /// verbatim as a `--resume <id>` argv operand AND as a transcript filename
 /// component (interactive transport, #749/#751), so reject anything outside

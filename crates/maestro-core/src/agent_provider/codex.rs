@@ -313,6 +313,7 @@ impl AgentProvider for CodexProvider {
             if !got_result {
                 super::send_no_result_completed(&stdout_events);
             }
+            got_result
         });
 
         let stderr_task = stderr.map(|stderr| {
@@ -343,17 +344,13 @@ impl AgentProvider for CodexProvider {
             status = child.wait() => status.map_err(|err| AgentError::Stream(err.to_string()))?,
         };
 
-        let _ = stdout_task.await;
+        let got_result = stdout_task.await.unwrap_or(false);
         let stderr_buf = match stderr_task {
             Some(task) => task.await.unwrap_or_default(),
             None => String::new(),
         };
 
-        if !stderr_buf.is_empty() {
-            let _ = events.send(AgentProviderEvent::Stream(StreamEvent::Error {
-                message: stderr_buf.clone(),
-            }));
-        }
+        super::send_stderr(&events, &stderr_buf, got_result && status.success());
 
         if !status.success() {
             return Err(AgentError::FailedStatus {

@@ -49,6 +49,37 @@ pub(crate) fn send_session_bound(
     ));
 }
 
+/// Warning code for stderr text a run wrote after a clean (non-error)
+/// result (#1754), e.g. a CLI notice about a model it does not know.
+pub const STDERR_AFTER_RESULT_CODE: &str = "stderr_after_result";
+
+/// Report a finished run's stderr (#1754). `succeeded` is true only when
+/// the run sent a result the CLI did not mark as an error and exited 0:
+/// then its stderr is a warning, still shown, but it must not turn the
+/// completed session into an error and a retry. Any other run's stderr is
+/// an error, as before.
+pub(crate) fn send_stderr(
+    events: &tokio::sync::mpsc::UnboundedSender<types::AgentProviderEvent>,
+    stderr: &str,
+    succeeded: bool,
+) {
+    use crate::session::types::StreamEvent;
+    if stderr.is_empty() {
+        return;
+    }
+    let event = if succeeded {
+        StreamEvent::Warning {
+            code: STDERR_AFTER_RESULT_CODE.to_string(),
+            message: stderr.to_string(),
+        }
+    } else {
+        StreamEvent::Error {
+            message: stderr.to_string(),
+        }
+    };
+    let _ = events.send(types::AgentProviderEvent::Stream(event));
+}
+
 /// Close a stream whose stdout ended without a result line (#1665): the
 /// [`crate::session::manager::TURN_NO_RESULT_CODE`] marker, then the
 /// synthetic `Completed { 0.0 }` the one-shot pipeline settles on. The
