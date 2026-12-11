@@ -25,6 +25,7 @@ fn main() {
     // Tell Cargo when to re-run this script.
     println!("cargo:rerun-if-changed=crates/maestro-cli/src/cli.rs");
     println!("cargo:rerun-if-changed=crates/maestro-cli/src/cli_completions.rs");
+    println!("cargo:rerun-if-changed=crates/maestro-cli/src/cli_team.rs");
     println!("cargo:rerun-if-changed=Cargo.toml");
 
     let out_dir =
