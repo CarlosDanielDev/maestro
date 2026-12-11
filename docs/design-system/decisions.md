@@ -22,6 +22,16 @@ first. One entry per decision.
 
 ---
 
+## 2026-12-11 — Chat first turns use `build_interaction_prompt`, not the proposed `build_issue_prompt_attended`
+
+- **What:** the attended prompt for Interactive first turns ships as `PromptBuilder::build_interaction_prompt` in `prompts.rs`. It ends with the interactive notice instead of the "unattended … Do NOT use AskUserQuestion" paragraph. The no-config fallback is `Issue::interactive_prompt`. Two paths use it: the Chat launch (`build_interaction_launch_prompt`) and a unified multi-issue launch in Chat mode (`UnifiedIssues` with `interaction = true`). One-shot runs keep `build_issue_prompt` and the unattended text.
+- **Why:** #1758. The name says which session it is for (Interaction), the same word the launch builder and `SessionMode::Interactive` use. Both builders share one private body (`issue_prompt_with_notice`), so only the closing notice differs.
+- **Section:** `§02.21` Interaction: chat with an agent, Implementation list (`prompts.rs` bullet).
+- **Rejected:** `build_issue_prompt_attended` (the target's proposed name: "attended" appears nowhere else in the code); a `bool` or mode enum on the public `build_issue_prompt` (every one-shot caller would have to pass it, and there are only two notices).
+- **Source:** #1758, PR #1819.
+
+---
+
 ## 2026-12-07 — Ctrl+L does not open the log drawer over the Activity pane screens
 
 - **What:** `log_drawer_shown` is false whenever the screen already draws the Activity pane (Home/Dashboard), and `Ctrl+L` there raises an Info toast (`Activity log is already on screen`) instead of opening a second log box.

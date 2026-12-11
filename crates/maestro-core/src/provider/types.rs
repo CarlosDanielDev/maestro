@@ -187,7 +187,8 @@ impl Issue {
     /// a human is at the terminal and can answer questions.
     pub fn interactive_prompt(&self) -> String {
         format!(
-            "Work on GitHub issue #{}.\n\nTitle: {}\n\nDescription:\n{}\n\n{}",
+            "Work on GitHub issue #{}.\n\nTitle: {}\n\nDescription:\n{}\n\n{} \
+             Read relevant source files first, then implement the required changes.",
             self.number,
             self.title,
             self.body,

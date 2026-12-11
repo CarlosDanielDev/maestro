@@ -595,8 +595,9 @@ impl App {
                     if i > 0 {
                         combined_prompt.push_str("\n\n---\n\n");
                     }
+                    // Chat mode (flags.1) gets the interactive notice (#1758).
                     combined_prompt
-                        .push_str(&self.build_issue_prompt_with_custom(issue, &None, false));
+                        .push_str(&self.build_issue_prompt_with_custom(issue, &None, flags.1));
                 }
                 if let Some(ref cp) = custom_prompt
                     && !cp.trim().is_empty()
@@ -1292,6 +1293,49 @@ mod tests {
         let p = app.build_interaction_launch_prompt(1758, &None).unwrap();
         assert!(p.contains("You are running in interactive mode."));
         assert!(!p.contains("unattended mode"));
+    }
+
+    #[test]
+    fn issue_event_one_shot_prompt_stays_unattended() {
+        let mut app = crate::tui::make_test_app("issue-event-unattended");
+        app.handle_data_event(TuiDataEvent::Issue(Ok(issue_with_labels(&[])), None, None));
+        let prompt = &app.pending_session_launches[0].prompt;
+        assert!(prompt.contains("unattended mode"));
+        assert!(!prompt.contains("interactive mode"));
+    }
+
+    fn unified_prompt(app_name: &str, interaction: bool) -> String {
+        let mut app = crate::tui::make_test_app(app_name);
+        app.handle_data_event(TuiDataEvent::UnifiedIssues(
+            Ok(vec![
+                issue_numbered(10, "A", "a"),
+                issue_numbered(11, "B", "b"),
+            ]),
+            None,
+            None,
+            (true, interaction),
+            vec![],
+        ));
+        app.pending_session_launches[0].prompt.clone()
+    }
+
+    #[test]
+    fn unified_one_shot_prompt_stays_unattended() {
+        let prompt = unified_prompt("unified-unattended", false);
+        assert_eq!(prompt.matches("unattended mode").count(), 2);
+        assert!(!prompt.contains("interactive mode"));
+    }
+
+    #[test]
+    fn unified_chat_prompt_is_attended() {
+        let prompt = unified_prompt("unified-attended", true);
+        assert!(!prompt.contains("unattended mode"));
+        assert_eq!(
+            prompt
+                .matches("You are running in interactive mode.")
+                .count(),
+            2
+        );
     }
 
     #[test]
