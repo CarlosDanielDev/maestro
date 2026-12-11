@@ -128,13 +128,19 @@ fn retrying_pair(app: &mut App) -> (uuid::Uuid, uuid::Uuid) {
 async fn killed_session_inflight_completion_job_does_not_push() {
     let wt = tempfile::tempdir().unwrap();
     let (mut app, amends, commits, github) = app_with_slow_gate(wt.path());
-    let (parent, _child) = retrying_pair(&mut app);
+    let (parent, child) = retrying_pair(&mut app);
     complete(&mut app, 18, parent, wt.path());
+    complete(&mut app, 18, child, wt.path());
 
     app.check_completions().await.unwrap();
     assert_eq!(app.completions_in_flight.len(), 1, "the job is running");
     wait_for_gate(wt.path()).await;
+    // Kill the parent: its retry stops with it, and so does its job.
     app.kill_selected_session(parent).await;
+    for _ in 0..2 {
+        drive_until_applied(&mut app).await;
+        app.check_completions().await.unwrap();
+    }
     drive_until_applied(&mut app).await;
 
     assert_eq!(
@@ -164,7 +170,8 @@ async fn kill_during_labels_opens_no_pr() {
         assert!(Instant::now() < deadline, "the job never pushed");
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
-    // The push is done and the slow label call runs: Kill now.
+    // Past the push: the job now waits on the slow label call. Kill now.
+    tokio::time::sleep(Duration::from_millis(200)).await;
     app.kill_selected_session(parent).await;
     drive_until_applied(&mut app).await;
 
@@ -228,5 +235,71 @@ async fn completion_job_without_kill_still_pushes() {
         github.create_pr_calls().len(),
         1,
         "the PR is still opened: {log:?}"
+    );
+}
+
+/// A unified #18 + #14 completion of the parent: the Kill lands after the
+/// push, while the first label call (on #18) is held. #14 gets no label
+/// write, no PR is opened, and the parent is not marked pushed.
+#[tokio::test]
+async fn kill_after_push_before_pr_makes_no_pr_or_label_writes() {
+    let wt = tempfile::tempdir().unwrap();
+    let (mut app, amends, commits, _) = app_with_slow_gate(wt.path());
+    let github = serving_issue_18(MockGitHubClient::new().with_add_label_delay(1));
+    app.github_client = Some(Arc::new(github.clone()));
+    let (parent, _child) = retrying_pair(&mut app);
+    complete(&mut app, 18, parent, wt.path());
+    app.pending_issue_completions[0].issue_numbers = vec![18, 14];
+
+    app.check_completions().await.unwrap();
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while pushes(&amends, &commits) == 0 {
+        assert!(Instant::now() < deadline, "the job never pushed");
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    // Past the push: the job now waits on #18's first label call.
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    app.kill_selected_session(parent).await;
+    drive_until_applied(&mut app).await;
+
+    let on_14 = (github
+        .add_label_calls()
+        .iter()
+        .chain(&github.remove_label_calls()))
+    .filter(|(issue, _)| *issue == 14)
+    .count();
+    assert_eq!(on_14, 0, "no label write after the Kill");
+    assert!(github.create_pr_calls().is_empty(), "no PR after the Kill");
+    assert!(
+        !app.pool.get_session(parent).is_some_and(|s| s.pushed),
+        "a stopped job marks nothing pushed"
+    );
+}
+
+/// A Kill stops only the sessions it ended: another live #18 session
+/// (not a retry of the killed one) still completes and pushes.
+#[tokio::test]
+async fn kill_leaves_other_sessions_of_the_issue_alone() {
+    use SessionStatus::{Running, Spawning};
+    let wt = tempfile::tempdir().unwrap();
+    let (mut app, amends, commits, _) = app_with_slow_gate(wt.path());
+    let killed = active(&mut app, 18, &[Spawning, Running]);
+    let other = active(&mut app, 18, &[Spawning, Running]);
+    complete(&mut app, 18, other, wt.path());
+
+    app.kill_selected_session(killed).await;
+    assert!(
+        app.pool
+            .get_session(other)
+            .is_some_and(|s| !s.status.is_terminal()),
+        "the Kill did not stop the other session"
+    );
+    app.check_completions().await.unwrap();
+    drive_until_applied(&mut app).await;
+
+    assert_eq!(
+        pushes(&amends, &commits),
+        1,
+        "the other session still pushes"
     );
 }

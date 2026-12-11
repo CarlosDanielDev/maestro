@@ -59,7 +59,11 @@ impl App {
                     LogLevel::Error,
                 );
             }
-            PrPhaseOutcome::SkippedNotSuccess | PrPhaseOutcome::AlreadyAttempted => {}
+            // #1816: the completion job turns `Killed` into its own
+            // killed outcome; nothing to apply here.
+            PrPhaseOutcome::SkippedNotSuccess
+            | PrPhaseOutcome::AlreadyAttempted
+            | PrPhaseOutcome::Killed => {}
             PrPhaseOutcome::AuthSkippedNoBranch => {
                 self.log_gh_auth_skip(ctx.issue_number, "PR creation");
             }
