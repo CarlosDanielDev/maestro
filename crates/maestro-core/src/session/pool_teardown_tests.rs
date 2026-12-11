@@ -309,13 +309,26 @@ fn retrying_parent_with_running_child(repo: &Path, issue: u64) -> (SessionPool, 
     (pool, id, child_id)
 }
 
+/// #1753: a confirmed Kill leaves no retry working on the issue, in both
+/// orders. Kill first: the killed session is never retried and no new
+/// session appears. Retry first (it started before the Kill landed): the
+/// Kill stops that retry too. Its record stays, `Killed`.
 #[tokio::test]
 async fn kill_confirmed_does_not_retry() {
     let repo = repo();
-    let (mut pool, id, _child) = retrying_parent_with_running_child(repo.path(), 1753);
+    let policy = crate::session::retry::RetryPolicy::new(3, 0, Default::default());
 
+    let (mut pool, id, _) = running_in(repo.path(), 1752);
     assert!(pool.kill_session(id).await.expect("kill"), "the kill lands");
+    let killed = pool.get_session(id).expect("killed record");
+    assert!(
+        !policy.should_retry(killed),
+        "a killed session is never retried"
+    );
+    assert_eq!(pool.all_sessions().len(), 1, "no retry session appears");
 
+    let (mut pool, id, child) = retrying_parent_with_running_child(repo.path(), 1753);
+    assert!(pool.kill_session(id).await.expect("kill"), "the kill lands");
     let live: Vec<_> = (pool.all_sessions().into_iter())
         .filter(|s| s.issue_number == Some(1753) && !s.status.is_terminal())
         .map(|s| s.status)
@@ -323,6 +336,12 @@ async fn kill_confirmed_does_not_retry() {
     assert!(
         live.is_empty(),
         "no session works on #1753 after Kill: {live:?}"
+    );
+    let child = pool.get_session(child).expect("the retry record stays");
+    assert_eq!(child.status, SessionStatus::Killed, "the retry is stopped");
+    assert!(
+        !policy.should_retry(child),
+        "the stopped retry is not retried"
     );
 }
 

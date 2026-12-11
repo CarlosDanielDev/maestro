@@ -169,9 +169,15 @@ async fn queue_continues_after_kill() {
     let mut app = ledger_app(&[18, 14], &path);
     let parent = active(&mut app, 18, &[Spawning, Running, Errored, Retrying]);
     let child = active(&mut app, 18, &[Spawning, Running]);
+    app.pool.get_active_mut(child).unwrap().session.retry_count = 1;
     app.queue_executor.as_mut().unwrap().set_session_id(child);
 
     app.kill_selected_session(parent).await;
+    assert!(
+        (app.activity_log.entries().iter())
+            .any(|e| e.message == "Retry 1 stopped with the killed session"),
+        "the stopped retry is named on screen"
+    );
     for id in [parent, child] {
         if app
             .pool
@@ -220,4 +226,62 @@ fn queue_failure_without_kill_still_asks() {
     );
     let lines = ledger(&path);
     assert!(!lines.iter().any(|l| l["issue"] == 14), "#14 waits");
+}
+
+/// #1753: finalize the running #18, stopped without a user Kill (a
+/// `Retrying` one ends `Killed` here, as the sweep does), then settle it.
+/// Returns the executor phase.
+fn settle_after(app: &mut App, id: uuid::Uuid) -> crate::work::executor::ExecutorPhase {
+    app.pool.finalize(id);
+    app.queue_executor.as_mut().unwrap().set_session_id(id);
+    app.settle_queue_item();
+    app.queue_executor.as_ref().unwrap().phase()
+}
+
+fn asks() -> crate::work::executor::ExecutorPhase {
+    crate::work::executor::ExecutorPhase::AwaitingDecision { failed_index: 0 }
+}
+
+/// #1753: only a user's Kill skips. The file-conflict policy's kill still
+/// asks retry / skip / abort.
+#[test]
+fn queue_conflict_kill_still_asks() {
+    use crate::session::transition::TransitionReason as R;
+    use SessionStatus::{Killed, Running, Spawning};
+    let dir = tempfile::tempdir().expect("tempdir");
+    let mut app = ledger_app(&[18, 14], &dir.path().join("run.jsonl"));
+    let id = active(&mut app, 18, &[Spawning, Running]);
+    let s = &mut app.pool.get_active_mut(id).unwrap().session;
+    s.transition_to(Killed, R::ConflictPolicy).expect("kill");
+
+    assert_eq!(settle_after(&mut app, id), asks());
+}
+
+/// #1753: a `Retrying` parent ended by its own finalize (no user Kill)
+/// still asks.
+#[test]
+fn queue_retrying_parent_finalize_still_asks() {
+    use SessionStatus::{Errored, Retrying, Running, Spawning};
+    let dir = tempfile::tempdir().expect("tempdir");
+    let mut app = ledger_app(&[18, 14], &dir.path().join("run.jsonl"));
+    let id = active(&mut app, 18, &[Spawning, Running, Errored, Retrying]);
+
+    assert_eq!(settle_after(&mut app, id), asks());
+}
+
+/// #1753: `n` at the pre-spawn budget gate drops the session; the queue
+/// still asks.
+#[tokio::test]
+async fn queue_budget_gate_drop_still_asks() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let mut app = ledger_app(&[18, 14], &dir.path().join("run.jsonl"));
+    let id = active(&mut app, 18, &[]);
+    app.resolve_budget_prespawn('n', id).await;
+    assert_eq!(
+        app.pool.get_session(id).map(|s| s.status),
+        Some(SessionStatus::Killed),
+        "`n` drops it"
+    );
+
+    assert_eq!(settle_after(&mut app, id), asks());
 }

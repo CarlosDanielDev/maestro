@@ -165,6 +165,11 @@ impl App {
         let needs_pr_issue = (self.pool.get_session(session_id))
             .filter(|s| s.status == crate::session::types::SessionStatus::NeedsPr)
             .and_then(|s| s.issue_number);
+        // #1753: the retries this Kill stops with it, named on screen.
+        let retries: Vec<(String, u32)> = (self.pool.retries_of(session_id).into_iter())
+            .filter_map(|id| self.pool.get_session(id))
+            .map(|s| (session_label(s), s.retry_count))
+            .collect();
         // #1556: a queued session leaves the queue the way its dialog said.
         let killed = match self.dequeue_as_shown(session_id) {
             Some(done) => Ok(done),
@@ -180,6 +185,11 @@ impl App {
                     "Session killed by user".into(),
                     LogLevel::Warn,
                 );
+                for (retry_label, n) in retries {
+                    let text = format!("Retry {n} stopped with the killed session");
+                    self.activity_log
+                        .push_simple(retry_label, text, LogLevel::Warn);
+                }
                 self.sync_state();
             }
             Ok(false) => {

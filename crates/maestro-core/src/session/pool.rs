@@ -899,39 +899,54 @@ impl SessionPool {
     /// Kill a single session by ID: an active one is stopped, a queued one
     /// leaves the queue ([`Self::dequeue`], #1514).
     pub async fn kill_session(&mut self, session_id: Uuid) -> anyhow::Result<bool> {
+        self.kill_session_for(session_id, TransitionReason::UserKill)
+            .await
+    }
+
+    /// [`Self::kill_session`], recording `reason` on the transition, so a
+    /// later reader can tell a user's Kill from another stop (#1753).
+    pub async fn kill_session_for(
+        &mut self,
+        session_id: Uuid,
+        reason: TransitionReason,
+    ) -> anyhow::Result<bool> {
+        // #1753: a `Retrying` session already started its retry. The Kill
+        // stops the work on the issue, so that retry is stopped too.
+        let retries = self.retries_of(session_id);
         let Some(managed) = self.active.iter_mut().find(|m| m.session.id == session_id) else {
             return Ok(self.dequeue(session_id));
         };
-        // #1753: a `Retrying` session already started its retry. The Kill
-        // stops the work on the issue, so that retry is stopped too.
-        let retry_slug = (managed.session.status == SessionStatus::Retrying)
-            .then(|| session_slug(&managed.session));
-        managed.kill().await?;
-        if let Some(slug) = retry_slug {
-            self.kill_retries_of(session_id, &slug).await;
+        managed.kill_for(reason).await?;
+        for id in retries {
+            match self.active.iter_mut().find(|m| m.session.id == id) {
+                Some(retry) => {
+                    let _ = retry.kill_for(reason).await;
+                }
+                None => {
+                    self.dequeue(id);
+                }
+            }
         }
         Ok(true)
     }
 
-    /// #1753: kill every other active session on `slug` and take every
-    /// queued one out of the queue: the retries of the killed `parent`.
-    async fn kill_retries_of(&mut self, parent: Uuid, slug: &str) {
-        for managed in self.active.iter_mut() {
-            let session = &managed.session;
-            if session.id != parent
-                && !session.status.is_terminal()
-                && session_slug(session) == slug
-            {
-                let _ = managed.kill().await;
-            }
-        }
-        let queued: Vec<Uuid> = (self.queue.iter())
+    /// #1753: the retries of an active `Retrying` session: every other
+    /// active, not ended session on its slug, then every queued one. Empty
+    /// for any other session.
+    pub fn retries_of(&self, session_id: Uuid) -> Vec<Uuid> {
+        let Some(parent) = (self.active.iter())
+            .map(|m| &m.session)
+            .find(|s| s.id == session_id && s.status == SessionStatus::Retrying)
+        else {
+            return Vec::new();
+        };
+        let slug = session_slug(parent);
+        let active = (self.active.iter().map(|m| &m.session))
+            .filter(|s| s.id != session_id && !s.status.is_terminal());
+        (active.chain(self.queue.iter()))
             .filter(|s| session_slug(s) == slug)
             .map(|s| s.id)
-            .collect();
-        for id in queued {
-            self.dequeue(id);
-        }
+            .collect()
     }
 
     /// #1514: take a queued session out of the queue as a `Killed` record.
