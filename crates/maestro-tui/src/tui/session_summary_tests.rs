@@ -165,3 +165,19 @@ fn run_summary_unpriced_session_shows_unknown_cost() {
     assert!(!screen.contains("Total Cost: $0.00"), "{screen}");
     assert!(!screen.contains("#1755  $0.00"), "{screen}");
 }
+
+#[test]
+fn run_summary_sub_cent_costs_use_ds_money() {
+    // #1755: `<$0.01` under a cent, like every other TUI dollar.
+    let line = completed_line(1755, 0.004, "1m", "");
+    let summary = CompletionSummaryData {
+        session_count: 1,
+        total_cost_usd: 0.004,
+        sessions: vec![line],
+        suggestions: vec![],
+        selected_suggestion: 0,
+    };
+    let screen = render_completion(summary);
+    assert!(screen.contains("Total Cost: <$0.01"), "{screen}");
+    assert!(screen.contains("#1755  <$0.01"), "{screen}");
+}

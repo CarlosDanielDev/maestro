@@ -89,7 +89,7 @@ fn draw_session_footer(
     let footer = Line::from(vec![
         Span::styled(" Cost: ", Style::default().fg(theme.text_secondary)),
         Span::styled(
-            session.cost_display(),
+            crate::tui::ds::money::money(crate::tui::screens::dashboard::session_cost(session)),
             Style::default().fg(theme.accent_warning),
         ),
         Span::raw("  "),

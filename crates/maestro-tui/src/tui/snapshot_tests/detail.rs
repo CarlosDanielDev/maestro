@@ -140,3 +140,20 @@ fn detail_view_unpriced_session_shows_unknown_cost() {
     assert!(out.contains("$?"), "{out}");
     assert!(!out.contains("$0.00"), "{out}");
 }
+
+#[test]
+fn detail_view_sub_cent_cost_uses_ds_money() {
+    // #1755: the TUI's one money formatter, `<$0.01` under a cent.
+    let mut terminal = test_terminal();
+    let theme = Theme::dark();
+    let mut session = make_session(SessionStatus::Running, Some(42));
+    session.cost_usd = 0.004;
+    let tracker = ProgressTracker::new();
+    terminal
+        .draw(|f| {
+            draw_detail_with_claims(f, &session, &tracker, None, f.area(), &theme);
+        })
+        .unwrap();
+    let out = format!("{}", terminal.backend());
+    assert!(out.contains("<$0.01"), "{out}");
+}

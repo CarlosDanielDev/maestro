@@ -145,7 +145,7 @@ fn draw_detail_header(
         ),
         Span::raw("  "),
         Span::styled(
-            session.cost_display(),
+            crate::tui::ds::money::money(crate::tui::screens::dashboard::session_cost(session)),
             Style::default().fg(theme.accent_warning),
         ),
         Span::raw("  "),

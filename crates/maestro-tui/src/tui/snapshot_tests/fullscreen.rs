@@ -142,3 +142,28 @@ fn fullscreen_footer_unpriced_session_shows_unknown_cost() {
     assert!(out.contains("Cost: $?"), "{out}");
     assert!(!out.contains("$0.00"), "{out}");
 }
+
+#[test]
+fn fullscreen_footer_sub_cent_cost_uses_ds_money() {
+    // #1755: the TUI's one money formatter, `<$0.01` under a cent.
+    let mut terminal = test_terminal();
+    let theme = Theme::dark();
+    let mut session = make_session(SessionStatus::Running, Some(99));
+    session.cost_usd = 0.004;
+    let tracker = ProgressTracker::new();
+    terminal
+        .draw(|f| {
+            draw_fullscreen(
+                f,
+                &session,
+                &tracker,
+                f.area(),
+                &theme,
+                0,
+                &mut Default::default(),
+            );
+        })
+        .unwrap();
+    let out = format!("{}", terminal.backend());
+    assert!(out.contains("Cost: <$0.01"), "{out}");
+}

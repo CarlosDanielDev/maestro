@@ -3,7 +3,7 @@ source: crates/maestro-tui/src/tui/snapshot_tests/usage.rs
 assertion_line: 274
 expression: "draw(&mut app, 160, 40).backend()"
 ---
-" MAESTRO  0.34.0 │ ● 2 run ◐ 0 wait ✗ 1 fail │ $6.42 spent │ TQ:OFF                                                                                             "
+" MAESTRO  0.34.0 │ ● 2 run ◐ 0 wait ✗ 1 fail │ $6.42 + $? spent │ TQ:OFF                                                                                        "
 "  1 Home   2 Dashboard   3 Issues   4 Milestones   5 Roadmap   6 Stats   7 PRD                                                                           ? help "
 " o Ops   c Cost   t Tokens  g Deps                                                                                                   this run · since 10:00 UTC "
 "┌──────────────[ Spent ]───────────────┐┌───────────────[ Rate ]───────────────┐┌──────────────[ To cap ]──────────────┐┌─────────────[ Sessions ]─────────────┐"

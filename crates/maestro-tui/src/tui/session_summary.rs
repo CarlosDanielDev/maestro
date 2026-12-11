@@ -1,6 +1,6 @@
-use crate::session::cost_total::total_cost_display;
 use crate::tui::agent_badge::agent_label;
 use crate::tui::app::types::{CompletionSummaryData, SessionSummaryState};
+use crate::tui::ds::money::{money, money_total};
 use crate::tui::icons::{self, IconId};
 use crate::tui::theme::Theme;
 use ratatui::{
@@ -91,7 +91,7 @@ pub fn draw_session_summary(
             Span::styled(sl.label.clone(), Style::default().fg(theme.text_primary)),
             Span::raw("  "),
             Span::styled(
-                total_cost_display(sl.cost_usd, usize::from(sl.cost_unknown)),
+                money((!sl.cost_unknown).then_some(sl.cost_usd)),
                 Style::default().fg(theme.accent_warning),
             ),
             Span::raw("  "),
@@ -169,7 +169,7 @@ pub fn draw_session_summary(
 /// `$1.23`, `$?` or `$1.23 + $?` when some line is unpriced (#1755).
 fn summary_total_cost(summary: &CompletionSummaryData) -> String {
     let unpriced = summary.sessions.iter().filter(|s| s.cost_unknown).count();
-    total_cost_display(summary.total_cost_usd, unpriced)
+    money_total(summary.total_cost_usd, unpriced)
 }
 
 fn session_count_label(count: usize) -> String {

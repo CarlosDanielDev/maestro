@@ -15,6 +15,7 @@ fn full_model() -> StatusModel {
             total: 5,
         },
         spent: 12.4,
+        unpriced: 0,
         cap: Some(50.0),
         quota: vec!["claude 42% ↻45m →".to_string()],
         turboquant: true,
