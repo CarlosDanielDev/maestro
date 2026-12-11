@@ -77,6 +77,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Headless Claude tool results are parsed** from `type:user` stream-json lines. (#1668)
 - **The updater smoke test retries** on `ETXTBSY` (Text file busy). (#1720)
 - Smaller screen fixes: Help scroll stops at the end and a scoped no-match message shows; the Budget box hides its header when no row fits; Stats names a key it really handles; the Landing link chart shows "not measured" instead of formula numbers; Fullscreen and the Agent graph have their own keys, so `k` never opens Kill there; Milestones, Milestone Health and the run plan read a `## Blocked By` section the same way. (#1417, #1420, #1574, #1582, #1624, #1646, #1733, #1734, #1741)
+- **A confirmed Kill in a queue run stops the running retry too.** A live retry keeps its worktree, and the queue moves on to the next issue and writes `run_end`. Only a user Kill skips the item; automatic stops still ask retry, skip or abort. The Kill dialog says when a retry stops with the session. (#1808)
+- **Stderr after a successful result is a warning.** A completed team-run session with exit 0 is no longer marked failed and retried (claude, codex, qwen, opencode). (#1809)
+- **Claude costs use the current Anthropic prices, picked by model version.** Opus 5.5 is $4 / $20, Sonnet 5.5 is $2 / $10 and Haiku 5.5 is $0.10 / $0.50 per MTok. Newer or unversioned ids use the current price, not the old Opus 4 price. (#1818)
+- **Chat → PR sessions tell the agent a human is at the terminal,** not "unattended mode". Autonomous runs keep the unattended notice. (#1819)
+- **The Dashboard pipeline marks gates, push, PR and CI done only when the session proves them.** A prompt session no longer shows all green, and the 80-column view no longer shows "Step 6/5". (#1828)
+- **Cost on a model maestro has no price for shows `$?`, not `$0.00`.** A mix of known and unknown shows `$X.XX + $?`. This covers `maestro status`, `maestro cost`, the run summary and the TUI. (#1830)
 
 ### Security
 - **Bypass is never shipped or enabled by accident.** `maestro.toml` no longer ships bypass; a config or CLI bypass asks for a typed CONFIRM; a Settings save never turns bypass on; the bypass chip shows on every bypass path. (#1391, #1393, #1407, #1416)
