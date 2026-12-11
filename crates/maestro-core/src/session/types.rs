@@ -1276,6 +1276,17 @@ mod tests {
     }
 
     #[test]
+    fn ci_passed_deserializes_missing_as_false() {
+        // Pre-#1757 state files carry no `ci_passed` key.
+        let mut done = make_947_session();
+        done.ci_passed = true;
+        let mut json = serde_json::to_value(done).unwrap();
+        assert!(json.as_object_mut().unwrap().remove("ci_passed").is_some());
+        let s: Session = serde_json::from_value(json).unwrap();
+        assert!(!s.ci_passed);
+    }
+
+    #[test]
     fn agent_session_id_defaults_to_none() {
         assert!(make_947_session().agent_session_id.is_none());
     }
