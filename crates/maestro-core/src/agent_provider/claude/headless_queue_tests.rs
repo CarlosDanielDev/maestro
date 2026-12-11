@@ -108,3 +108,98 @@ async fn interaction_queue_kept_after_crash_headless_marks_no_result() {
     );
     let _ = run.await;
 }
+
+/// Run the stub to its end; every stream event it sent, in order (#1754).
+async fn run_to_end(binary: String) -> (bool, Vec<StreamEvent>) {
+    let (tx, mut rx) = mpsc::unbounded_channel();
+    let ok = super::headless::run(&binary, "claude", request(), tx, CancellationToken::new())
+        .await
+        .is_ok();
+    let mut events = Vec::new();
+    while let Ok(event) = rx.try_recv() {
+        if let AgentProviderEvent::Stream(event) = event {
+            events.push(event);
+        }
+    }
+    (ok, events)
+}
+
+/// Feed `events` to a gated one-shot session; the status it ends on.
+fn settle(events: &[StreamEvent]) -> crate::session::types::SessionStatus {
+    use crate::session::manager::ManagedSession;
+    use crate::session::types::{Session, SessionStatus};
+    let mut session = Session::new(
+        "p".into(),
+        "m".into(),
+        "orchestrator".into(),
+        Some(19),
+        None,
+    );
+    session.status = SessionStatus::Running;
+    session.gates_pending = true;
+    let mut managed = ManagedSession::with_worktree(
+        session,
+        Some("/tmp/wt-1754".into()),
+        Some("maestro/issue-19".into()),
+        None,
+    );
+    for event in events {
+        managed.handle_event(event);
+    }
+    managed.session.status
+}
+
+const UNRECOGNIZED: &str = r#"[claude-code:unrecognized_model] {"model":"glm-4.5-air"}"#;
+
+#[tokio::test]
+async fn stderr_after_completed_result_is_not_an_error() {
+    use crate::session::types::SessionStatus;
+    let dir = tempfile::tempdir().unwrap();
+    let result = format!(
+        r#"echo '{{"type":"result","subtype":"success","result":"ok","session_id":"{ID}","cost_usd":0.01}}'"#
+    );
+    let binary = stub(
+        dir.path(),
+        &format!("{}\n{result}\necho '{UNRECOGNIZED}' >&2\n", init_line()),
+    );
+
+    let (ok, events) = run_to_end(binary).await;
+    assert!(ok, "a successful run stays Ok");
+    assert!(
+        !events
+            .iter()
+            .any(|e| matches!(e, StreamEvent::Error { .. })),
+        "stderr after a result is no error: {events:?}"
+    );
+    assert!(
+        events.iter().any(
+            |e| matches!(e, StreamEvent::Warning { message, .. } if message.contains("unrecognized_model"))
+        ),
+        "the stderr line stays visible as a warning: {events:?}"
+    );
+    assert_eq!(settle(&events), SessionStatus::GatesRunning);
+}
+
+#[tokio::test]
+async fn stderr_with_failed_exit_is_still_an_error() {
+    use crate::session::types::SessionStatus;
+    let result = format!(
+        r#"echo '{{"type":"result","subtype":"success","result":"ok","session_id":"{ID}","cost_usd":0.01}}'"#
+    );
+    // A result with a failed exit, and a clean exit with no result: both
+    // runs failed, so their stderr stays an error.
+    for body in [
+        format!("{result}\necho '{UNRECOGNIZED}' >&2\nexit 1\n"),
+        format!("{}\necho '{UNRECOGNIZED}' >&2\n", init_line()),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let (_, events) = run_to_end(stub(dir.path(), &body)).await;
+        assert!(
+            events
+                .iter()
+                .any(|e| matches!(e, StreamEvent::Error { .. })),
+            "stderr of a failed run is an error: {events:?}"
+        );
+        assert_eq!(settle(&events), SessionStatus::Errored, "stub: {body}");
+    }
+}

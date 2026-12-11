@@ -266,7 +266,7 @@ pub(super) async fn run(
         if !got_result {
             crate::agent_provider::send_no_result_completed(&stdout_events);
         }
-        session_id
+        (session_id, got_result)
     });
 
     let stderr_task = stderr.map(|stderr| {
@@ -311,17 +311,13 @@ pub(super) async fn run(
         status = child.wait() => status.map_err(|err| AgentError::Stream(err.to_string()))?,
     };
 
-    let session_id = stdout_task.await.ok().flatten();
+    let (session_id, got_result) = stdout_task.await.unwrap_or((None, false));
     let stderr_buf = match stderr_task {
         Some(task) => task.await.unwrap_or_default(),
         None => String::new(),
     };
 
-    if !stderr_buf.is_empty() {
-        let _ = events.send(AgentProviderEvent::Stream(StreamEvent::Error {
-            message: stderr_buf.clone(),
-        }));
-    }
+    crate::agent_provider::send_stderr(&events, &stderr_buf, got_result && status.success());
 
     if !status.success() && !stderr_buf.is_empty() {
         return Err(AgentError::FailedStatus {

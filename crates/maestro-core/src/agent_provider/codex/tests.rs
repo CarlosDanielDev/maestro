@@ -133,8 +133,10 @@ async fn run_streams_events_from_mock_codex_cli_and_records_process_context() {
             {
                 saw_message = true;
             }
-            AgentProviderEvent::Stream(StreamEvent::Error { message })
-                if message == "codex stderr line" =>
+            // #1754: stderr after a successful run is a warning, not an error.
+            AgentProviderEvent::Stream(StreamEvent::Warning { code, message })
+                if code == crate::agent_provider::STDERR_AFTER_RESULT_CODE
+                    && message == "codex stderr line" =>
             {
                 saw_stderr = true;
             }
