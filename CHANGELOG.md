@@ -14,7 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [0.34.0] - 2026-12-07
+## [0.34.0] - 2026-12-11
 
 > The TUI redesign milestone: every main screen now follows the design in `docs/design-system/`, every key comes from one keymap registry, and every write to GitHub asks for an armed Enter first.
 
