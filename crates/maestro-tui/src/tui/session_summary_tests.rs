@@ -13,6 +13,7 @@ fn completed_line(
         label: format!("#{issue}"),
         status: SessionStatus::Completed,
         cost_usd,
+        cost_unknown: false,
         elapsed: elapsed.to_string(),
         pr_link: pr_link.to_string(),
         error_summary: String::new(),
@@ -142,4 +143,41 @@ fn run_summary_title_uses_singular_for_one_session() {
 fn run_summary_snapshot_80x24() {
     let screen = render_completion(successful_run());
     insta::assert_snapshot!("run_summary_snapshot_80x24", screen);
+}
+
+#[test]
+fn run_summary_unpriced_session_shows_unknown_cost() {
+    // #1755: an unpriced model reads `$?` in the row and the total.
+    let mut unpriced = completed_line(1755, 0.0, "1m", "");
+    unpriced.cost_unknown = true;
+    let summary = CompletionSummaryData {
+        session_count: 1,
+        total_cost_usd: 0.0,
+        sessions: vec![unpriced],
+        suggestions: vec![],
+        selected_suggestion: 0,
+    };
+    let screen = render_completion(summary);
+
+    assert!(screen.contains("Total Cost: $?"), "{screen}");
+    assert!(screen.contains("#1755  $?"), "{screen}");
+    // The status bar's own `$0.00 spent` is the app total, not this overlay.
+    assert!(!screen.contains("Total Cost: $0.00"), "{screen}");
+    assert!(!screen.contains("#1755  $0.00"), "{screen}");
+}
+
+#[test]
+fn run_summary_sub_cent_costs_use_ds_money() {
+    // #1755: `<$0.01` under a cent, like every other TUI dollar.
+    let line = completed_line(1755, 0.004, "1m", "");
+    let summary = CompletionSummaryData {
+        session_count: 1,
+        total_cost_usd: 0.004,
+        sessions: vec![line],
+        suggestions: vec![],
+        selected_suggestion: 0,
+    };
+    let screen = render_completion(summary);
+    assert!(screen.contains("Total Cost: <$0.01"), "{screen}");
+    assert!(screen.contains("#1755  <$0.01"), "{screen}");
 }

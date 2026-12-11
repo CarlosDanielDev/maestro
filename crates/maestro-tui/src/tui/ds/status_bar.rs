@@ -18,7 +18,7 @@ use ratatui::widgets::Paragraph;
 
 use crate::session::types::SessionStatus;
 use crate::tui::ds::gauge::gauge_level;
-use crate::tui::ds::money::money;
+use crate::tui::ds::money::money_total;
 use crate::tui::icons::{self, IconId};
 use crate::tui::theme::Theme;
 use crate::tui::widgets::bypass_indicator::{self, BypassIndicatorState};
@@ -81,6 +81,8 @@ pub struct StatusModel {
     pub version: String,
     pub fleet: FleetCounts,
     pub spent: f64,
+    /// Sessions whose cost is unknown (unpriced model, #1755).
+    pub unpriced: usize,
     /// Global budget cap; `None` shows `$x spent`.
     pub cap: Option<f64>,
     /// Quota badges (`claude 42% ↻2h30m →`); empty when quota is off.
@@ -244,14 +246,14 @@ fn budget(model: &StatusModel, theme: &Theme) -> Spans {
     match model.cap {
         Some(cap) if cap > 0.0 => vec![
             Span::styled(
-                money(Some(model.spent)),
+                money_total(model.spent, model.unpriced),
                 gauge_level(model.spent / cap).style(theme),
             ),
             Span::styled(format!("/{}", cap_text(cap)), muted),
         ],
         _ => vec![
             Span::styled(
-                money(Some(model.spent)),
+                money_total(model.spent, model.unpriced),
                 Style::default().fg(theme.text_primary),
             ),
             Span::styled(" spent", muted),

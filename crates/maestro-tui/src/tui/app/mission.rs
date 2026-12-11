@@ -7,7 +7,7 @@ use chrono::{DateTime, Utc};
 use super::App;
 use crate::session::types::Session;
 use crate::tui::ds::fleet_table::FleetRow;
-use crate::tui::ds::money::money;
+use crate::tui::ds::money::{money, money_total};
 use crate::tui::screens::home::ProjectStats;
 use crate::tui::screens::home::mission::{ActionGate, MilestoneCard, MissionView, QuotaRow};
 use crate::tui::screens::sanitize_for_terminal;
@@ -60,12 +60,14 @@ impl App {
     /// Spend against the global cap, then every fresh quota window.
     fn budget_rows(&self) -> Vec<QuotaRow> {
         let cap = self.budget_enforcer.as_ref().map(|e| e.total_limit());
+        let unpriced = crate::session::cost_total::unpriced_count(self.pool.all_sessions());
+        let spent = money_total(self.total_cost, unpriced);
         let spend = QuotaRow {
             label: "spend".to_string(),
             ratio: cap.filter(|c| *c > 0.0).map(|c| self.total_cost / c),
             value: match cap {
-                Some(c) => format!("{}/{}", money(Some(self.total_cost)), money(Some(c))),
-                None => money(Some(self.total_cost)),
+                Some(c) => format!("{spent}/{}", money(Some(c))),
+                None => spent,
             },
         };
         let mut rows = vec![spend];

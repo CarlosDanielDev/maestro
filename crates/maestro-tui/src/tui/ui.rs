@@ -1008,6 +1008,7 @@ fn status_model(app: &App) -> status_bar::StatusModel {
             (app.sessions_by_place().into_iter()).map(|(s, place)| (&s.status, place)),
         ),
         spent: app.total_cost,
+        unpriced: crate::session::cost_total::unpriced_count(app.pool.all_sessions()),
         cap: app.budget_enforcer.as_ref().map(|e| e.total_limit()),
         quota: app.quota_badges(),
         turboquant: app.flags.is_enabled(crate::flags::Flag::TurboQuant),

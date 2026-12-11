@@ -20,9 +20,30 @@ pub fn money(usd: Option<f64>) -> String {
     }
 }
 
+/// A total over sessions where `unpriced` of them have an unknown cost
+/// (#1755): `$?` when nothing priced was spent, `$6.42 + $?` when both,
+/// plain [`money`] when every session is priced. Never `$0.00` for spend
+/// maestro cannot price.
+pub fn money_total(spent: f64, unpriced: usize) -> String {
+    match unpriced {
+        0 => money(Some(spent)),
+        _ if sanitize_cost(spent) <= 0.0 => money(None),
+        _ => format!("{} + {}", money(Some(spent)), money(None)),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn money_total_never_reads_zero_for_unknown_spend() {
+        assert_eq!(money_total(6.42, 0), "$6.42");
+        assert_eq!(money_total(0.0, 0), "$0.00");
+        assert_eq!(money_total(0.0, 2), "$?");
+        assert_eq!(money_total(6.42, 1), "$6.42 + $?");
+        assert_eq!(money_total(0.004, 1), "<$0.01 + $?");
+    }
 
     #[test]
     fn money_formats() {

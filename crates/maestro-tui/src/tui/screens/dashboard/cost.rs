@@ -156,8 +156,8 @@ struct TileTexts {
 
 fn tile_texts(view: &DashboardView<'_>, facts: &SpendFacts) -> TileTexts {
     let budget = view.usage.budget.as_ref();
-    let spent_ctx = if facts.unpriced > 0 {
-        format!("+ $? from {} unpriced", facts.unpriced)
+    let spent_ctx = if let Some(ctx) = facts.unpriced_ctx() {
+        ctx
     } else if let Some(b) = budget {
         format!("of {} cap", money(Some(b.total_usd)))
     } else {

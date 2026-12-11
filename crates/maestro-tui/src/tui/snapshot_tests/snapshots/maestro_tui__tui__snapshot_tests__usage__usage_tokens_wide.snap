@@ -1,13 +1,14 @@
 ---
 source: crates/maestro-tui/src/tui/snapshot_tests/usage.rs
+assertion_line: 288
 expression: "draw(&mut app, 160, 40).backend()"
 ---
-" MAESTRO  0.34.0 │ ● 2 run ◐ 0 wait ✗ 1 fail │ $6.42 spent │ TQ:OFF                                                                                             "
+" MAESTRO  0.34.0 │ ● 2 run ◐ 0 wait ✗ 1 fail │ $6.42 + $? spent │ TQ:OFF                                                                                        "
 "  1 Home   2 Dashboard   3 Issues   4 Milestones   5 Roadmap   6 Stats   7 PRD                                                                           ? help "
 " o Ops  c Cost   t Tokens   g Deps                                                                                                   this run · since 10:00 UTC "
 "┌──────────────[ Tokens ]──────────────┐┌────────────[ Cache hit ]─────────────┐┌────────────[ TurboQuant ]────────────┐┌──────────────[ Spent ]───────────────┐"
 "│ 2.4M                                 ││ 98%                                  ││ $0.03                                ││ $6.42                                │"
-"│ in 53.0k · out 58.0k · cache 2.3M    ││ of input                             ││ measured · est. $0.07 would save     ││ this run                             │"
+"│ in 53.0k · out 58.0k · cache 2.3M    ││ of input                             ││ measured · est. $0.07 would save     ││ + $? from 1 unpriced                 │"
 "└──────────────────────────────────────┘└──────────────────────────────────────┘└──────────────────────────────────────┘└──────────────────────────────────────┘"
 "┌───────────────────────────────────────[ Per-Provider Usage ]───────────────────────────────────────┐┌──────────────────[ TurboQuant · off ]──────────────────┐"
 "│ Provider        Cost                   Context                     Quota                           ││ ✓ measured   33.0k   $0.03  fork handoffs              │"

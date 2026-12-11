@@ -59,7 +59,10 @@ pub fn draw(
     } else {
         (money(Some(e_usd)), format!("est., {estimate_word}"))
     };
-    let spent = money(Some(usage::spend_facts(view).spent));
+    let facts = usage::spend_facts(view);
+    let spent = money(Some(facts.spent));
+    // #1755: name unpriced spend, as the Cost screen's Spent tile does.
+    let spent_ctx = facts.unpriced_ctx();
     let ran = !view.sessions.is_empty();
     let none = KpiState::Empty {
         reason: "no runs yet",
@@ -91,7 +94,7 @@ pub fn draw(
         },
         KpiTile {
             title: "Spent",
-            state: usage::ready(&spent, usage::SCOPE_WORD),
+            state: usage::ready(&spent, spent_ctx.as_deref().unwrap_or(usage::SCOPE_WORD)),
         },
     ];
     usage::draw_kpis(f, kpis, &tiles, bp, theme, nerd_font);

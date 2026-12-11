@@ -159,6 +159,13 @@ pub fn spend_facts(view: &DashboardView<'_>) -> SpendFacts {
     }
 }
 
+impl SpendFacts {
+    /// `+ $? from 2 unpriced` under a Spent tile; `None` when all priced.
+    pub fn unpriced_ctx(&self) -> Option<String> {
+        (self.unpriced > 0).then(|| format!("+ $? from {} unpriced", self.unpriced))
+    }
+}
+
 /// `2h 10m` until the cap at this run's rate.
 pub fn time_to_cap(left_usd: f64, per_hour: f64) -> String {
     let minutes = (left_usd / per_hour * 60.0).round() as i64;
