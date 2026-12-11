@@ -39,6 +39,7 @@ fn line_for(session: &Session) -> CompletionSessionLine {
         label: format!("#{}", session.issue_number.unwrap_or(0)),
         status: session.status,
         cost_usd: session.cost_usd,
+        cost_unknown: false,
         elapsed: session.elapsed_display(),
         pr_link: String::new(),
         error_summary: String::new(),

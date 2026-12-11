@@ -119,3 +119,24 @@ fn detail_view_activity_log_does_not_use_markdown() {
 
     assert_snapshot!(terminal.backend());
 }
+
+#[test]
+fn detail_view_unpriced_session_shows_unknown_cost() {
+    // #1755: an unpriced model reads `$?`, never `$0.00`.
+    let mut terminal = test_terminal();
+    let theme = Theme::dark();
+    let mut session = make_session(SessionStatus::Running, Some(42));
+    session.cost_usd = 0.0;
+    session.cost_unknown = true;
+    let tracker = ProgressTracker::new();
+
+    terminal
+        .draw(|f| {
+            draw_detail_with_claims(f, &session, &tracker, None, f.area(), &theme);
+        })
+        .unwrap();
+
+    let out = format!("{}", terminal.backend());
+    assert!(out.contains("$?"), "{out}");
+    assert!(!out.contains("$0.00"), "{out}");
+}

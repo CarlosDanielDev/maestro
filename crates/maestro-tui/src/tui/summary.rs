@@ -1,6 +1,7 @@
 use std::fmt::Write;
 
 use super::app::App;
+use crate::session::cost_total::{total_cost_display, unpriced_count, unpriced_note};
 use crate::session::transition::TransitionReason::UserQuit;
 use crate::tui::icons::{self, IconId};
 
@@ -26,11 +27,11 @@ fn exit_summary_text(app: &App) -> String {
     for (sl, session) in summary.sessions.iter().zip(all_sessions.iter()) {
         let _ = writeln!(
             out,
-            "  {} {} {} ${:.2} {}",
+            "  {} {} {} {} {}",
             sl.status.symbol(),
             sl.label,
             sl.status.label(),
-            sl.cost_usd,
+            session.cost_display(),
             sl.elapsed,
         );
 
@@ -63,7 +64,13 @@ fn exit_summary_text(app: &App) -> String {
     }
 
     let _ = writeln!(out);
-    let _ = writeln!(out, "Total cost: ${:.2}", summary.total_cost_usd);
+    // #1755: an unpriced session is `$?`, not `$0.00`, in the total too.
+    let unpriced = unpriced_count(all_sessions.iter().copied());
+    let total = total_cost_display(summary.total_cost_usd, unpriced);
+    let _ = writeln!(out, "Total cost: {total}");
+    if let Some(note) = unpriced_note(unpriced) {
+        let _ = writeln!(out, "{note}");
+    }
     let paused = all_sessions
         .iter()
         .filter(|s| s.status == crate::session::types::SessionStatus::Paused)

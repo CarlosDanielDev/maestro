@@ -666,6 +666,9 @@ pub struct CompletionSessionLine {
     pub label: String,
     pub status: SessionStatus,
     pub cost_usd: f64,
+    /// Unpriced model with no agent-reported total: render `$?`, not
+    /// `$0.00` (#1155, #1755).
+    pub cost_unknown: bool,
     pub elapsed: String,
     pub pr_link: String,
     pub error_summary: String,
@@ -926,6 +929,7 @@ mod tests {
             label: format!("#{}", id),
             status,
             cost_usd: 0.0,
+            cost_unknown: false,
             elapsed: "0s".to_string(),
             pr_link: String::new(),
             error_summary: String::new(),

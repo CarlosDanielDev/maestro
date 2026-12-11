@@ -1,6 +1,7 @@
 pub mod adopt;
 pub mod cleanup;
 pub mod context_monitor;
+pub mod cost_total;
 pub mod discovery;
 pub mod fork;
 pub mod health;

@@ -145,7 +145,7 @@ fn draw_detail_header(
         ),
         Span::raw("  "),
         Span::styled(
-            format!("${:.2}", session.cost_usd),
+            session.cost_display(),
             Style::default().fg(theme.accent_warning),
         ),
         Span::raw("  "),

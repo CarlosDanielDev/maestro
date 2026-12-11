@@ -1,6 +1,7 @@
 use super::App;
 use super::helpers::session_label;
 use super::types::{CompletionSessionLine, CompletionSummaryData, GateFailureInfo, TuiCommand};
+use crate::session::cost_total::cost_is_unknown;
 use crate::session::types::SessionStatus;
 use crate::tui::activity_log::LogLevel;
 use crate::util::truncate_with_ellipsis;
@@ -75,6 +76,7 @@ impl App {
                 label: session_label(s),
                 status: s.status,
                 cost_usd: s.cost_usd,
+                cost_unknown: cost_is_unknown(s),
                 elapsed: s.elapsed_display(),
                 pr_link,
                 error_summary,

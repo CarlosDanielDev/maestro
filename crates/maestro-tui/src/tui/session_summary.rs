@@ -1,3 +1,4 @@
+use crate::session::cost_total::total_cost_display;
 use crate::tui::agent_badge::agent_label;
 use crate::tui::app::types::{CompletionSummaryData, SessionSummaryState};
 use crate::tui::icons::{self, IconId};
@@ -43,7 +44,7 @@ pub fn draw_session_summary(
 
     lines.push(Line::from(vec![
         Span::styled(
-            format!("Total Cost: ${:.2}", summary.total_cost_usd),
+            format!("Total Cost: {}", summary_total_cost(summary)),
             Style::default()
                 .fg(theme.accent_warning)
                 .add_modifier(Modifier::BOLD),
@@ -90,7 +91,7 @@ pub fn draw_session_summary(
             Span::styled(sl.label.clone(), Style::default().fg(theme.text_primary)),
             Span::raw("  "),
             Span::styled(
-                format!("${:.2}", sl.cost_usd),
+                total_cost_display(sl.cost_usd, usize::from(sl.cost_unknown)),
                 Style::default().fg(theme.accent_warning),
             ),
             Span::raw("  "),
@@ -163,6 +164,12 @@ pub fn draw_session_summary(
         .wrap(Wrap { trim: true })
         .scroll((scroll_offset, 0));
     f.render_widget(paragraph, inner);
+}
+
+/// `$1.23`, `$?` or `$1.23 + $?` when some line is unpriced (#1755).
+fn summary_total_cost(summary: &CompletionSummaryData) -> String {
+    let unpriced = summary.sessions.iter().filter(|s| s.cost_unknown).count();
+    total_cost_display(summary.total_cost_usd, unpriced)
 }
 
 fn session_count_label(count: usize) -> String {

@@ -18,6 +18,7 @@ fn completion_session_line_fields_are_accessible() {
         label: "#42".to_string(),
         status: crate::session::types::SessionStatus::Completed,
         cost_usd: 1.23,
+        cost_unknown: false,
         elapsed: "1m 05s".to_string(),
         pr_link: String::new(),
         error_summary: String::new(),
@@ -211,4 +212,32 @@ fn suggestion_data_event_clears_loading_flag_on_home_screen() {
             .loading_suggestions,
         "SuggestionData event must clear loading_suggestions"
     );
+}
+
+#[test]
+fn build_completion_summary_marks_unpriced_session_cost_unknown() {
+    // #1755: the Run summary needs the flag to print `$?`, not `$0.00`.
+    let mut app = make_app();
+    let mut unpriced = crate::session::types::Session::new(
+        "p".into(),
+        "glm-4.5-air".into(),
+        "orchestrator".into(),
+        Some(1755),
+        None,
+    );
+    unpriced.cost_unknown = true;
+    app.pool.enqueue(unpriced);
+    let priced = crate::session::types::Session::new(
+        "p".into(),
+        "opus".into(),
+        "orchestrator".into(),
+        Some(1756),
+        None,
+    );
+    app.pool.enqueue(priced);
+
+    let summary = app.build_completion_summary();
+
+    let flags: Vec<bool> = summary.sessions.iter().map(|s| s.cost_unknown).collect();
+    assert_eq!(flags, vec![true, false]);
 }

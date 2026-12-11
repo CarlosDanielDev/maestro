@@ -12,6 +12,7 @@ fn make_failed_line(issue: Option<u64>, worktree: Option<&str>) -> CompletionSes
         label: "#560".to_string(),
         status: SessionStatus::FailedGates,
         cost_usd: 0.0,
+        cost_unknown: false,
         elapsed: "0s".to_string(),
         pr_link: String::new(),
         error_summary: String::new(),

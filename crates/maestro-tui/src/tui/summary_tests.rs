@@ -65,3 +65,30 @@ fn exit_summary_paused() {
     );
     insta::assert_snapshot!("exit_summary_paused", text);
 }
+
+#[test]
+fn exit_summary_unpriced_session_shows_unknown_cost() {
+    // #1755: an unpriced model is `$?`, never `$0.00`, in the exit summary.
+    crate::tui::icons::init_ignoring_env(false);
+    let mut app = make_test_app("exit-summary-1755");
+    let mut session = Session::new(
+        "probe".into(),
+        "glm-4.5-air".into(),
+        "orchestrator".into(),
+        Some(1755),
+        None,
+    );
+    session.cost_unknown = true;
+    app.pool.enqueue(session);
+    let _ = app.pool.try_promote();
+
+    let text = exit_summary_text(&app);
+
+    assert!(text.contains("#1755 QUEUED $?"), "got:\n{text}");
+    assert!(text.contains("Total cost: $?\n"), "got:\n{text}");
+    assert!(
+        text.contains("1 session ran on a model maestro has no price for"),
+        "got:\n{text}"
+    );
+    assert!(!text.contains("$0.00"), "got:\n{text}");
+}
