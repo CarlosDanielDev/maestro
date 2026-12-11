@@ -134,3 +134,90 @@ fn run_ledger_matches_run_loop_stages() {
     assert_eq!(end["cost_usd"], 0.75);
     assert_eq!(end["sessions"].as_array().map(Vec::len), Some(3));
 }
+
+/// #1753: a session for `issue` moved into a pool slot with `status`.
+fn active(app: &mut App, issue: u64, path: &[SessionStatus]) -> uuid::Uuid {
+    use crate::session::transition::TransitionReason as R;
+    let s = Session::new(
+        "work".into(),
+        "opus".into(),
+        "orchestrator".into(),
+        Some(issue),
+        None,
+    );
+    let id = s.id;
+    app.pool.enqueue(s);
+    assert!(app.pool.try_promote().contains(&id), "promoted");
+    let managed = app.pool.get_active_mut(id).expect("active");
+    for &to in path {
+        managed
+            .session
+            .transition_to(to, R::Spawned)
+            .expect("transition");
+    }
+    id
+}
+
+/// #1753: Kill the queue's #18 after a stderr error already spawned its
+/// retry. Nothing keeps working on #18, the queue starts #14, and the run
+/// ends with `run_end`.
+#[tokio::test]
+async fn queue_continues_after_kill() {
+    use SessionStatus::{Errored, Retrying, Running, Spawning};
+    let dir = tempfile::tempdir().expect("tempdir");
+    let path = dir.path().join("runs").join("run.jsonl");
+    let mut app = ledger_app(&[18, 14], &path);
+    let parent = active(&mut app, 18, &[Spawning, Running, Errored, Retrying]);
+    let child = active(&mut app, 18, &[Spawning, Running]);
+    app.queue_executor.as_mut().unwrap().set_session_id(child);
+
+    app.kill_selected_session(parent).await;
+    for id in [parent, child] {
+        if app
+            .pool
+            .get_session(id)
+            .is_some_and(|s| s.status.is_terminal())
+        {
+            app.pool.finalize(id);
+        }
+    }
+    app.settle_queue_item();
+
+    let live: Vec<_> = (app.pool.all_sessions().into_iter())
+        .filter(|s| s.issue_number == Some(18) && !s.status.is_terminal())
+        .map(|s| s.status)
+        .collect();
+    assert!(live.is_empty(), "nothing still works on #18: {live:?}");
+    let exec = app.queue_executor.as_ref().unwrap();
+    assert_eq!(exec.running_issue(), Some(14), "the queue moves on to #14");
+    let lines = ledger(&path);
+    assert!(
+        lines
+            .iter()
+            .any(|l| l["event"] == "launch" && l["issue"] == 14),
+        "the ledger records the launch of #14"
+    );
+
+    end_item(&mut app, 14, SessionStatus::Completed, false);
+    let lines = ledger(&path);
+    assert_eq!(lines.last().expect("run_end")["event"], "run_end");
+}
+
+/// #1753: only a Kill skips on its own. A real failure still waits for the
+/// user's retry / skip / abort, and nothing else is launched.
+#[test]
+fn queue_failure_without_kill_still_asks() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let path = dir.path().join("runs").join("run.jsonl");
+    let mut app = ledger_app(&[18, 14], &path);
+
+    end_item(&mut app, 18, SessionStatus::Errored, false);
+
+    let exec = app.queue_executor.as_ref().unwrap();
+    assert_eq!(
+        exec.phase(),
+        crate::work::executor::ExecutorPhase::AwaitingDecision { failed_index: 0 }
+    );
+    let lines = ledger(&path);
+    assert!(!lines.iter().any(|l| l["issue"] == 14), "#14 waits");
+}

@@ -370,6 +370,9 @@ impl SessionPool {
         }
         // #1412: an errored session keeps its worktree for inspection too.
         let handed = retrying && self.hand_worktree_to_retry(idx);
+        // #1753: however this session ended (a Kill that landed after its
+        // retry started), a live session on its slug still works there.
+        let handed = handed || self.slug_in_use(idx);
         let retain = handed
             || matches!(
                 self.active[idx].session.status,
@@ -436,6 +439,20 @@ impl SessionPool {
         for managed in (self.active.iter_mut()).filter(|m| is_retrying_with_slug(m, slug)) {
             managed.cancel_inflight_turn();
         }
+    }
+
+    /// #1753: whether another active, not yet ended session shares the
+    /// slug of the session at `idx`, so it runs in the same worktree.
+    fn slug_in_use(&self, idx: usize) -> bool {
+        let (id, slug) = (
+            self.active[idx].session.id,
+            session_slug(&self.active[idx].session),
+        );
+        (self.active.iter()).any(|m| {
+            m.session.id != id
+                && !m.session.status.is_terminal()
+                && session_slug(&m.session) == slug
+        })
     }
 
     /// #1485: whether a queued or active session shares the slug of the
@@ -882,11 +899,38 @@ impl SessionPool {
     /// Kill a single session by ID: an active one is stopped, a queued one
     /// leaves the queue ([`Self::dequeue`], #1514).
     pub async fn kill_session(&mut self, session_id: Uuid) -> anyhow::Result<bool> {
-        if let Some(managed) = self.active.iter_mut().find(|m| m.session.id == session_id) {
-            managed.kill().await?;
-            Ok(true)
-        } else {
-            Ok(self.dequeue(session_id))
+        let Some(managed) = self.active.iter_mut().find(|m| m.session.id == session_id) else {
+            return Ok(self.dequeue(session_id));
+        };
+        // #1753: a `Retrying` session already started its retry. The Kill
+        // stops the work on the issue, so that retry is stopped too.
+        let retry_slug = (managed.session.status == SessionStatus::Retrying)
+            .then(|| session_slug(&managed.session));
+        managed.kill().await?;
+        if let Some(slug) = retry_slug {
+            self.kill_retries_of(session_id, &slug).await;
+        }
+        Ok(true)
+    }
+
+    /// #1753: kill every other active session on `slug` and take every
+    /// queued one out of the queue: the retries of the killed `parent`.
+    async fn kill_retries_of(&mut self, parent: Uuid, slug: &str) {
+        for managed in self.active.iter_mut() {
+            let session = &managed.session;
+            if session.id != parent
+                && !session.status.is_terminal()
+                && session_slug(session) == slug
+            {
+                let _ = managed.kill().await;
+            }
+        }
+        let queued: Vec<Uuid> = (self.queue.iter())
+            .filter(|s| session_slug(s) == slug)
+            .map(|s| s.id)
+            .collect();
+        for id in queued {
+            self.dequeue(id);
         }
     }
 
