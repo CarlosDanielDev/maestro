@@ -3,7 +3,7 @@ name = "maestro"
 version = "0.34.0"
 edition = "2024"
 rust-version = "1.89"
-description = "Multi-agent orchestrator (Claude, Codex, Qwen, OpenCode, Ollama, MiniMax) with a Matrix-style TUI"
+description = "Turns well-specified GitHub issues into tested, gated pull requests using local AI coding CLIs (Claude Code, Codex, Qwen, OpenCode)"
 license = "MIT"
 
 [[bin]]
