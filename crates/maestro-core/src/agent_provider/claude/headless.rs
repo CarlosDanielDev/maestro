@@ -22,7 +22,7 @@ use crate::agent_provider::types::{
     AgentError, AgentHealthCheck, AgentOutputFormat, AgentProviderEvent, AgentProviderId,
     AgentRequest, AgentRunResult, AgentRunStarted, AgentTextOutput,
 };
-use crate::session::parser::{extract_session_id, parse_stream_line};
+use crate::session::parser::{extract_session_id, is_error_result, parse_stream_line};
 use crate::session::types::StreamEvent;
 
 pub(super) fn build_stream_args(request: &AgentRequest) -> Vec<String> {
@@ -243,6 +243,8 @@ pub(super) async fn run(
         let reader = BufReader::new(stdout);
         let mut lines = reader.lines();
         let mut got_result = false;
+        // A result line the CLI did not mark failed (#1754).
+        let mut clean_result = false;
         // First session id on the stream wins (#751) — claude emits it on the
         // system/init line and repeats it on the terminal result line.
         let mut session_id: Option<String> = None;
@@ -258,6 +260,7 @@ pub(super) async fn run(
             for event in parsed {
                 if matches!(event, StreamEvent::Completed { .. }) {
                     got_result = true;
+                    clean_result = !is_error_result(&line);
                 }
                 let _ = stdout_events.send(AgentProviderEvent::Stream(event));
             }
@@ -266,7 +269,7 @@ pub(super) async fn run(
         if !got_result {
             crate::agent_provider::send_no_result_completed(&stdout_events);
         }
-        (session_id, got_result)
+        (session_id, clean_result)
     });
 
     let stderr_task = stderr.map(|stderr| {
@@ -311,13 +314,13 @@ pub(super) async fn run(
         status = child.wait() => status.map_err(|err| AgentError::Stream(err.to_string()))?,
     };
 
-    let (session_id, got_result) = stdout_task.await.unwrap_or((None, false));
+    let (session_id, clean_result) = stdout_task.await.unwrap_or((None, false));
     let stderr_buf = match stderr_task {
         Some(task) => task.await.unwrap_or_default(),
         None => String::new(),
     };
 
-    crate::agent_provider::send_stderr(&events, &stderr_buf, got_result && status.success());
+    crate::agent_provider::send_stderr(&events, &stderr_buf, clean_result && status.success());
 
     if !status.success() && !stderr_buf.is_empty() {
         return Err(AgentError::FailedStatus {

@@ -198,13 +198,22 @@ async fn run_returns_session_error_on_nonzero_exit() {
         ]),
         None,
     );
-    let (tx, _rx) = mpsc::unbounded_channel();
+    let (tx, mut rx) = mpsc::unbounded_channel();
     let mut request = request();
     request.cwd = None;
     let err = provider
         .run(request, tx, CancellationToken::new())
         .await
         .expect_err("nonzero exit should fail");
+
+    // #1754: the stderr of a failed run stays an error, never a warning.
+    let mut stderr_as_error = false;
+    while let Ok(event) = rx.try_recv() {
+        if let AgentProviderEvent::Stream(StreamEvent::Error { message }) = event {
+            stderr_as_error |= message == "auth failed";
+        }
+    }
+    assert!(stderr_as_error, "stderr of a failed run is an Error event");
 
     assert!(
         err.to_string().contains("auth failed"),

@@ -203,3 +203,27 @@ async fn stderr_with_failed_exit_is_still_an_error() {
         assert_eq!(settle(&events), SessionStatus::Errored, "stub: {body}");
     }
 }
+
+#[tokio::test]
+async fn stderr_after_error_result_is_still_an_error() {
+    use crate::session::types::SessionStatus;
+    // An error result is a result line too, but the run did not succeed:
+    // a clean exit does not make its stderr a mere warning.
+    let dir = tempfile::tempdir().unwrap();
+    let result = format!(
+        r#"echo '{{"type":"result","subtype":"error_during_execution","is_error":true,"session_id":"{ID}","cost_usd":0.01}}'"#
+    );
+    let binary = stub(
+        dir.path(),
+        &format!("{result}\necho '{UNRECOGNIZED}' >&2\n"),
+    );
+
+    let (_, events) = run_to_end(binary).await;
+    assert!(
+        events
+            .iter()
+            .any(|e| matches!(e, StreamEvent::Error { message } if message.contains("unrecognized_model"))),
+        "stderr after an error result is an error: {events:?}"
+    );
+    assert_eq!(settle(&events), SessionStatus::Errored);
+}

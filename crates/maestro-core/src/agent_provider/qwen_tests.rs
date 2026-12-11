@@ -219,3 +219,34 @@ async fn run_text_filters_denylisted_env_vars_before_spawn() {
         out.stdout
     );
 }
+
+#[cfg(unix)]
+#[tokio::test]
+async fn stderr_after_error_result_is_still_an_error() {
+    use std::os::unix::fs::PermissionsExt;
+    // #1754: only a clean result turns stderr into a warning; an
+    // `is_error` result with a clean exit keeps its stderr an error.
+    let temp = tempfile::tempdir().expect("tempdir");
+    let qwen = temp.path().join("qwen-1754");
+    std::fs::write(
+        &qwen,
+        "#!/bin/sh\necho '{\"type\":\"result\",\"is_error\":true,\"result\":\"boom\"}'\necho 'qwen stderr line' >&2\n",
+    )
+    .expect("write qwen mock");
+    std::fs::set_permissions(&qwen, std::fs::Permissions::from_mode(0o755)).expect("chmod");
+
+    let provider = QwenProvider::new(qwen.to_string_lossy().to_string());
+    let (tx, mut rx) = mpsc::unbounded_channel();
+    let _ = provider.run(request(), tx, CancellationToken::new()).await;
+
+    let mut stderr_as_error = false;
+    while let Ok(event) = rx.try_recv() {
+        if let AgentProviderEvent::Stream(StreamEvent::Error { message }) = event {
+            stderr_as_error |= message == "qwen stderr line";
+        }
+    }
+    assert!(
+        stderr_as_error,
+        "stderr after an error result stays an error"
+    );
+}

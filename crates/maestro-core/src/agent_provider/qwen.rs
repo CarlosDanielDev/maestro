@@ -236,12 +236,17 @@ impl AgentProvider for QwenProvider {
             let mut lines = reader.lines();
             let mut parser = QwenStreamParser::default();
             let mut got_result = false;
+            // An `is_error` result arrives as `Error` then `Completed`; such
+            // a run did not succeed (#1754).
+            let mut saw_error = false;
 
             while let Ok(Some(line)) = lines.next_line().await {
                 let parsed = parser.parse_line(&line);
                 for event in parsed {
-                    if matches!(event, StreamEvent::Completed { .. }) {
-                        got_result = true;
+                    match event {
+                        StreamEvent::Completed { .. } => got_result = true,
+                        StreamEvent::Error { .. } => saw_error = true,
+                        _ => {}
                     }
                     let _ = stdout_events.send(AgentProviderEvent::Stream(event));
                 }
@@ -250,7 +255,7 @@ impl AgentProvider for QwenProvider {
             if !got_result {
                 super::send_no_result_completed(&stdout_events);
             }
-            got_result
+            got_result && !saw_error
         });
 
         let stderr_task = stderr.map(|stderr| {
@@ -281,13 +286,13 @@ impl AgentProvider for QwenProvider {
             status = child.wait() => status.map_err(|err| AgentError::Stream(err.to_string()))?,
         };
 
-        let got_result = stdout_task.await.unwrap_or(false);
+        let clean_result = stdout_task.await.unwrap_or(false);
         let stderr_buf = match stderr_task {
             Some(task) => task.await.unwrap_or_default(),
             None => String::new(),
         };
 
-        super::send_stderr(&events, &stderr_buf, got_result && status.success());
+        super::send_stderr(&events, &stderr_buf, clean_result && status.success());
 
         if !status.success() && !stderr_buf.is_empty() {
             return Err(AgentError::FailedStatus {
