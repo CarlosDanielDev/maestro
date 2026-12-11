@@ -68,6 +68,8 @@ The interactive `compose / launch / manage` flows live in the TUI wizard (`maest
 
 - Exit code `0` only if every issue reaches `Succeeded`.
 - Per-issue failures are listed on stdout with the failure reason; total counts print after the plan summary.
+- It needs a permission, the same as headless `maestro run`: set `permission_mode = "acceptEdits"` (or `allowed_tools`) under `[sessions]` or `[agents.<id>]`. Without one, every dispatch is refused before the agent starts. A role mode that sets `permission_mode = "default"` passes no flag, so the agent's permission applies to it.
+- Each subagent runs in the main checkout, not a worktree. Until [#1520](https://github.com/CarlosDanielDev/maestro/issues/1520) ships, a failed subagent can leave its edits there, so launch from a clean checkout.
 - v1 returns synthetic PR identifiers — the scheduler-to-dispatch wiring is exercised end-to-end, but real worktree + PR creation is still TUI-coupled and lands in a v0.27.x follow-up.
 
 ## State migration

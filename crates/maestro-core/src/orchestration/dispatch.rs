@@ -236,7 +236,10 @@ fn with_agent_permissions(
 ) -> (Vec<String>, Option<String>) {
     let id = Some(agent_id).filter(|id| !id.is_empty());
     if let Some(agent) = config.and_then(|c| c.resolve_agent(id).ok()) {
-        permission_mode = permission_mode.or(agent.config.permission_mode);
+        // "default" passes no flag, so it must not hide the agent's mode.
+        permission_mode = permission_mode
+            .filter(|mode| !matches!(mode.trim(), "" | "default"))
+            .or(agent.config.permission_mode);
         if allowed_tools.is_empty() {
             allowed_tools = agent.config.allowed_tools;
         }
@@ -285,6 +288,7 @@ async fn drive_provider(
         tokio::spawn(async move { provider.run(request, events_tx, cancel_for_run).await });
 
     let mut assistant_text = String::new();
+    let mut last_message = String::new();
     let mut saw_assistant = false;
     let mut stream_error: Option<String> = None;
 
@@ -292,6 +296,7 @@ async fn drive_provider(
         match event {
             AgentProviderEvent::Stream(StreamEvent::AssistantMessage { text }) => {
                 assistant_text.push_str(&text);
+                last_message = text;
                 saw_assistant = true;
                 if assistant_text.len() > MAX_ASSISTANT_TEXT_BYTES {
                     stream_error = Some(format!(
@@ -329,7 +334,19 @@ async fn drive_provider(
                 "{provider_id} ended with {exit} and no assistant message"
             )))
         }
-        Ok(Ok(_)) => Ok(assistant_text),
+        Ok(Ok(_)) => Ok(role_payload(assistant_text, last_message)),
+    }
+}
+
+/// The role result (#1519): a real run narrates and calls tools before it
+/// prints the JSON, each in its own assistant message, so the last message
+/// is the payload when it is JSON. Otherwise all messages joined, for a
+/// JSON split across messages.
+fn role_payload(joined: String, last: String) -> String {
+    if serde_json::from_str::<serde_json::Value>(last.trim()).is_ok() {
+        last
+    } else {
+        joined
     }
 }
 

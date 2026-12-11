@@ -52,9 +52,8 @@ fn cli_like_stub(dir: &Path) -> String {
     )
 }
 
-/// `default-coder`'s shape: the implementer has no mode, so its permission
-/// comes from the config, as a `maestro run` session's does.
-fn context(dir: &Path, binary: String) -> DispatchContext {
+/// `[sessions] permission_mode = "acceptEdits"`, nothing else.
+fn accept_edits_config(dir: &Path) -> Config {
     let toml = dir.join("maestro.toml");
     std::fs::write(
         &toml,
@@ -63,7 +62,13 @@ fn context(dir: &Path, binary: String) -> DispatchContext {
          [github]\n[notifications]\n",
     )
     .unwrap();
-    let config = Config::load(&toml).expect("config loads");
+    Config::load(&toml).expect("config loads")
+}
+
+/// `default-coder`'s shape: the implementer has no mode, so its permission
+/// comes from the config, as a `maestro run` session's does.
+fn context(dir: &Path, binary: String) -> DispatchContext {
+    let config = accept_edits_config(dir);
 
     let mut bindings = HashMap::new();
     bindings.insert(
@@ -156,4 +161,66 @@ async fn team_dispatch_error_names_provider_failure() {
         .await
         .expect_err("a failed provider fails the dispatch");
     assert!(err.to_string().contains("auth token expired"), "got: {err}");
+}
+
+/// One assistant text turn, as the real CLI prints it.
+fn text_line(text: &str) -> String {
+    serde_json::json!({
+        "type": "assistant",
+        "message": {"content": [{"type": "text", "text": text}]},
+    })
+    .to_string()
+}
+
+/// A real implementer narrates, calls tools, narrates again and only then
+/// prints the JSON result, each in its own assistant message.
+#[tokio::test]
+async fn team_dispatch_takes_final_json_after_narration() {
+    let dir = tempfile::tempdir().unwrap();
+    let tool_use = serde_json::json!({
+        "type": "assistant",
+        "message": {"content": [{"type": "tool_use", "id": "t1", "name": "Read",
+            "input": {"file_path": "src/lib.rs"}}]},
+    });
+    let tool_result = serde_json::json!({
+        "type": "user",
+        "message": {"content": [{"type": "tool_result", "tool_use_id": "t1",
+            "content": "fn main() {}", "is_error": false}]},
+    });
+    let lines = [
+        text_line("Reading src/lib.rs first."),
+        tool_use.to_string(),
+        tool_result.to_string(),
+        text_line("Done. Here is the result:"),
+        text_line(PAYLOAD),
+        r#"{"type":"result","subtype":"success","result":"ok","cost_usd":0.01}"#.to_string(),
+    ];
+    let quoted: Vec<String> = lines.iter().map(|l| format!("'{l}'")).collect();
+    let stub = write_stub(
+        dir.path(),
+        &format!("printf '%s\\n' {}\n", quoted.join(" ")),
+    );
+    let ctx = context(dir.path(), stub);
+
+    let result = dispatch_subagent(&ctx, TeamRole::Implementer, "Implement issue #2.").await;
+
+    assert!(
+        matches!(result, Ok(SubagentResult::CodeChange { .. })),
+        "got: {result:?}"
+    );
+}
+
+/// A mode's `permission_mode = "default"` passes no flag, so it must not
+/// hide the agent's permission (judge nit on #1842): the agent's wins. A
+/// real mode permission such as `plan` still wins over the agent's.
+#[test]
+fn mode_default_permission_falls_back_to_agent() {
+    let dir = tempfile::tempdir().unwrap();
+    let config = accept_edits_config(dir.path());
+
+    let (_, mode) = with_agent_permissions(Some(&config), "", vec![], Some("default".into()));
+    assert_eq!(mode.as_deref(), Some("acceptEdits"));
+
+    let (_, mode) = with_agent_permissions(Some(&config), "", vec![], Some("plan".into()));
+    assert_eq!(mode.as_deref(), Some("plan"));
 }
