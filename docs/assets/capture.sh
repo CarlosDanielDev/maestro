@@ -24,7 +24,7 @@
 # up on screen. Watch the output end to end before publishing anyway.
 #
 # Size: 1600x1000 at font 14 gives a 171x58 terminal, so the landing area
-# (minus status bar, 25% activity log and F-key bar) is about 171x40 and
+# (minus status bar, 25% activity log and key-hints row) is about 171x40 and
 # shows the Full Release Console tier (>=140x34, #1218).
 #
 # Safety: the agent is docs/assets/demo-agent.sh (scripted stream-json, edits
@@ -68,6 +68,7 @@ git -C "$demo" remote set-url --push origin no-push://disabled
 sed -i '' \
   -e 's/^auto_pr = true/auto_pr = false/' \
   -e 's/^desktop = true/desktop = false/' \
+  -e 's/^permission_mode = "default"/permission_mode = "acceptEdits"/' \
   -e "s#^command = \"claude\"#command = \"$demo/claude\"\\
 transport = \"headless\"#" \
   "$demo/maestro.toml"
@@ -115,42 +116,38 @@ Type "./maestro"
 Enter
 Sleep 5000ms
 Show
-Sleep 4000ms
-Type "f"
 Sleep 3500ms
-Escape
-Sleep 600ms
-Type "a"
-Sleep 2500ms
-Escape
-Sleep 600ms
-Type "d"
-Sleep 2500ms
-Type "r"
-Sleep 600ms
+Type "2"
+Sleep 2000ms
+Type "z"
+Sleep 800ms
 Type "fix #1155: a model maestro cannot price shows \$0.00"
+Sleep 500ms
+Ctrl+S
+Sleep 1800ms
 Enter
 Sleep 1500ms
-Escape
-Sleep 600ms
-Type "r"
-Sleep 600ms
+Type "z"
+Sleep 800ms
 Type "fix #1154: one network error aborts maestro run"
+Sleep 500ms
+Ctrl+S
+Sleep 1800ms
 Enter
 Sleep 1500ms
-Escape
-Sleep 600ms
-Type "r"
-Sleep 600ms
+Type "z"
+Sleep 800ms
 Type "fix #1153: the TUI freezes while a session finishes"
+Sleep 500ms
+Ctrl+S
+Sleep 1800ms
 Enter
-Sleep 23000ms
-Escape
-Sleep 1200ms
+Sleep 1500ms
+Sleep 20000ms
 Type "t"
 Sleep 3500ms
-Escape
-Sleep 5000ms
+Type "o"
+Sleep 4000ms
 EOF
 (cd "$demo" && vhs demo.tape)
 
