@@ -47,8 +47,6 @@ pub(super) struct CompletionJobOutcome {
     pub pr: Option<PrPhaseOutcome>,
     /// The pre-PR recheck found gh signed in again (#1241).
     pub gh_auth_recovered: bool,
-    /// #1816: a Kill stopped the session; the job pushed nothing.
-    pub killed: bool,
 }
 
 /// Snapshot of one pending completion plus the Arc clones it needs.
@@ -102,10 +100,7 @@ impl CompletionJob {
         let success_in = completion.success;
         let unified = completion.issue_numbers.len() >= 2;
         let issue_numbers = completion.issue_numbers.clone();
-        let kill = KillSwitch {
-            kills: Arc::clone(&self.kills),
-            session: completion.session_id,
-        };
+        let kill = KillSwitch::new(&self.kills, completion.session_id);
         let kill_sync = kill.clone();
         let sync = tokio::task::spawn_blocking(move || {
             let _span =
@@ -243,13 +238,6 @@ impl CompletionJob {
             )
         };
 
-        // #1816: a Kill during the labels or the PR steps. A PR opened
-        // before the Kill is real, so that outcome is still applied.
-        if kill.is_set() && !matches!(pr, Some(PrPhaseOutcome::Created { .. })) {
-            completion.success = false;
-            return CompletionJobOutcome::killed(completion);
-        }
-
         CompletionJobOutcome {
             completion,
             all_required_passed,
@@ -259,24 +247,6 @@ impl CompletionJob {
             labels,
             pr,
             gh_auth_recovered,
-            killed: false,
-        }
-    }
-}
-
-impl CompletionJobOutcome {
-    /// #1816: the outcome of a job a Kill stopped.
-    fn killed(completion: PendingIssueCompletion) -> Self {
-        Self {
-            completion,
-            all_required_passed: None,
-            gate_results: Vec::new(),
-            deferred_logs: Vec::new(),
-            push_outcome: None,
-            labels: None,
-            pr: None,
-            gh_auth_recovered: false,
-            killed: true,
         }
     }
 }
@@ -291,6 +261,16 @@ pub(super) struct KillSwitch {
 }
 
 impl KillSwitch {
+    pub(super) fn new(
+        kills: &Arc<Mutex<HashSet<uuid::Uuid>>>,
+        session: Option<uuid::Uuid>,
+    ) -> Self {
+        Self {
+            kills: Arc::clone(kills),
+            session,
+        }
+    }
+
     pub(super) fn is_set(&self) -> bool {
         self.session.is_some_and(|id| {
             (self.kills.lock())

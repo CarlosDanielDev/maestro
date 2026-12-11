@@ -22,8 +22,10 @@ impl App {
         let issue_number = completion.issue_number;
         let issue_label = format!("#{issue_number}");
 
-        // #1816: a Kill stopped the job: no push, no gate result, no PR.
-        if out.killed {
+        // #1816: the session was killed while its job ran: apply nothing
+        // it did (no gate result, push mark, PR or PR retry). The job
+        // already skipped every write it reached after the Kill.
+        if self.completion_was_killed(completion.session_id) {
             self.activity_log.push_simple(
                 issue_label,
                 "Completion stopped by Kill: nothing pushed".into(),

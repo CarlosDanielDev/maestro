@@ -74,6 +74,12 @@ impl App {
         (killed, retries)
     }
 
+    /// #1816: a confirmed Kill ended `session` (`None`: a completion
+    /// restored after a restart, never stopped here).
+    pub(crate) fn completion_was_killed(&self, session: Option<uuid::Uuid>) -> bool {
+        crate::tui::app::completion_job::KillSwitch::new(&self.completion_kills, session).is_set()
+    }
+
     /// #1816: the sessions a Kill on `session_id` ends, read before the
     /// Kill: the session, its retries ([`SessionPool::retries_of`]), and
     /// the `Retrying` parent it is a retry of. They share one worktree.

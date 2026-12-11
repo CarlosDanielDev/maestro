@@ -37,7 +37,6 @@ fn outcome(
         labels: None,
         pr,
         gh_auth_recovered: false,
-        killed: false,
     }
 }
 

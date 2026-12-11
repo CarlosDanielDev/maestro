@@ -276,8 +276,8 @@ async fn kill_after_push_before_pr_makes_no_pr_or_label_writes() {
     );
 }
 
-/// A Kill stops only the sessions it ended: another live #18 session
-/// (not a retry of the killed one) still completes and pushes.
+/// A Kill stops only the sessions it ended: a live CI-fix session of
+/// #18 (not a retry of the killed one) still completes and pushes.
 #[tokio::test]
 async fn kill_leaves_other_sessions_of_the_issue_alone() {
     use SessionStatus::{Running, Spawning};
@@ -286,6 +286,7 @@ async fn kill_leaves_other_sessions_of_the_issue_alone() {
     let killed = active(&mut app, 18, &[Spawning, Running]);
     let other = active(&mut app, 18, &[Spawning, Running]);
     complete(&mut app, 18, other, wt.path());
+    app.pending_issue_completions[0].is_ci_fix = true;
 
     app.kill_selected_session(killed).await;
     assert!(
@@ -301,5 +302,35 @@ async fn kill_leaves_other_sessions_of_the_issue_alone() {
         pushes(&amends, &commits),
         1,
         "the other session still pushes"
+    );
+}
+
+/// The job's last Kill check passed and its `create_pr` failed, so its
+/// outcome asks for a PR retry. The Kill lands before that outcome is
+/// applied: apply must treat it as killed (no PR retry, no push mark).
+#[tokio::test]
+async fn kill_just_before_create_pr_opens_no_pr_and_no_retry() {
+    let wt = tempfile::tempdir().unwrap();
+    let (mut app, _, _, github) = app_with_slow_gate(wt.path());
+    github.set_create_pr_error("mock: network down");
+    let (parent, _child) = retrying_pair(&mut app);
+    complete(&mut app, 18, parent, wt.path());
+
+    app.check_completions().await.unwrap();
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while app.completion_jobs.lock().unwrap().is_empty() {
+        assert!(Instant::now() < deadline, "the job never finished");
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    app.kill_selected_session(parent).await;
+    drive_until_applied(&mut app).await;
+
+    assert!(
+        app.pending_prs.is_empty(),
+        "no PR retry for a killed session"
+    );
+    assert!(
+        !app.pool.get_session(parent).is_some_and(|s| s.pushed),
+        "a killed session is not marked pushed"
     );
 }
