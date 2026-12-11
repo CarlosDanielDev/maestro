@@ -6,10 +6,10 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230b0e0c'/%3E%3Cpath d='M8 23V9h3l5 8 5-8h3v14' fill='none' stroke='%2345e08a' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <meta name="color-scheme" content="dark">
 <title>maestro — turn well-specified GitHub issues into tested, gated PRs</title>
-<meta name="description" content="Maestro is a Rust CLI/TUI execution engine: well-specified GitHub issues in, tested and gated pull requests out — driven by local AI CLIs (Claude Code, Codex, Qwen, OpenCode), one git worktree per session. Solo-maintained, pre-1.0, macOS/Linux/WSL.">
+<meta name="description" content="Maestro is a Rust CLI/TUI execution engine: well-specified GitHub issues in, tested and gated pull requests out — driven by local AI CLIs (Claude Code, Codex, Qwen, OpenCode), a git worktree per run session. Solo-maintained, pre-1.0, macOS/Linux/WSL.">
 <meta property="og:type" content="website">
 <meta property="og:title" content="maestro — turn well-specified GitHub issues into tested, gated PRs">
-<meta property="og:description" content="Maestro is a Rust CLI/TUI execution engine: well-specified GitHub issues in, tested and gated pull requests out — driven by local AI CLIs (Claude Code, Codex, Qwen, OpenCode), one git worktree per session. Solo-maintained, pre-1.0, macOS/Linux/WSL.">
+<meta property="og:description" content="Maestro is a Rust CLI/TUI execution engine: well-specified GitHub issues in, tested and gated pull requests out — driven by local AI CLIs (Claude Code, Codex, Qwen, OpenCode), a git worktree per run session. Solo-maintained, pre-1.0, macOS/Linux/WSL.">
 <meta property="og:url" content="https://carlosdanieldev.github.io/maestro/">
 <meta property="og:image" content="https://carlosdanieldev.github.io/maestro/docs/assets/og-demo.png">
 <style>
@@ -115,7 +115,7 @@
     <p class="tagline">rust cli + tui execution engine. solo-maintained, pre-1.0.</p>
     <h1>well-specified issues in.<br>tested, gated PRs out.</h1>
     <div class="uline" aria-hidden="true">========================================</div>
-    <p class="body">Maestro drives local AI CLIs — Claude Code, Codex, Qwen, OpenCode — to turn a well-specified GitHub issue into a tested, gated pull request, each session in its own git worktree. Completion gates (fmt, clippy, tests, or your own command) must pass before a PR opens, and every session reports its real cost. macOS, Linux and WSL.</p>
+    <p class="body">Maestro drives local AI CLIs — Claude Code, Codex, Qwen, OpenCode — to turn a well-specified GitHub issue into a tested, gated pull request, each <code>maestro run</code> session in its own git worktree. Completion gates (fmt, clippy, tests, or your own command) must pass before a PR opens. Cost and tokens are reported per session by <code>maestro status</code>, <code>maestro cost</code>, the run summary and the TUI — a model maestro has no price for shows <code>$?</code> there, never a fake $0.00. macOS, Linux and WSL.</p>
 
     <div class="demo">
       <video autoplay muted loop playsinline src="docs/assets/demo.webm" aria-label="v0.31.7 capture: three agents fix three real bugs side by side, from a failing test to green"></video>
@@ -149,22 +149,22 @@
 ┃                                         ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛</pre>
     <pre class="hints" aria-label="v0.34.0 key hints footer">? help   ⌃K palette   Esc back   ⌃Q quit</pre>
-    <p class="caption">the footer is the one key-hints row (the old F-key bar is gone). minimum terminal: 80×24 — below that you get a size warning instead of a broken screen. ASCII icon fallback: set <code>MAESTRO_ASCII_ICONS=1</code>; <code>NO_COLOR</code> draws no colour. quit is <code>⌃Q</code>, and it asks you to hold it while agents run.</p>
+    <p class="caption">example data — the dollar values and issues in the mockup above are invented, not a capture. the footer is the one key-hints row (the old F-key bar is gone). minimum terminal: 80×24 — below that you get a size warning instead of a broken screen. ASCII icon fallback: set <code>MAESTRO_ASCII_ICONS=1</code>; <code>NO_COLOR</code> draws no colour. quit is <code>⌃Q</code>, and it asks you to hold it while agents run.</p>
   </div>
 
   <section class="features" id="features">
     <p class="kicker">shipped today</p>
     <h2>what v0.34.0 ships, plainly</h2>
     <ul>
-      <li>One git worktree per session — agents never share a checkout. <code>maestro clean --stale</code> removes worktrees orphaned by crashed runs.</li>
+      <li><code>maestro run</code> gives each session its own git worktree — agents never share a checkout there. <code>maestro team launch</code> runs in the main checkout today. <code>maestro clean --stale</code> removes worktrees orphaned by crashed runs.</li>
       <li>File-claim warnings — when two sessions claim the same file you get a warning instead of a silent collision.</li>
       <li>Completion gates — fmt, clippy, tests, or any custom command. A failing gate blocks the PR.</li>
-      <li>Cost and token tracking per session — a model with no known price shows <code>$?</code>, never a fake $0.00.</li>
+      <li>Cost and token tracking per session — <code>maestro status</code>, <code>maestro cost</code> and the run summary show <code>$?</code> for a model maestro has no price for, not a fake $0.00. (The PR body is not one of those surfaces: it can print $0.00 for an unpriced model.)</li>
       <li>Budget pause — a session pauses at your budget cap. It pauses; it is not killed mid-spend.</li>
       <li>Workspace trust — a repo's config cannot run commands until you trust it, and edits ask again.</li>
       <li><code>doctor</code> preflight — checks gh, the agent CLIs and git before anything spends.</li>
-      <li>Headless runs — <code>maestro run --issue 1</code> or <code>maestro run --prompt "Fix the flaky login test"</code>; <code>--once</code> exits when done, for CI and scripts.</li>
-      <li>Interactive <code>--resume</code> chat — talk to the agent working your issue; interrupted sessions resume from saved state.</li>
+      <li>Headless runs — <code>maestro run --issue 1 --once</code> or <code>maestro run --prompt "Fix the flaky login test" --once</code>; <code>--once</code> exits when done, for CI and scripts.</li>
+      <li>Interactive chat — the TUI Interaction screen, where you talk to the agent working your issue. <code>maestro run --resume</code> is different: it restarts an interrupted session from saved state.</li>
       <li>Fleet board — one screen lists your sessions and every Claude Code conversation on the machine.</li>
       <li>Signed updates — release checksums are signed, and the updater checks the signature before it installs.</li>
     </ul>
@@ -187,8 +187,8 @@
 wall clock, 3 small issues ...................... 90 s           measured
 total cost, 3 small issues ...................... $0.07          measured
 cost per small issue ............................ ~$0.02         measured
-badly specified issue stopped before spend ...... $0.00 in ~3 s  measured*</code></pre>
-    <p class="note">source: 2026-11-27 lab benchmark, same machine, same tasks, sonnet on both arms — <code>plans/session-followups/STUDY.md</code> §7 on main. *the $0.00 refusal was measured on the study's gate-first engine, not on today's binary; the matching gate for this engine lands next (#1525). In progress, and therefore not claims: the native engine gates (#1525–#1531) and smart-zone savings (#1801). No token-saving claim until #1806 publishes numbers.</p>
+badly specified issue → dispatched .............. $0.02, 40 s    measured</code></pre>
+    <p class="note">source: 2026-11-27 lab benchmark on nightly v0.33.1 (30f3b1d8), same machine, same tasks, sonnet on both arms. Full data: <a href="https://github.com/CarlosDanielDev/maestro/blob/main/plans/session-followups/STUDY.md">STUDY.md</a> §7 on main. The bad-issue row: maestro dispatched the badly specified issue — $0.02, 40 s — while the study's setwave arm refused the same issue in ~3 s at $0.00 (setwave's number, not maestro's). The gate that stops maestro before the spend is the DOR dispatch gate landing next (<a href="https://github.com/CarlosDanielDev/maestro/issues/1525">#1525</a>). In progress, and therefore not claims: the native engine gates (#1525–#1531) and smart-zone savings (#1801). No token-saving claim until #1806 publishes numbers.</p>
   </section>
 
   <section class="quickstart" id="quickstart">
@@ -199,7 +199,7 @@ maestro init --non-interactive                       # write maestro.toml with G
 maestro doctor &amp;&amp; maestro trust                      # preflight, then trust this repo's config
 maestro run --issue 1                                # one issue in, gated PR out
 maestro run --prompt "Fix the flaky login test"      # or start from a prompt</code></pre>
-    <p class="note"><code>permission_mode = "default"</code> asks you per tool before agents act; bypass exists but is opt-in and needs a typed CONFIRM. Agents spend your real API quota and open real pull requests. Sessions stop at your gates, and the PR waits for your review.</p>
+    <p class="note"><code>permission_mode = "default"</code> asks you per tool before agents act; bypass exists but is opt-in and needs a typed CONFIRM. Agents spend your real API quota. Sessions stop at your gates; a PR opens only with <code>auto_pr = true</code> in <code>maestro.toml</code>, and then it waits for your review — opt-in auto-merge exists.</p>
   </section>
 
   <section class="blocks">
