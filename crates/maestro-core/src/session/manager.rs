@@ -131,7 +131,7 @@ impl ManagedSession {
         self.provider = Arc::new(ClaudeProvider::new(binary));
     }
 
-    fn build_request(&self) -> AgentRequest {
+    pub(super) fn build_request(&self) -> AgentRequest {
         let mut request =
             AgentRequest::stream_json(self.session.prompt.clone(), self.session.model.clone());
         // Worktree cwd for maestro-spawned sessions; the transcript's

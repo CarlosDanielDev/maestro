@@ -164,7 +164,12 @@ pub fn setup_app_for_agent(
         ));
     }
     app.workspace_trusted = workspace_trusted;
-    if !workspace_trusted {
+    if workspace_trusted {
+        // #1845: let headless sessions run the project's own gate,
+        // build and test commands. Never for an untrusted config.
+        let derived = crate::session::gate_tools::derived_allowed_tools(&config);
+        app.pool.set_derived_allowed_tools(derived);
+    } else {
         app.gate_runner = Box::new(crate::gates::UntrustedGateRunner);
     }
 
@@ -298,6 +303,27 @@ command = "claude"
         let (app, _dir) = build_app_with_webhook("http://hooks.slack.com/services/T/B/x");
         assert!(!app.notifications.has_slack());
         assert!(logged(&app, "Slack webhook URL rejected"));
+    }
+
+    #[test]
+    fn derived_allowed_tools_need_a_trusted_workspace() {
+        let build = |trusted: bool| {
+            let dir = tempfile::tempdir().unwrap();
+            let app = setup_app_from_config_with_trust(
+                LoadedConfig {
+                    config: config_with_permission_mode("acceptEdits"),
+                    path: dir.path().join("maestro.toml"),
+                },
+                StateStore::new(dir.path().join("state-derived.json")),
+                Box::new(MockWorktreeManager::new()),
+                None,
+                false,
+                trusted,
+            );
+            app.pool.derived_allowed_tools().to_vec()
+        };
+        assert!(build(true).iter().any(|r| r == "Bash(git status *)"));
+        assert!(build(false).is_empty());
     }
 
     #[test]
