@@ -12,6 +12,7 @@
 //! **Re-runs when:**
 //! - `build.rs` changes  (implicit, handled by Cargo)
 //! - `crates/maestro-cli/src/cli.rs` changes (explicit directive below — this file defines the CLI)
+//! - `crates/maestro-cli/src/cli_completions.rs` changes (the command completions are built from)
 //! - `Cargo.toml` changes (explicit directive below — version / dependency changes)
 
 #![allow(clippy::expect_used)] // Build scripts conventionally use expect()
@@ -21,10 +22,10 @@
 mod cli;
 
 fn main() {
-    use clap::CommandFactory;
-
     // Tell Cargo when to re-run this script.
     println!("cargo:rerun-if-changed=crates/maestro-cli/src/cli.rs");
+    println!("cargo:rerun-if-changed=crates/maestro-cli/src/cli_completions.rs");
+    println!("cargo:rerun-if-changed=crates/maestro-cli/src/cli_team.rs");
     println!("cargo:rerun-if-changed=Cargo.toml");
 
     let out_dir =
@@ -42,7 +43,8 @@ fn main() {
         clap_complete::Shell::Zsh,
         clap_complete::Shell::Fish,
     ] {
-        let mut cmd = cli::Cli::command();
+        // Same command `maestro completions` uses: hidden subcommands left out (#1787).
+        let mut cmd = cli::completion_command();
         clap_complete::generate_to(shell, &mut cmd, "maestro", &comp_dir).unwrap();
     }
 }
