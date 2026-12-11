@@ -23,6 +23,7 @@
 use crate::agent_provider::types::{
     AgentProvider, AgentProviderEvent, AgentProviderFactory, AgentRequest,
 };
+use crate::config::AgentKind;
 use crate::config::Config;
 use crate::modes::resolve_mode;
 use crate::orchestration::contracts::{SubagentError, SubagentResult};
@@ -173,7 +174,7 @@ pub async fn dispatch_subagent(
         agent_id,
         allowed_tools,
         permission_mode,
-    );
+    )?;
 
     let full_prompt = compose_prompt(
         &mode_prompt,
@@ -230,35 +231,51 @@ fn resolve_role_mode(
 /// `[sessions]`. Without one, a headless stream-json run is refused.
 ///
 /// A mode that sets a real permission mode or any allowed tools keeps
-/// exactly what it set. The fallback never grants `bypassPermissions`:
-/// it gives `acceptEdits` at most, so a team role cannot gain more than
-/// edits through the agent's config.
+/// exactly what it set. The fallback never grants a full-bypass mode
+/// ([`FULL_BYPASS_MODES`]): Claude's becomes `acceptEdits`, and any other
+/// provider's is refused, so a team role cannot gain more than edits
+/// through the agent's config.
 fn with_agent_permissions(
     config: Option<&Config>,
     agent_id: &str,
     allowed_tools: Vec<String>,
     permission_mode: Option<String>,
-) -> (Vec<String>, Option<String>) {
+) -> Result<(Vec<String>, Option<String>), SubagentError> {
     // "default" passes no flag, so it does not count as a permission.
     let mode_sets_permission = permission_mode
         .as_deref()
         .is_some_and(|mode| !matches!(mode.trim(), "" | "default"));
     if mode_sets_permission || !allowed_tools.is_empty() {
-        return (allowed_tools, permission_mode);
+        return Ok((allowed_tools, permission_mode));
     }
     let id = Some(agent_id).filter(|id| !id.is_empty());
     let Some(agent) = config.and_then(|c| c.resolve_agent(id).ok()) else {
-        return (allowed_tools, permission_mode);
+        return Ok((allowed_tools, permission_mode));
     };
-    let inherited = agent.config.permission_mode.map(|mode| {
-        if mode.trim() == "bypassPermissions" {
-            "acceptEdits".to_string()
-        } else {
-            mode
+    let mut inherited = agent.config.permission_mode;
+    if let Some(mode) = inherited.as_deref().map(str::trim)
+        && FULL_BYPASS_MODES.contains(&mode)
+    {
+        // Claude has a known edit-only mode; other providers' is not
+        // pinned down, so refuse before any spawn instead of guessing.
+        if agent.config.kind != AgentKind::Claude {
+            return Err(SubagentError::Other(format!(
+                "agent `{}` runs with permission_mode `{mode}` (no prompts, all tools), \
+                 which a team role does not inherit: set permission_mode on the team \
+                 mode/role explicitly",
+                agent.id
+            )));
         }
-    });
-    (agent.config.allowed_tools, inherited)
+        inherited = Some("acceptEdits".to_string());
+    }
+    Ok((agent.config.allowed_tools, inherited))
 }
+
+/// Permission modes a provider maps to "no prompts, all tools": Claude's
+/// `bypassPermissions`; codex `--yolo` for both values
+/// (`codex_yolo_enabled`); qwen `--approval-mode yolo` for both
+/// (`qwen_approval_mode`). opencode, ollama and minimax read no mode.
+const FULL_BYPASS_MODES: [&str; 2] = ["bypassPermissions", "yolo"];
 
 fn binding_for(team: &ResolvedTeam, role: TeamRole) -> Result<&RoleBinding, SubagentError> {
     team.bindings.get(&role).ok_or_else(|| {

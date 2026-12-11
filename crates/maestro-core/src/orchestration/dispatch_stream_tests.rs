@@ -225,17 +225,18 @@ fn mode_default_permission_falls_back_to_agent() {
     let dir = tempfile::tempdir().unwrap();
     let config = accept_edits_config(dir.path());
 
-    let (_, mode) = with_agent_permissions(Some(&config), "", vec![], Some("default".into()));
+    let (_, mode) =
+        with_agent_permissions(Some(&config), "", vec![], Some("default".into())).unwrap();
     assert_eq!(mode.as_deref(), Some("acceptEdits"));
 
-    let (_, mode) = with_agent_permissions(Some(&config), "", vec![], Some("plan".into()));
+    let (_, mode) = with_agent_permissions(Some(&config), "", vec![], Some("plan".into())).unwrap();
     assert_eq!(mode.as_deref(), Some("plan"));
 }
 
 /// The argv the real Claude builder makes for a dispatch with these mode
 /// settings and this agent config.
 fn dispatch_argv(config: &Config, tools: Vec<String>, mode: Option<String>) -> Vec<String> {
-    let (tools, mode) = with_agent_permissions(Some(config), "", tools, mode);
+    let (tools, mode) = with_agent_permissions(Some(config), "", tools, mode).unwrap();
     let request = build_request(&RoleBinding::default(), "sonnet", "x".into(), tools, mode);
     ClaudeProvider::new("claude").build_stream_args(&request)
 }
@@ -277,4 +278,69 @@ fn fallback_never_yields_bypass() {
             .any(|w| w == ["--permission-mode", "acceptEdits"]),
         "argv: {argv:?}"
     );
+}
+
+/// One agent `a` of this kind, with this permission mode.
+fn agent_config(dir: &Path, kind: &str, mode: &str) -> Config {
+    let toml = dir.join("maestro.toml");
+    std::fs::write(
+        &toml,
+        format!(
+            "[project]\nrepo = \"owner/repo\"\n[sessions]\n\
+             [budget]\nper_session_usd = 5.0\ntotal_usd = 50.0\nalert_threshold_pct = 80\n\
+             [github]\n[notifications]\n[agents]\ndefault = \"a\"\n\
+             [agents.a]\nkind = \"{kind}\"\ncommand = \"{kind}\"\npermission_mode = \"{mode}\"\n"
+        ),
+    )
+    .unwrap();
+    Config::load(&toml).expect("config loads")
+}
+
+/// A codex agent in `yolo` gives a role with nothing set no permission:
+/// the dispatch is refused before the agent is spawned.
+#[tokio::test]
+async fn fallback_never_yields_codex_yolo() {
+    let dir = tempfile::tempdir().unwrap();
+    let marker = dir.path().join("spawned");
+    let stub = write_stub(dir.path(), &format!("touch '{}'\n", marker.display()));
+    let mut ctx = context(dir.path(), stub);
+    ctx.config = Some(Arc::new(agent_config(dir.path(), "codex", "yolo")));
+    for binding in ctx.team.bindings.values_mut() {
+        binding.agent = "a".into();
+    }
+    let stub_provider = ctx.factory.provider_for_agent_id("claude");
+    ctx.factory = AgentProviderFactory::default()
+        .with_agent_providers(HashMap::from([("a".to_string(), stub_provider)]));
+
+    let err = dispatch_subagent(&ctx, TeamRole::Implementer, "x")
+        .await
+        .expect_err("a yolo agent must not run a role with nothing set");
+
+    let text = err.to_string();
+    assert!(
+        text.contains("`a`") && text.contains("yolo") && text.contains("permission_mode"),
+        "got: {text}"
+    );
+    assert!(!marker.exists(), "the agent was spawned: {text}");
+}
+
+/// Every full-bypass value a provider maps to "no prompts, all tools":
+/// Claude caps it to `acceptEdits`; every other provider refuses.
+#[test]
+fn fallback_never_yields_any_full_bypass() {
+    let dir = tempfile::tempdir().unwrap();
+    for kind in ["claude", "codex", "qwen"] {
+        for mode in FULL_BYPASS_MODES {
+            let config = agent_config(dir.path(), kind, mode);
+            let got = with_agent_permissions(Some(&config), "a", vec![], None);
+            match kind {
+                "claude" => assert_eq!(
+                    got.ok().map(|(_, m)| m),
+                    Some(Some("acceptEdits".to_string())),
+                    "{kind}/{mode}"
+                ),
+                _ => assert!(got.is_err(), "{kind}/{mode}: {got:?}"),
+            }
+        }
+    }
 }
