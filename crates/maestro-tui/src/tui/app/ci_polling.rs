@@ -193,6 +193,9 @@ impl App {
                     }
                     Ok(CiStatus::Passed) => {
                         check.awaiting_fix_ci = false;
+                        if let Some(m) = self.pool.find_by_issue_mut(check.issue_number) {
+                            m.session.ci_passed = true; // #1757: the stepper's CI step
+                        }
                         self.activity_log.push_simple(
                             format!("PR #{}", check.pr_number),
                             format!("CI passed after {} fix attempt(s)", check.fix_attempt),
@@ -216,6 +219,9 @@ impl App {
             let status = provider.ci_status_for_pr(check.pr_number).await;
             match status {
                 Ok(CiStatus::Passed) => {
+                    if let Some(m) = self.pool.find_by_issue_mut(check.issue_number) {
+                        m.session.ci_passed = true; // #1757: the stepper's CI step
+                    }
                     self.activity_log.push_simple(
                         format!("PR #{}", check.pr_number),
                         "CI passed".into(),

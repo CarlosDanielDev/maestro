@@ -129,8 +129,61 @@ fn moves_skip_headers_and_stop_at_the_ends() {
 
 #[test]
 fn pipeline_stage_marks_the_failed_step() {
-    assert_eq!(pipeline_stage(SessionStatus::Running), (0, None));
-    assert_eq!(pipeline_stage(SessionStatus::FailedGates), (1, Some(1)));
-    assert_eq!(pipeline_stage(SessionStatus::CiFix), (4, Some(4)));
-    assert_eq!(pipeline_stage(SessionStatus::Completed), (5, None));
+    let at = |status| {
+        let p = pipeline_stage(&session(status, 1));
+        (p.current, p.failed)
+    };
+    assert_eq!(at(SessionStatus::Running), (0, None));
+    assert_eq!(at(SessionStatus::FailedGates), (1, Some(1)));
+    assert_eq!(at(SessionStatus::CiFix), (4, Some(4)));
+    assert_eq!(at(SessionStatus::Completed), (5, None));
+}
+
+/// #1757: a step before the current one is done only when the session data
+/// says it ran and passed; the status alone is not evidence.
+#[test]
+fn pipeline_stage_needs_step_evidence() {
+    use crate::session::types::{CiFixContext, GateResultEntry};
+    let skipped = |s: &Session| pipeline_stage(s).skipped;
+
+    let mut s = session(SessionStatus::Completed, 1);
+    s.issue_number = None;
+    assert_eq!(
+        skipped(&s),
+        [1, 2, 3, 4],
+        "completed prompt session: only run"
+    );
+
+    s.gate_results = vec![GateResultEntry::pass("fmt", "ok")];
+    assert_eq!(skipped(&s), [2, 3, 4], "gates passed");
+    s.gate_results
+        .push(GateResultEntry::fail("test", "1 failing"));
+    assert_eq!(
+        skipped(&s),
+        [1, 2, 3, 4],
+        "a failed gate is not passed gates"
+    );
+    s.gate_results.pop();
+
+    s.pr_number = Some(540);
+    assert_eq!(skipped(&s), [4], "PR opened: pushed and PR done");
+    s.ci_passed = true;
+    assert!(skipped(&s).is_empty(), "CI passed: every step done");
+
+    let mut needs_pr = session(SessionStatus::NeedsPr, 2);
+    needs_pr.gate_results = vec![GateResultEntry::pass("fmt", "ok")];
+    assert_eq!(skipped(&needs_pr), [2], "no PR yet: push not proven");
+
+    let mut fix = session(SessionStatus::CiFix, 3);
+    fix.ci_fix_context = Some(CiFixContext {
+        pr_number: 540,
+        issue_number: 3,
+        branch: "b".into(),
+        attempt: 1,
+    });
+    assert_eq!(skipped(&fix), [1], "a CI fix works on a pushed PR");
+
+    for status in [SessionStatus::Running, SessionStatus::Errored] {
+        assert!(skipped(&session(status, 4)).is_empty());
+    }
 }

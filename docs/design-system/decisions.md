@@ -1308,3 +1308,11 @@ first. One entry per decision.
 - **Section:** `§02` run loop decision card and Dashboard kill confirm.
 - **Rejected:** keeping the card after a user Kill (asks a second time what the typed confirm already said); skipping on any `Killed` status (an automatic stop would skip with no one asked); stopping the whole run on Kill (that is Stop › Kill, a separate choice).
 - **Source:** #1753.
+
+## 2026-12-11 — The Dashboard pipeline stepper marks a step done only from session data
+
+- **What:** `dashboard::rows::pipeline_stage(&Session)` still takes the current and failed step from the status, but each step before it is `✓` only with evidence: gates from `gate_results` (at least one, all passed), push and PR from a recorded PR (`pr_number`, `pr_linked`, or the CI / conflict fix context's PR; a PR needs its branch pushed), CI from the new `Session.ci_passed`, which the CI poller sets when the PR's checks pass (it drops the checks then). A step with no evidence is `○` through the new `ds::stepper::Steps::skipped`. A finished prompt session reads `✓ run ─ ○ gates ─ ○ push ─ ○ PR ─ ○ CI`. A flow that is over collapses (below 100 columns) to the glyph track alone, `PIPELINE  ✓○○○○`, where it read `Step 6/5 ·`. The session screen header uses the same function, so the two cannot drift.
+- **Why:** #1757. `Completed` mapped to "every step done", so a prompt session with no gates, no push and no PR showed five green steps next to `○ no gate results yet`.
+- **Section:** `§02.1` Dashboard pipeline stepper (`dashboard.pipeline` spec, stage mapping code), `§02.13` session screen header. The target maps the status alone; it did not foresee sessions that skip steps.
+- **Rejected:** a `–` skipped glyph (a new glyph the stepper legend does not have; the issue accepts `○`); taking `✓ CI` from the live `ci_check_details` only (the poller removes a PR's checks once they pass, so a real green CI would go back to `○`); a `pushed` session field (push happens on the completion job with no session handle; a recorded PR proves the push, and a `NeedsPr` session without one shows `○ push`).
+- **Source:** #1757.

@@ -167,3 +167,43 @@ fn ci_check_details_keyed_by_pr_number() {
     assert!(app.ci_poller.ci_check_details.contains_key(&55));
     assert!(!app.ci_poller.ci_check_details.contains_key(&10));
 }
+
+/// #1757: CI passing marks the issue's session, so the Dashboard stepper
+/// keeps `✓ CI` after the poller drops the PR's checks. Both the first
+/// pass and the pass after a fix count.
+#[tokio::test]
+async fn poll_ci_status_marks_the_session_ci_passed() {
+    use crate::provider::github::ci::PendingPrCheck;
+    use crate::provider::github::client::mock::MockGitHubClient;
+    use crate::provider::types::CiStatus;
+    use crate::session::types::Session;
+
+    for awaiting_fix_ci in [false, true] {
+        let mock = MockGitHubClient::new();
+        mock.set_ci_status_for_pr(7, CiStatus::Passed);
+        let mut app = make_app();
+        app.github_client = Some(std::sync::Arc::new(mock));
+        let s = Session::new("task".into(), "m".into(), "o".into(), Some(42), None);
+        let id = s.id;
+        app.pool.enqueue(s);
+        let _ = app.pool.try_promote();
+        app.ci_poller.add_check(PendingPrCheck {
+            pr_number: 7,
+            issue_number: 42,
+            branch: "feat/x".to_string(),
+            fix_attempt: 0,
+            check_count: 0,
+            awaiting_fix_ci,
+            created_at: Instant::now(),
+        });
+        app.ci_poller.last_ci_poll = Instant::now()
+            .checked_sub(Duration::from_secs(120))
+            .unwrap_or_else(Instant::now);
+
+        app.poll_ci_status().await;
+
+        let s = app.pool.get_session(id).expect("session");
+        assert!(s.ci_passed, "awaiting_fix_ci = {awaiting_fix_ci}");
+        assert!(app.ci_poller.pending_pr_checks.is_empty());
+    }
+}

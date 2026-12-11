@@ -17,23 +17,29 @@ use crate::tui::theme::Theme;
 /// Rows narrower than this draw the collapsed `Step n/N · Label` form.
 pub const COLLAPSE_BELOW: u16 = 100;
 
-/// The steps of a flow: labels in order, the current index (0-based) and the
-/// indexes that have errors.
+/// The steps of a flow: labels in order, the current index (0-based; past
+/// the last label when the flow is over), the indexes that have errors, and
+/// the indexes before `current` that did not run (#1757: drawn `○`, not `✓`).
 #[derive(Debug, Clone, Copy)]
 pub struct Steps<'a> {
     pub labels: &'a [&'a str],
     pub current: usize,
     pub errors: &'a [usize],
+    pub skipped: &'a [usize],
 }
 
 impl Steps<'_> {
+    fn done(&self, i: usize) -> bool {
+        i < self.current && !self.skipped.contains(&i)
+    }
+
     /// Glyph and glyph style of step `i`. An error wins over done and
     /// current; meaning rides on the glyph, so it reads under NO_COLOR.
     fn glyph(&self, i: usize, theme: &Theme) -> (&'static str, Style) {
         let fg = |c| Style::default().fg(c);
         if self.errors.contains(&i) {
             ("✗", fg(theme.accent_error).add_modifier(Modifier::BOLD))
-        } else if i < self.current {
+        } else if self.done(i) {
             ("✓", fg(theme.accent_success))
         } else if i == self.current {
             ("●", fg(theme.accent_warning).add_modifier(Modifier::BOLD))
@@ -47,7 +53,7 @@ impl Steps<'_> {
             Style::default()
                 .fg(theme.text_primary)
                 .add_modifier(Modifier::BOLD)
-        } else if i < self.current {
+        } else if self.done(i) {
             Style::default().fg(theme.text_primary)
         } else {
             Style::default().fg(theme.text_muted)
@@ -77,7 +83,15 @@ pub fn stepper_line(steps: Steps<'_>, row_width: u16, room: u16, theme: &Theme) 
     }
 
     let total = steps.labels.len();
-    let current = steps.labels.get(steps.current).copied().unwrap_or_default();
+    let track = (0..total).map(|i| {
+        let (glyph, style) = steps.glyph(i, theme);
+        Span::styled(glyph, style)
+    });
+    // #1757: a flow that is over has no current step to name (was `Step 6/5 ·`).
+    let Some(&current) = steps.labels.get(steps.current) else {
+        let spans: Vec<Span> = std::iter::once(Span::raw(" ")).chain(track).collect();
+        return ellipsize_line(Line::from(spans), usize::from(room));
+    };
     let mut spans = vec![
         Span::styled(" Step ", muted),
         Span::styled(
@@ -90,10 +104,7 @@ pub fn stepper_line(steps: Steps<'_>, row_width: u16, room: u16, theme: &Theme) 
         Span::styled(current.to_string(), steps.label_style(steps.current, theme)),
         Span::raw("   "),
     ];
-    for i in 0..total {
-        let (glyph, style) = steps.glyph(i, theme);
-        spans.push(Span::styled(glyph, style));
-    }
+    spans.extend(track);
     if let Some(next) = steps.labels.get(steps.current + 1) {
         spans.push(Span::styled(format!("   next {next}"), muted));
     }
@@ -120,6 +131,7 @@ mod tests {
             labels: LABELS,
             current: 2,
             errors: &[1],
+            skipped: &[],
         }
     }
 
@@ -178,6 +190,7 @@ mod tests {
             labels: &long,
             current: 0,
             errors: &[],
+            skipped: &[],
         };
         let out = stepper_line(steps, COLLAPSE_BELOW, COLLAPSE_BELOW, &theme).to_string();
         assert!(
@@ -193,6 +206,7 @@ mod tests {
             labels: LABELS,
             current: 1,
             errors: &[0, 1],
+            skipped: &[],
         };
         let out = stepper_line(steps, 120, 120, &theme).to_string();
         assert!(out.contains("✗ Goals ─ ✗ References"), "{out:?}");
@@ -205,6 +219,7 @@ mod tests {
             labels: LABELS,
             current: 3,
             errors: &[],
+            skipped: &[],
         };
         let out = stepper_line(steps, 90, 90, &theme).to_string();
         assert!(out.contains("Step 4/4 · Create   ✓✓✓●"), "{out:?}");
@@ -222,6 +237,7 @@ mod tests {
             labels: &long,
             current: 0,
             errors: &[],
+            skipped: &[],
         };
         let line = stepper_line(steps, 80, 80, &theme);
         let out = line.to_string();
@@ -236,5 +252,25 @@ mod tests {
         assert!(out.starts_with(" Step 3/4 · Plan"), "{out:?}");
         let line = stepper_line(all_states(), 120, 20, &theme);
         assert!(line.width() <= 20, "{:?}", line.to_string());
+    }
+
+    /// #1757: a step before `current` that did not run is `○`, not `✓`;
+    /// a flow that is over collapses to the glyph track alone.
+    #[test]
+    fn skipped_steps_are_not_done() {
+        let theme = Theme::dark();
+        let steps = Steps {
+            labels: LABELS,
+            current: 4,
+            errors: &[],
+            skipped: &[1, 2],
+        };
+        let wide = stepper_line(steps, 120, 120, &theme).to_string();
+        assert!(
+            wide.starts_with(" ✓ Goals ─ ○ References ─ ○ Plan ─ ✓ Create"),
+            "{wide:?}"
+        );
+        let narrow = stepper_line(steps, 90, 90, &theme).to_string();
+        assert_eq!(narrow, " ✓○○✓", "{narrow:?}");
     }
 }

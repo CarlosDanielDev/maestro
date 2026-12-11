@@ -26,7 +26,7 @@ fn pending(issue: u64, errors: &[&str]) -> PendingPr {
     p
 }
 
-fn cockpit_app() -> App {
+fn base_app() -> App {
     let mut app = make_test_app("dashboard-cockpit");
     app.show_mascot = false;
     app.show_activity_log = true;
@@ -38,7 +38,12 @@ fn cockpit_app() -> App {
         22 * 1024 * 1024,
         16 * 1024 * 1024 * 1024,
     ));
+    app.tui_mode = TuiMode::Dashboard;
+    app
+}
 
+fn cockpit_app() -> App {
+    let mut app = base_app();
     let mut failed = make_session(SessionStatus::FailedGates, Some(412));
     failed.id = Uuid::from_u128(412);
     failed.issue_title = Some("Refactor token refresh in auth module".into());
@@ -98,4 +103,57 @@ fn dashboard_regular() {
 fn dashboard_compact() {
     let mut app = cockpit_app();
     assert_snapshot!(draw(&mut app, 80, 24).backend());
+}
+
+/// #1757: a finished prompt session (no issue, no gates, no PR, no CI)
+/// selected on the Dashboard. Only `run` is done.
+fn prompt_session_app() -> App {
+    let mut app = base_app();
+    let mut done = make_session(SessionStatus::Completed, None);
+    done.id = Uuid::from_u128(1757);
+    done.prompt = "Add a count command to todo.py".into();
+    app.pool.enqueue(done);
+    promote(&mut app);
+    // `promote` keeps the log of issue sessions only; drop the clock-stamped
+    // "Worktree created" line so the snapshot is stable.
+    if let Some(s) = app.pool.get_session_mut(Uuid::from_u128(1757)) {
+        s.activity_log.clear();
+    }
+    app
+}
+
+fn screen_text(t: &Terminal<TestBackend>) -> String {
+    let buf = t.backend().buffer();
+    (0..buf.area.height)
+        .map(|y| {
+            (0..buf.area.width)
+                .map(|x| buf[(x, y)].symbol())
+                .collect::<String>()
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+#[test]
+fn pipeline_completed_prompt_session_not_all_green() {
+    let mut app = prompt_session_app();
+    let t = draw(&mut app, 120, 40);
+    let text = screen_text(&t);
+    assert!(
+        text.contains("PIPELINE  ✓ run ─ ○ gates ─ ○ push ─ ○ PR ─ ○ CI"),
+        "only run is done:\n{text}"
+    );
+    assert_snapshot!(t.backend());
+}
+
+#[test]
+fn pipeline_completed_prompt_session_not_all_green_80x24() {
+    let mut app = prompt_session_app();
+    let t = draw(&mut app, 80, 24);
+    let text = screen_text(&t);
+    assert!(
+        text.contains("PIPELINE  ✓○○○○"),
+        "only run is done:\n{text}"
+    );
+    assert_snapshot!(t.backend());
 }

@@ -469,6 +469,10 @@ pub struct Session {
     /// none will be made. The run ledger waits on it (#1370).
     #[serde(default)]
     pub pr_settled: bool,
+    /// CI passed on this session's PR (#1757). Set by the CI poller, which
+    /// drops the PR's checks once they pass; the pipeline stepper reads it.
+    #[serde(default)]
+    pub ci_passed: bool,
     /// User dismissed the hollow-completion recovery modal (`[s]` Skip or
     /// Esc) for this session. In-memory only — re-firing after a restart
     /// is acceptable. Prevents the completion pipeline from re-opening the
@@ -644,6 +648,7 @@ impl Session {
             branch: None,
             pr_number: None,
             pr_settled: false,
+            ci_passed: false,
             hollow_dismissed: false,
             transition_flash_remaining: 0,
             is_thinking: false,

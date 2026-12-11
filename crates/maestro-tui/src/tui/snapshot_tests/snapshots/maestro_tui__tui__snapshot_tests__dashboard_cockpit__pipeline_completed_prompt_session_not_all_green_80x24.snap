@@ -1,0 +1,28 @@
+---
+source: crates/maestro-tui/src/tui/snapshot_tests/dashboard_cockpit.rs
+expression: t.backend()
+---
+" MAESTRO  0.34.0 │ ● 0 run ◐ 0 wait ✗ 0 fail │ $0.00 spent │ TQ:OFF             "
+"  1 Home   2 Dashboard   3 Issues   4 Milestones   5 Roadmap   6 Stats   7 PRD  "
+"  o Ops   c Cost  t Tokens  g Deps                                              "
+"┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━[ Work (1) ]━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓"
+"┃                                                                              ┃"
+"┃ FINISHED · this run  1                                                       ┃"
+"┃▌✓ completed           Add a count command to todo.py     35%   $0.12   2m30s ┃"
+"┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛"
+"┌──────────────────────[ Add a count command to todo.py ]──────────────────────┐"
+"│ ✓ completed   claude-opus-4-5 · 2m30s · $0.12 · retry 0                      │"
+"│ Add a count command to todo.py                                               │"
+"│ PIPELINE  ✓○○○○                                                              │"
+"└──────────────────────────────────────────────────────────────────────────────┘"
+"┌───────────────────────────────[ Activity Log ]───────────────────────────────┐"
+"│No activity yet                                                               │"
+"│                                                                              │"
+"│                                                                              │"
+"│                                                                              │"
+"│                                                                              │"
+"│                                                                              │"
+"│                                                                              │"
+"│                                                                              │"
+"└──────────────────────────────────────────────────────────────────────────────┘"
+" j Down   k Up   Enter open · arm PR   X kill   l log                   ⌃Q quit "
