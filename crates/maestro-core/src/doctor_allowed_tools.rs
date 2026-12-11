@@ -54,7 +54,7 @@ slack_webhook_url = ""
         for want in [
             "Bash(cargo fmt -- --check)",
             "Bash(cargo test)",
-            "Bash(git commit *)",
+            "Bash(git status)",
         ] {
             assert!(row.message.contains(want), "{want}: {}", row.message);
         }

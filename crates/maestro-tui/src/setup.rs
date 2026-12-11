@@ -322,7 +322,7 @@ command = "claude"
             );
             app.pool.derived_allowed_tools().to_vec()
         };
-        assert!(build(true).iter().any(|r| r == "Bash(git status *)"));
+        assert!(build(true).iter().any(|r| r == "Bash(git status)"));
         assert!(build(false).is_empty());
     }
 

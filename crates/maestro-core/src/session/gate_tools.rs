@@ -5,23 +5,29 @@
 //! agent writes code it never builds. The fix is narrow: the commands the
 //! project already declares for verification (`[sessions.completion_gates]`
 //! and `[project]` build/test) become exact-match `Bash(<cmd>)` rules, plus
-//! a small git set. Nothing else is added — no `Bash(*)`, no bypass.
+//! a small set of exact git commands. Nothing else: no `Bash(*)`, no
+//! wildcard rule at all, no bypass.
 //!
-//! Rule syntax: <https://code.claude.com/docs/en/permissions> — a rule with
-//! no `*` matches one exact command; `Bash(git diff *)` matches `git diff`
-//! with or without arguments; shell operators (`&&`, `;`, `|`) split a
-//! command, and every part must be allowed on its own.
+//! Rule syntax: <https://code.claude.com/docs/en/permissions>. A rule with
+//! no `*` matches one exact command. Shell operators (`&&`, `;`, `|`) split
+//! a command, and every part must be allowed on its own. A trailing `*`
+//! would let the agent add any option (`git diff --output=<path>` writes a
+//! file anywhere, `--ext-diff` runs a program), so no rule has one.
 
 use crate::config::Config;
 
-/// Git commands a session may run in its own worktree: read state and
-/// commit its work. No push, reset, checkout or branch.
-pub const GIT_RULES: [&str; 5] = [
-    "Bash(git status *)",
-    "Bash(git diff *)",
-    "Bash(git log *)",
-    "Bash(git add *)",
-    "Bash(git commit *)",
+/// Exact git commands a session may run in its own worktree: read its
+/// state and stage its work. No commit: maestro commits and pushes the
+/// worktree itself on completion (`GitOps::commit_and_push`), and a commit
+/// rule cannot be written so that its message cannot carry options.
+pub const GIT_RULES: [&str; 7] = [
+    "Bash(git status)",
+    "Bash(git status --short)",
+    "Bash(git diff)",
+    "Bash(git diff --stat)",
+    "Bash(git diff --cached)",
+    "Bash(git log --oneline -n 20)",
+    "Bash(git add -A)",
 ];
 
 /// Allowed-tool rules derived from `config`: one exact `Bash(<cmd>)` per

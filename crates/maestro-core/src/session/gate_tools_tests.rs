@@ -96,8 +96,7 @@ fn headless_session_still_refuses_undeclared_commands() {
             "undeclared rule {rule} in {argv:?}"
         );
     }
-    // The only wildcard rules are the git set; nothing like `Bash(*)`.
-    assert!(!rules.iter().any(|r| r == "Bash" || r.contains("Bash(*")));
+    assert!(!rules.iter().any(|r| r == "Bash" || r.contains('*')));
     assert!(!argv.iter().any(|a| a == "bypassPermissions"), "{argv:?}");
 }
 
@@ -151,8 +150,22 @@ fn merge_keeps_user_tools_first_and_skips_duplicates() {
     let user = vec!["Read".to_string(), "Bash(cargo test)".to_string()];
     let derived = vec![
         "Bash(cargo test)".to_string(),
-        "Bash(git status *)".to_string(),
+        "Bash(git status)".to_string(),
     ];
     let merged = merge_derived(Some("default"), user, &derived);
-    assert_eq!(merged, ["Read", "Bash(cargo test)", "Bash(git status *)"]);
+    assert_eq!(merged, ["Read", "Bash(cargo test)", "Bash(git status)"]);
+}
+
+#[test]
+fn derived_rules_are_exact_and_carry_no_dangerous_git_options() {
+    // Security review on #1845: a trailing `*` lets the agent add any
+    // option, e.g. `git diff --output=<path>` writes a file anywhere.
+    let rules = derived_allowed_tools(&config(BASE_TOML));
+    assert!(!rules.is_empty());
+    for rule in &rules {
+        assert!(!rule.contains('*'), "wildcard rule {rule}");
+        for bad in ["--output", " -c ", "--ext-diff", "--no-index", "git commit"] {
+            assert!(!rule.contains(bad), "{rule} allows {bad}");
+        }
+    }
 }
