@@ -9,6 +9,8 @@ use super::completion_off_loop_tests::{
     config_with_gate_command, drive_until_applied, make_app_with,
 };
 use crate::git::MockGitOps;
+use crate::provider::github::client::mock::MockGitHubClient;
+use crate::provider::types::Issue;
 use crate::session::transition::TransitionReason;
 use crate::session::types::{Session, SessionStatus};
 use crate::state::types::PendingIssueCompletion;
@@ -56,10 +58,11 @@ fn complete(app: &mut App, issue: u64, session: uuid::Uuid, worktree: &Path) {
 }
 
 /// An app whose gate adds a line to `started` in `marks`, then holds the job for
-/// a second; and the mock's two push paths (amend after a WIP backup,
-/// plain commit and push).
-fn app_with_slow_gate(marks: &Path) -> (App, Calls, Calls) {
-    let git = MockGitOps::new();
+/// a second; the mock's two push paths (amend after a WIP backup, plain
+/// commit and push); and a signed-in GitHub fake that records label and
+/// PR calls.
+fn app_with_slow_gate(marks: &Path) -> (App, Calls, Calls, MockGitHubClient) {
+    let git = MockGitOps::new().with_commits_ahead(true);
     let (amends, commits) = (
         Arc::clone(&git.amend_calls),
         Arc::clone(&git.commit_and_push_calls),
@@ -68,11 +71,35 @@ fn app_with_slow_gate(marks: &Path) -> (App, Calls, Calls) {
         "sh -c 'echo run >> {} && sleep 1'",
         marks.join("started").display()
     );
-    (
-        make_app_with(config_with_gate_command(&gate), git),
-        amends,
-        commits,
-    )
+    let mut app = make_app_with(config_with_gate_command(&gate), git);
+    app.config.as_mut().unwrap().github.auto_pr = true;
+    let github = serving_issue_18(MockGitHubClient::new());
+    app.github_client = Some(Arc::new(github.clone()));
+    app.gh_auth_ok = true;
+    (app, amends, commits, github)
+}
+
+/// `github` serves #18 and opens PR #1816 when asked.
+fn serving_issue_18(github: MockGitHubClient) -> MockGitHubClient {
+    github.set_issues(vec![Issue {
+        number: 18,
+        title: "Add a count command".into(),
+        body: String::new(),
+        labels: vec![],
+        state: "open".into(),
+        html_url: "https://github.com/owner/repo/issues/18".into(),
+        milestone: None,
+        assignees: vec![],
+    }]);
+    github.set_create_pr_response(1816);
+    github
+}
+
+/// Every GitHub write the fake recorded: label adds and removes, PRs.
+fn github_writes(github: &MockGitHubClient) -> usize {
+    github.add_label_calls().len()
+        + github.remove_label_calls().len()
+        + github.create_pr_calls().len()
 }
 
 /// Wait until a job's gate is running (bounded at 10 s).
@@ -100,7 +127,7 @@ fn retrying_pair(app: &mut App) -> (uuid::Uuid, uuid::Uuid) {
 #[tokio::test]
 async fn killed_session_inflight_completion_job_does_not_push() {
     let wt = tempfile::tempdir().unwrap();
-    let (mut app, amends, commits) = app_with_slow_gate(wt.path());
+    let (mut app, amends, commits, github) = app_with_slow_gate(wt.path());
     let (parent, _child) = retrying_pair(&mut app);
     complete(&mut app, 18, parent, wt.path());
 
@@ -119,12 +146,39 @@ async fn killed_session_inflight_completion_job_does_not_push() {
         !app.pool.get_session(parent).is_some_and(|s| s.pushed),
         "a stopped job marks nothing pushed"
     );
+    assert_eq!(github_writes(&github), 0, "no label or PR call either");
+}
+
+#[tokio::test]
+async fn kill_during_labels_opens_no_pr() {
+    let wt = tempfile::tempdir().unwrap();
+    let (mut app, amends, commits, _) = app_with_slow_gate(wt.path());
+    let github = serving_issue_18(MockGitHubClient::new().with_add_label_delay(1));
+    app.github_client = Some(Arc::new(github.clone()));
+    let (parent, _child) = retrying_pair(&mut app);
+    complete(&mut app, 18, parent, wt.path());
+
+    app.check_completions().await.unwrap();
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while pushes(&amends, &commits) == 0 {
+        assert!(Instant::now() < deadline, "the job never pushed");
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    // The push is done and the slow label call runs: Kill now.
+    app.kill_selected_session(parent).await;
+    drive_until_applied(&mut app).await;
+
+    assert!(
+        !github.add_label_calls().is_empty(),
+        "the Kill came during labels"
+    );
+    assert!(github.create_pr_calls().is_empty(), "no PR after the Kill");
 }
 
 #[tokio::test]
 async fn kill_during_retry_cancels_jobs_of_both_sessions() {
     let wt = tempfile::tempdir().unwrap();
-    let (mut app, amends, commits) = app_with_slow_gate(wt.path());
+    let (mut app, amends, commits, github) = app_with_slow_gate(wt.path());
     let (parent, child) = retrying_pair(&mut app);
     complete(&mut app, 18, parent, wt.path());
     complete(&mut app, 18, child, wt.path());
@@ -142,6 +196,7 @@ async fn kill_during_retry_cancels_jobs_of_both_sessions() {
 
     assert!(app.pending_issue_completions.is_empty(), "both jobs ended");
     assert_eq!(pushes(&amends, &commits), 0, "no push for either session");
+    assert_eq!(github_writes(&github), 0, "no label or PR call");
     let gates_after_kill = (app.activity_log.entries().iter())
         .filter(|e| e.message.starts_with("Gate ["))
         .count();
@@ -153,7 +208,7 @@ async fn kill_during_retry_cancels_jobs_of_both_sessions() {
 #[tokio::test]
 async fn completion_job_without_kill_still_pushes() {
     let wt = tempfile::tempdir().unwrap();
-    let (mut app, amends, commits) = app_with_slow_gate(wt.path());
+    let (mut app, amends, commits, github) = app_with_slow_gate(wt.path());
     let (parent, _child) = retrying_pair(&mut app);
     complete(&mut app, 18, parent, wt.path());
 
@@ -164,5 +219,14 @@ async fn completion_job_without_kill_still_pushes() {
     assert!(
         app.pool.get_session(parent).is_some_and(|s| s.pushed),
         "the session that pushed is marked"
+    );
+    assert!(!github.add_label_calls().is_empty(), "labels still run");
+    let log: Vec<_> = (app.activity_log.entries().iter())
+        .map(|e| e.message.clone())
+        .collect();
+    assert_eq!(
+        github.create_pr_calls().len(),
+        1,
+        "the PR is still opened: {log:?}"
     );
 }

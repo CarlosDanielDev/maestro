@@ -227,6 +227,12 @@ impl CompletionJob {
             }
         };
 
+        // #1816: a Kill while the labels ran: open no PR.
+        if was_killed(&self.kills, completion.session_id) {
+            completion.success = false;
+            return CompletionJobOutcome::killed(completion);
+        }
+
         // Auto-PR phase — CI-fix completions skip the PR flow entirely.
         let mut gh_auth_recovered = false;
         let pr = if completion.is_ci_fix {
