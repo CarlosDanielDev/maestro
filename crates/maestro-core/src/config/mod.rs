@@ -227,9 +227,13 @@ impl Config {
                 }
             }
         }
+        // Show the absolute directory: callers pass "." (#1770).
+        let searched = std::fs::canonicalize(base)
+            .or_else(|_| std::path::absolute(base))
+            .unwrap_or_else(|_| base.to_path_buf());
         anyhow::bail!(
             "No maestro.toml found under {}. Run `maestro init` to create one.",
-            base.display()
+            searched.display()
         )
     }
 

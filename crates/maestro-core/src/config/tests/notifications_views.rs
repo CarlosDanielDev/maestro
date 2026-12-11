@@ -31,6 +31,24 @@ fn find_and_load_in_with_path_errors_when_absent() {
 }
 
 #[test]
+fn config_not_found_error_absolute_path() {
+    // Regression #1770: a relative base (the CLI passes ".") printed
+    // "No maestro.toml found under .." instead of the searched directory.
+    // Tests run from the crate root, and `src/` holds no maestro.toml.
+    let msg = Config::find_and_load_in_with_path(Path::new("src"))
+        .unwrap_err()
+        .to_string();
+    let shown = msg
+        .strip_prefix("No maestro.toml found under ")
+        .and_then(|rest| rest.strip_suffix(". Run `maestro init` to create one."))
+        .unwrap_or_else(|| panic!("unexpected error text: {msg}"));
+    assert!(
+        Path::new(shown).is_absolute() && shown.ends_with("src"),
+        "error must name the absolute searched directory, got: {msg}"
+    );
+}
+
+#[test]
 fn find_and_load_shim_still_returns_config_only() {
     // Regression guard: the legacy API must keep returning Result<Config>, not LoadedConfig.
     let _: fn() -> anyhow::Result<Config> = Config::find_and_load;
