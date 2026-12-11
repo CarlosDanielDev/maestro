@@ -6,9 +6,9 @@
 [![MSRV](https://img.shields.io/badge/rustc-1.89%2B-orange.svg)](Cargo.toml)
 [![Discord](https://img.shields.io/discord/1498709440465998038?logo=discord&logoColor=white&label=Discord&color=5865F2)](https://discord.gg/WHsk2FuQEH)
 
-Maestro is a Rust CLI/TUI execution engine. It turns well-specified GitHub issues into tested, gated PRs using the AI CLIs you already run — Claude Code, Codex, Qwen, OpenCode — each agent working in its own isolated git worktree.
+Maestro is a Rust CLI/TUI execution engine. It turns well-specified GitHub issues into tested, gated PRs using the AI CLIs you already run — Claude Code, Codex, Qwen, OpenCode — with `maestro run` giving each session its own isolated git worktree.
 
-It is opinionated where it counts: completion gates (`fmt` / `clippy` / tests) must pass before a PR opens, agents pause at the budget cap instead of being killed, and every GitHub write asks for an armed Enter first.
+It is opinionated where it counts: completion gates (`fmt` / `clippy` / tests) must pass before a PR opens, agents pause at the budget cap instead of being killed, and in the TUI every GitHub write waits for an armed Enter. Headless runs have no such pause today: with the default `auto_pr = true`, `maestro run --once` pushes, opens the PR and moves labels with no confirmation, and the opt-in `auto_merge` can merge without one.
 
 Status, plainly: **solo-maintained, pre-1.0, macOS / Linux / WSL**. The engine gates are still landing — see [Landing next](#landing-next). Give it issues that are worth an agent.
 
@@ -18,7 +18,7 @@ Most deep guides live in the [project Wiki](https://github.com/CarlosDanielDev/m
 
 ## Measured, not promised
 
-Measured on 2026-11-27, same machine and model (`sonnet`) on both sides: three small, well-specified issues given to `maestro run` (nightly of that day). Full numbers in [`plans/session-followups/STUDY.md`](plans/session-followups/STUDY.md) §7.
+Measured on 2026-11-27, same machine and model (`sonnet`) on both sides: three small, well-specified issues given to `maestro run` on the nightly v0.33.1 (30f3b1d8). Full numbers in [`plans/session-followups/STUDY.md`](plans/session-followups/STUDY.md) §7.
 
 | What | Number | Kind |
 |------|--------|------|
@@ -31,14 +31,14 @@ On the same benchmark, the reference wave loop (setwave) refused a vague issue a
 
 ## Shipped today
 
-- One git worktree per session, so agents never share a checkout
+- One git worktree per session for `maestro run`, so its agents never share a checkout (`team launch` runs in the main checkout today)
 - File-claim warnings when two sessions would edit the same file
 - Completion gates (`fmt` / `clippy` / `test` or any custom command); a failing required gate blocks the PR
-- Cost and token tracking per session and in total; a model with no known price shows `$?`, never a fake `$0.00`
+- Cost and token tracking per session and in total; an unpriced model shows `$?` in `maestro status`, `maestro cost`, the run summary and the TUI — a PR body can still print `$0.00` for it
 - Budget cap that **pauses** agents (never kills); `maestro resume` brings them back
 - `maestro doctor` preflight before any spend; `maestro trust` / `untrust` gates custom commands in a repo's config
 - Interactive chat with the agent working your issue ([Interaction sessions](docs/guides/interaction-sessions.md))
-- Headless mode for CI: `maestro run --issue N --once`, `maestro team launch <preset> --yes`
+- Headless mode for CI: `maestro run --issue N --once` (headless `team launch` is known broken in v0.34.0 — see [Teams](#teams))
 - Release checksums signed with minisign; the in-app updater verifies before it installs
 - Issue scheduling via labels: `maestro:ready` → `maestro:in-progress` → `maestro:done` / `maestro:failed`, with `blocked-by:#N` respected
 
@@ -59,7 +59,7 @@ Linked issues, not marketed as done:
 - Not a multi-user collaboration server
 - Not a Windows-native binary (WSL works)
 - Not yet proven to save tokens over a single interactive agent — numbers come from [#1806](https://github.com/CarlosDanielDev/maestro/issues/1806) before any default changes
-- Not an autopilot: a run spends real API money and, with `auto_pr = true`, opens real PRs
+- Not an autopilot: a run spends real API money and opens real PRs by default (`auto_pr = true`; set it to `false` to stop). Opt-in `auto_merge` can even merge without you
 
 ## Quick start
 
@@ -79,7 +79,7 @@ maestro run --issue 1
 maestro run --prompt "Refactor the auth module to async"
 ```
 
-`permission_mode = "default"` asks you before risky actions; `bypassPermissions` is opt-in. Agents spend your API quota and can open PRs when `auto_pr = true`.
+`permission_mode = "default"` asks you before risky actions; `bypassPermissions` is opt-in. Agents spend your API quota and open PRs by default — `auto_pr = true` is the shipped default (`maestro init` writes it); set `auto_pr = false` to stop. Auto-merge is opt-in and off by default (`auto_merge = false`).
 
 Custom commands in `maestro.toml` (a `test_command`, an agent `command`, plugins) do not run until you trust the workspace — [docs/workspace-trust.md](docs/workspace-trust.md).
 
@@ -197,9 +197,10 @@ For the full command catalogue see [Wiki › CLI Reference](https://github.com/C
 Five built-in presets (`default-coder`, `default-researcher`, `default-triager`, `default-reviewer`, `default-docs`) drive several agents over one issue or a set of issues:
 
 ```bash
-maestro team launch default-coder --issue 9 --yes
 maestro team explain default-coder
 ```
+
+**Known broken in v0.34.0:** headless `maestro team launch`. The 2026-11-27 benchmark measured 0 of 3 launches working ([STUDY.md](plans/session-followups/STUDY.md) §6): the headless dispatch spawns the provider in text mode while the consumer expects a stream, so every launch fails; teams also run in the main checkout (no worktree) and ignore `blocked-by`. The repair is tracked in [#1519](https://github.com/CarlosDanielDev/maestro/issues/1519) (v0.34.1). The presets themselves and `maestro team explain` work.
 
 → [Docs › Team Orchestration](docs/teams/README.md)
 
@@ -208,7 +209,7 @@ maestro team explain default-coder
 - Help is `?` (or F1), quit is `⌃Q`, back is `Esc`. The `⌃K` palette lists every bound key, and help is built from the same keymap registry.
 - F-keys still work per screen, though no bar lists them — help shows each screen's keys: Session detail: F1 Help, F2 Summary, F3 Full, F4 Costs, F5 Tokens, F6 Deps, F9 Pause, F10 Kill. Dashboard and Dependencies: F1 Help, F4 Costs, F5 Tokens, F6 Deps. Home and every other screen: F1 Help.
 - Minimum terminal size is **80x24**.
-- Icons use Nerd Fonts when the terminal has them and plain ASCII otherwise (`ascii_icons = true` in `maestro.toml`, or `MAESTRO_ASCII_ICONS=1`).
+- Icons default to Nerd Fonts; there is no terminal detection. Plain ASCII only when you opt in: `ascii_icons = true` in `maestro.toml`, or `MAESTRO_ASCII_ICONS=1`.
 - Home is the mission control: a "Needs you" queue, the fleet table and grouped actions. Cost and token views live in the Dashboard.
 - The full key map is at [Wiki › Keyboard Shortcuts](https://github.com/CarlosDanielDev/maestro/wiki/Keyboard-Shortcuts).
 
