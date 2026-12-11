@@ -30,6 +30,8 @@ mod orchestration_smoke;
 #[cfg(test)]
 mod session_lifecycle;
 #[cfg(test)]
+mod shipped_completions;
+#[cfg(test)]
 mod stream_parsing;
 #[cfg(test)]
 mod templates_render;
