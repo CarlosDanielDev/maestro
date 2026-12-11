@@ -165,8 +165,15 @@ pub async fn dispatch_subagent(
     instructions: &str,
 ) -> Result<SubagentResult, SubagentError> {
     let binding = binding_for(&ctx.team, role)?;
+    let agent_id = agent_id_for_binding(binding);
     let (mode_prompt, allowed_tools, permission_mode) =
         resolve_role_mode(binding, ctx.config.as_deref(), role)?;
+    let (allowed_tools, permission_mode) = with_agent_permissions(
+        ctx.config.as_deref(),
+        agent_id,
+        allowed_tools,
+        permission_mode,
+    );
 
     let full_prompt = compose_prompt(
         &mode_prompt,
@@ -181,9 +188,7 @@ pub async fn dispatch_subagent(
         permission_mode,
     );
 
-    let provider = ctx
-        .factory
-        .provider_for_agent_id(agent_id_for_binding(binding));
+    let provider = ctx.factory.provider_for_agent_id(agent_id);
 
     let raw = drive_provider(provider, request).await?;
     parse_result(role, &raw)
@@ -220,6 +225,25 @@ fn resolve_role_mode(
     Ok((mode.system_prompt, mode.allowed_tools, mode.permission_mode))
 }
 
+/// A role whose mode sets no permission takes its agent's, the way a
+/// `maestro run` session does (#1411, #1519): the agent's own keys, else
+/// `[sessions]`. Without one, a headless stream-json run is refused.
+fn with_agent_permissions(
+    config: Option<&Config>,
+    agent_id: &str,
+    mut allowed_tools: Vec<String>,
+    mut permission_mode: Option<String>,
+) -> (Vec<String>, Option<String>) {
+    let id = Some(agent_id).filter(|id| !id.is_empty());
+    if let Some(agent) = config.and_then(|c| c.resolve_agent(id).ok()) {
+        permission_mode = permission_mode.or(agent.config.permission_mode);
+        if allowed_tools.is_empty() {
+            allowed_tools = agent.config.allowed_tools;
+        }
+    }
+    (allowed_tools, permission_mode)
+}
+
 fn binding_for(team: &ResolvedTeam, role: TeamRole) -> Result<&RoleBinding, SubagentError> {
     team.bindings.get(&role).ok_or_else(|| {
         SubagentError::Other(format!(
@@ -240,7 +264,9 @@ fn build_request(
         .model_override
         .clone()
         .unwrap_or_else(|| default_model.to_string());
-    let mut request = AgentRequest::text(full_prompt, model, None);
+    // Stream-json, the session path's transport (#1519): `drive_provider`
+    // reads `AssistantMessage` events, which the text format never emits.
+    let mut request = AgentRequest::stream_json(full_prompt, model);
     request.permission_mode = mode_permission;
     request.allowed_tools = mode_allowed_tools;
     request
@@ -253,6 +279,7 @@ async fn drive_provider(
     let (events_tx, mut events_rx) = mpsc::unbounded_channel::<AgentProviderEvent>();
     let cancel = CancellationToken::new();
     let cancel_for_run = cancel.clone();
+    let provider_id = provider.id().to_string();
 
     let run_handle =
         tokio::spawn(async move { provider.run(request, events_tx, cancel_for_run).await });
@@ -292,9 +319,16 @@ async fn drive_provider(
             "provider task panicked: {join_err}"
         ))),
         Ok(Err(agent_err)) => Err(agent_err.into()),
-        Ok(Ok(_)) if !saw_assistant => Err(SubagentError::Malformed(
-            "provider closed stream without AssistantMessage".into(),
-        )),
+        // Name the provider and its exit (#1519): a silent crash is the
+        // provider's failure, not a parser one.
+        Ok(Ok(run)) if !saw_assistant => {
+            let exit = run.exit_code.map_or("no exit code".to_string(), |code| {
+                format!("exit code {code}")
+            });
+            Err(SubagentError::Provider(format!(
+                "{provider_id} ended with {exit} and no assistant message"
+            )))
+        }
         Ok(Ok(_)) => Ok(assistant_text),
     }
 }
@@ -302,3 +336,7 @@ async fn drive_provider(
 #[cfg(test)]
 #[path = "dispatch_tests.rs"]
 mod tests;
+
+#[cfg(all(test, unix))]
+#[path = "dispatch_stream_tests.rs"]
+mod stream_tests;
