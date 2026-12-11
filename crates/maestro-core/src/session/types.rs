@@ -690,6 +690,15 @@ impl Session {
     /// many tool calls and tool results (#868).
     pub const CALL_LOG_CAP: usize = 500;
 
+    /// The PR this session works on (#1757): the one it opened or linked,
+    /// or the one its CI / conflict fix targets.
+    pub fn pr_in_work(&self) -> Option<u64> {
+        self.pr_number
+            .or(self.pr_linked)
+            .or(self.ci_fix_context.as_ref().map(|c| c.pr_number))
+            .or(self.conflict_fix_context.as_ref().map(|c| c.pr_number))
+    }
+
     /// Bind the provider-side conversation id (#947). The id is later
     /// reused verbatim as a `--resume <id>` argv operand, so it must pass
     /// the [`super::parser::is_valid_session_id`] allowlist (#751 security

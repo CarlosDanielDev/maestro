@@ -168,7 +168,7 @@ fn ci_check_details_keyed_by_pr_number() {
     assert!(!app.ci_poller.ci_check_details.contains_key(&10));
 }
 
-/// #1757: CI passing marks the issue's session, so the Dashboard stepper
+/// #1757: CI passing marks the session of the PR, so the Dashboard stepper
 /// keeps `✓ CI` after the poller drops the PR's checks. Both the first
 /// pass and the pass after a fix count.
 #[tokio::test]
@@ -183,7 +183,8 @@ async fn poll_ci_status_marks_the_session_ci_passed() {
         mock.set_ci_status_for_pr(7, CiStatus::Passed);
         let mut app = make_app();
         app.github_client = Some(std::sync::Arc::new(mock));
-        let s = Session::new("task".into(), "m".into(), "o".into(), Some(42), None);
+        let mut s = Session::new("task".into(), "m".into(), "o".into(), Some(42), None);
+        s.pr_number = Some(7);
         let id = s.id;
         app.pool.enqueue(s);
         let _ = app.pool.try_promote();

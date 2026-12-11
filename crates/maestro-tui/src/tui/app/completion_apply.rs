@@ -138,6 +138,12 @@ impl App {
         // worktree).
         if let Some(push) = out.push_outcome {
             if push.committed_clean {
+                // #1757: CI has not run on the new head of the PR yet.
+                let pr = (self.pool.find_by_issue_mut(issue_number))
+                    .and_then(|m| m.session.pr_in_work());
+                if let Some(pr) = pr {
+                    self.set_ci_passed(pr, false);
+                }
                 if let Some(branch) = &completion.worktree_branch {
                     self.activity_log.push_simple(
                         format!("#{issue_number}"),

@@ -143,6 +143,7 @@ fn pipeline_stage_marks_the_failed_step() {
 /// says it ran and passed; the status alone is not evidence.
 #[test]
 fn pipeline_stage_needs_step_evidence() {
+    use crate::session::transition::TransitionReason;
     use crate::session::types::{CiFixContext, GateResultEntry};
     let skipped = |s: &Session| pipeline_stage(s).skipped;
 
@@ -164,6 +165,26 @@ fn pipeline_stage_needs_step_evidence() {
         "a failed gate is not passed gates"
     );
     s.gate_results.pop();
+
+    // Judge #1828: an optional gate may fail while the required ones pass;
+    // the pipeline then moves on (`GatesPassed`), so gates is done.
+    let mut advisory = session(SessionStatus::Running, 5);
+    advisory.gate_results = vec![
+        GateResultEntry::pass("fmt", "ok"),
+        GateResultEntry::fail("lint", "advisory"),
+    ];
+    let to = |s: &mut Session, status, reason| s.transition_to(status, reason).unwrap();
+    to(
+        &mut advisory,
+        SessionStatus::GatesRunning,
+        TransitionReason::GatesStarted,
+    );
+    to(
+        &mut advisory,
+        SessionStatus::Completed,
+        TransitionReason::GatesPassed,
+    );
+    assert_eq!(skipped(&advisory), [2, 3, 4], "required gates passed");
 
     s.pr_number = Some(540);
     assert_eq!(skipped(&s), [4], "PR opened: pushed and PR done");

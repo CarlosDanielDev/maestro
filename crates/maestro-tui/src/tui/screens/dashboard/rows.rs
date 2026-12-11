@@ -3,6 +3,7 @@
 //! between the look and the key does not move the target.
 
 use crate::provider::github::types::PendingPr;
+use crate::session::transition::TransitionReason;
 use crate::session::types::{Session, SessionStatus};
 
 /// A group header of the work list.
@@ -162,9 +163,10 @@ pub struct PipelineStage {
 }
 
 /// The status gives the current and failed step; each step before it is
-/// done only when the session data says so (#1757): gates from
-/// `gate_results`, push and PR from a recorded PR (a PR needs its branch
-/// pushed), CI from `ci_passed`.
+/// done only when the session data says so (#1757): gates when the
+/// pipeline moved past them (`GatesPassed`, which ignores optional gates)
+/// or every result passed; push and PR from the PR in work (a PR needs its
+/// branch pushed); CI from `ci_passed`.
 pub fn pipeline_stage(s: &Session) -> PipelineStage {
     use SessionStatus::*;
     let (current, failed) = match s.status {
@@ -178,11 +180,12 @@ pub fn pipeline_stage(s: &Session) -> PipelineStage {
         Completed => (5, None),
         Errored | Killed => (0, Some(0)),
     };
-    let pr = s.pr_number.is_some()
-        || s.pr_linked.is_some()
-        || s.ci_fix_context.is_some()
-        || s.conflict_fix_context.is_some();
-    let gates = !s.gate_results.is_empty() && s.gate_results.iter().all(|g| g.passed);
+    let pr = s.pr_in_work().is_some();
+    let gates = s
+        .transition_history
+        .iter()
+        .any(|t| t.reason == TransitionReason::GatesPassed)
+        || (!s.gate_results.is_empty() && s.gate_results.iter().all(|g| g.passed));
     let done = [true, gates, pr, pr, s.ci_passed];
     let skipped = (0..current).filter(|&i| !done[i]).collect();
     PipelineStage {
