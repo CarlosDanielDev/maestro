@@ -1300,3 +1300,11 @@ first. One entry per decision.
 - **Rejected:** auto-push of the WIP commit, and a scan-gated push (council 2026-12-07: the repo is public, and `redact_secrets` over-matches code and misses PEM keys); keeping the `lost` rows (now false); a row for the commit-failure case (the dialog opens before the commit is tried; the outcome lands in the activity log and the session log).
 - **Section:** `§02` Dashboard kill confirm, run loop Stop dialog, interaction quit confirm and teardown lines.
 - **Source:** #1746.
+
+## 2026-12-11 — Kill on a queue item skips it: the run moves on with no retry / skip / abort card
+
+- **What:** when the running queue item's session ends `Killed`, `settle_queue_item` settles it as failed (ledger `session_terminal … failed`) and applies Skip at once, so the next planned issue launches and the last one writes `run_end`. Any other failure still shows the decision card. A Kill on a session that is already `Retrying` (its auto-retry started) kills that retry too, and a worktree stays while another live session on the same slug runs in it.
+- **Why:** #1753. After a confirmed Kill the queue waited on a card the user never saw from the Work list, so #14 never started and the ledger had no `run_end`; the Kill already says "stop this issue".
+- **Section:** `§02` run loop decision card and Dashboard kill confirm.
+- **Rejected:** keeping the card after a Kill (asks a second time what the typed confirm already said); stopping the whole run on Kill (that is Stop › Kill, a separate choice).
+- **Source:** #1753.
