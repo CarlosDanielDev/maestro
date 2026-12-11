@@ -54,12 +54,19 @@ fn cli_like_stub(dir: &Path) -> String {
 
 /// `[sessions] permission_mode = "acceptEdits"`, nothing else.
 fn accept_edits_config(dir: &Path) -> Config {
+    sessions_config(dir, "acceptEdits")
+}
+
+/// `[sessions] permission_mode = <mode>`, nothing else.
+fn sessions_config(dir: &Path, mode: &str) -> Config {
     let toml = dir.join("maestro.toml");
     std::fs::write(
         &toml,
-        "[project]\nrepo = \"owner/repo\"\n[sessions]\npermission_mode = \"acceptEdits\"\n\
-         [budget]\nper_session_usd = 5.0\ntotal_usd = 50.0\nalert_threshold_pct = 80\n\
-         [github]\n[notifications]\n",
+        format!(
+            "[project]\nrepo = \"owner/repo\"\n[sessions]\npermission_mode = \"{mode}\"\n\
+             [budget]\nper_session_usd = 5.0\ntotal_usd = 50.0\nalert_threshold_pct = 80\n\
+             [github]\n[notifications]\n"
+        ),
     )
     .unwrap();
     Config::load(&toml).expect("config loads")
@@ -223,4 +230,51 @@ fn mode_default_permission_falls_back_to_agent() {
 
     let (_, mode) = with_agent_permissions(Some(&config), "", vec![], Some("plan".into()));
     assert_eq!(mode.as_deref(), Some("plan"));
+}
+
+/// The argv the real Claude builder makes for a dispatch with these mode
+/// settings and this agent config.
+fn dispatch_argv(config: &Config, tools: Vec<String>, mode: Option<String>) -> Vec<String> {
+    let (tools, mode) = with_agent_permissions(Some(config), "", tools, mode);
+    let request = build_request(&RoleBinding::default(), "sonnet", "x".into(), tools, mode);
+    ClaudeProvider::new("claude").build_stream_args(&request)
+}
+
+/// A mode that restricts itself to an allowlist must keep it: the agent's
+/// `bypassPermissions` must not replace it (security review on #1842).
+#[test]
+fn mode_allowlist_is_not_overridden_by_agent_bypass() {
+    let dir = tempfile::tempdir().unwrap();
+    let config = sessions_config(dir.path(), "bypassPermissions");
+
+    let argv = dispatch_argv(&config, vec!["Read".into()], None);
+
+    assert!(
+        argv.windows(2).any(|w| w == ["--allowedTools", "Read"]),
+        "argv: {argv:?}"
+    );
+    assert!(
+        !argv.iter().any(|a| a == "bypassPermissions"),
+        "argv: {argv:?}"
+    );
+}
+
+/// The fallback never grants `bypassPermissions`: an agent in bypass gives
+/// a mode-less role `acceptEdits` at most.
+#[test]
+fn fallback_never_yields_bypass() {
+    let dir = tempfile::tempdir().unwrap();
+    let config = sessions_config(dir.path(), "bypassPermissions");
+
+    let argv = dispatch_argv(&config, vec![], None);
+
+    assert!(
+        !argv.iter().any(|a| a == "bypassPermissions"),
+        "argv: {argv:?}"
+    );
+    assert!(
+        argv.windows(2)
+            .any(|w| w == ["--permission-mode", "acceptEdits"]),
+        "argv: {argv:?}"
+    );
 }

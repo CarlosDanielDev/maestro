@@ -228,23 +228,36 @@ fn resolve_role_mode(
 /// A role whose mode sets no permission takes its agent's, the way a
 /// `maestro run` session does (#1411, #1519): the agent's own keys, else
 /// `[sessions]`. Without one, a headless stream-json run is refused.
+///
+/// A mode that sets a real permission mode or any allowed tools keeps
+/// exactly what it set. The fallback never grants `bypassPermissions`:
+/// it gives `acceptEdits` at most, so a team role cannot gain more than
+/// edits through the agent's config.
 fn with_agent_permissions(
     config: Option<&Config>,
     agent_id: &str,
-    mut allowed_tools: Vec<String>,
-    mut permission_mode: Option<String>,
+    allowed_tools: Vec<String>,
+    permission_mode: Option<String>,
 ) -> (Vec<String>, Option<String>) {
-    let id = Some(agent_id).filter(|id| !id.is_empty());
-    if let Some(agent) = config.and_then(|c| c.resolve_agent(id).ok()) {
-        // "default" passes no flag, so it must not hide the agent's mode.
-        permission_mode = permission_mode
-            .filter(|mode| !matches!(mode.trim(), "" | "default"))
-            .or(agent.config.permission_mode);
-        if allowed_tools.is_empty() {
-            allowed_tools = agent.config.allowed_tools;
-        }
+    // "default" passes no flag, so it does not count as a permission.
+    let mode_sets_permission = permission_mode
+        .as_deref()
+        .is_some_and(|mode| !matches!(mode.trim(), "" | "default"));
+    if mode_sets_permission || !allowed_tools.is_empty() {
+        return (allowed_tools, permission_mode);
     }
-    (allowed_tools, permission_mode)
+    let id = Some(agent_id).filter(|id| !id.is_empty());
+    let Some(agent) = config.and_then(|c| c.resolve_agent(id).ok()) else {
+        return (allowed_tools, permission_mode);
+    };
+    let inherited = agent.config.permission_mode.map(|mode| {
+        if mode.trim() == "bypassPermissions" {
+            "acceptEdits".to_string()
+        } else {
+            mode
+        }
+    });
+    (agent.config.allowed_tools, inherited)
 }
 
 fn binding_for(team: &ResolvedTeam, role: TeamRole) -> Result<&RoleBinding, SubagentError> {
