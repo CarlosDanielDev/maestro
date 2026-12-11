@@ -323,3 +323,27 @@ async fn kill_rows_with_an_unknown_file_count_keep_the_branch() {
         "{rows:?}"
     );
 }
+
+/// #1753: Kill on a `Retrying` parent stops its running retry too, so the
+/// dialog says so and never counts that retry as keeping on running.
+#[tokio::test]
+async fn kill_dialog_on_retrying_parent_says_its_retry_stops() {
+    let repo = repo();
+    let mut app = app_in(repo.path(), 3);
+    let (parent, _) = running(&mut app, 1753);
+    retrying(&mut app, parent);
+    let child = queue_child(&mut app, 1753);
+    assert_eq!(app.pool.try_promote(), vec![child], "the retry runs");
+    running(&mut app, 99);
+
+    let out = open_dialog(&mut app, parent).await;
+
+    assert!(
+        out.contains("gone   1 retry: it stops with this session"),
+        "{out}"
+    );
+    assert!(
+        out.contains("other  1 other session keeps running"),
+        "#99 only:\n{out}"
+    );
+}

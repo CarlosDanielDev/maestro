@@ -413,13 +413,19 @@ impl ManagedSession {
 
     /// Kill the child process.
     pub async fn kill(&mut self) -> Result<()> {
+        self.kill_for(crate::session::transition::TransitionReason::UserKill)
+            .await
+    }
+
+    /// [`Self::kill`], recording `reason` on the `Killed` transition (#1753).
+    pub async fn kill_for(
+        &mut self,
+        reason: crate::session::transition::TransitionReason,
+    ) -> Result<()> {
         if let Some(cancel) = self.cancel_token.take() {
             cancel.cancel();
         }
-        let _ = self.session.transition_to(
-            SessionStatus::Killed,
-            crate::session::transition::TransitionReason::UserKill,
-        );
+        let _ = self.session.transition_to(SessionStatus::Killed, reason);
         self.session.log_activity("Session killed".into());
         Ok(())
     }

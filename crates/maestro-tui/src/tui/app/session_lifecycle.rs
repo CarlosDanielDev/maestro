@@ -165,11 +165,7 @@ impl App {
         let needs_pr_issue = (self.pool.get_session(session_id))
             .filter(|s| s.status == crate::session::types::SessionStatus::NeedsPr)
             .and_then(|s| s.issue_number);
-        // #1556: a queued session leaves the queue the way its dialog said.
-        let killed = match self.dequeue_as_shown(session_id) {
-            Some(done) => Ok(done),
-            None => self.pool.kill_session(session_id).await,
-        };
+        let (killed, retries) = self.kill_with_retries(session_id).await;
         match killed {
             Ok(true) => {
                 if let Some(issue) = needs_pr_issue {
@@ -180,6 +176,7 @@ impl App {
                     "Session killed by user".into(),
                     LogLevel::Warn,
                 );
+                self.log_stopped_retries(retries);
                 self.sync_state();
             }
             Ok(false) => {

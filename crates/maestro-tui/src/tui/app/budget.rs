@@ -133,7 +133,9 @@ impl App {
                     .get_session(session_id)
                     .map(session_label)
                     .unwrap_or_else(|| format!("S-{}", &session_id.to_string()[..8]));
-                let _ = self.pool.kill_session(session_id).await;
+                // #1753: not a user Kill; a queue item still asks.
+                let reason = crate::session::transition::TransitionReason::BudgetCap;
+                let _ = self.pool.kill_session_for(session_id, reason).await;
                 self.activity_log.push_simple(
                     label,
                     "Spawn cancelled by budget gate".into(),

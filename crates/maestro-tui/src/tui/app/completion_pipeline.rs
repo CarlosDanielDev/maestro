@@ -483,9 +483,18 @@ impl App {
             }
         } else if let Some(ref mut exec) = self.queue_executor {
             exec.settle(outcome, facts);
+            // #1753: a user's confirmed Kill is their decision already:
+            // skip the item and go on. Any other stop (conflict policy,
+            // a finalized `Retrying` parent, the budget gate) still asks.
+            let killed = (self.pool.get_session(session_id)).is_some_and(user_killed);
+            if killed {
+                exec.apply_decision(crate::work::executor::FailureAction::Skip);
+            }
             // #1287: a stopped run asks nothing; it is finished.
             if exec.is_finished() {
                 self.open_completion_summary();
+            } else if killed {
+                self.advance_queue_and_launch();
             }
             // The queue screen owns this decision; the hollow modal must
             // not reopen for the session once a retry clears the record.
@@ -568,6 +577,15 @@ impl App {
             .as_ref()
             .is_some_and(|e| e.deciding_session_id() == Some(session.id))
     }
+}
+
+/// #1753: the session ended by a user's Kill (or the retry that Kill
+/// stopped), not by any other stop.
+fn user_killed(session: &crate::session::types::Session) -> bool {
+    session.status == SessionStatus::Killed
+        && (session.transition_history.last()).is_some_and(|t| {
+            t.to == SessionStatus::Killed && t.reason == TransitionReason::UserKill
+        })
 }
 
 /// #1144: run a pipeline transition through the state machine and

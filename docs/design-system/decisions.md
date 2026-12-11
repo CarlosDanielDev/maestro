@@ -1300,3 +1300,11 @@ first. One entry per decision.
 - **Rejected:** auto-push of the WIP commit, and a scan-gated push (council 2026-12-07: the repo is public, and `redact_secrets` over-matches code and misses PEM keys); keeping the `lost` rows (now false); a row for the commit-failure case (the dialog opens before the commit is tried; the outcome lands in the activity log and the session log).
 - **Section:** `§02` Dashboard kill confirm, run loop Stop dialog, interaction quit confirm and teardown lines.
 - **Source:** #1746.
+
+## 2026-12-11 — A user's Kill on a queue item skips it: the run moves on with no retry / skip / abort card
+
+- **What:** when the running queue item's session ends `Killed` by the user's confirmed Kill (last transition `UserKill`), `settle_queue_item` settles it as failed (ledger `session_terminal … failed`) and applies Skip at once, so the next planned issue launches and the last one writes `run_end`. Every other stop still shows the decision card: the file-conflict policy's kill (`ConflictPolicy`), a `Retrying` parent ended by its own finalize (`RetryTriggered`), and `n` at the pre-spawn budget gate (now recorded as `BudgetCap`), as do all other failures. A Kill on a session that is already `Retrying` (its auto-retry started) kills that retry too, and the activity log says so under the retry's label: `Retry N stopped with the killed session`. A worktree stays while another live session on the same slug runs in it. The Kill dialog on such a `Retrying` parent says it before `⏎`: `gone   1 retry: it stops with this session` (or `N retries: they stop …`), and the `other` row no longer counts those retries as running on.
+- **Why:** #1753. After a confirmed Kill the queue waited on a card the user never saw from the Work list, so #14 never started and the ledger had no `run_end`; the typed Kill already says "stop this issue". Stops the user did not type keep the card, because no one decided anything yet.
+- **Section:** `§02` run loop decision card and Dashboard kill confirm.
+- **Rejected:** keeping the card after a user Kill (asks a second time what the typed confirm already said); skipping on any `Killed` status (an automatic stop would skip with no one asked); stopping the whole run on Kill (that is Stop › Kill, a separate choice).
+- **Source:** #1753.
