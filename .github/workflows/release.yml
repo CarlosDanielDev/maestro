@@ -355,7 +355,7 @@ jobs:
     needs: release
     runs-on: ubuntu-latest
     permissions: {}
-    # Pre-release suffix blocklist: alpha, beta, rc, pre, dev, canary, smoketest.
+    # Pre-release suffix blocklist: alpha, beta, rc, pre, dev, canary, smoketest, nightly.
     # contains() is case-sensitive — project tag convention is lowercase semver
     # (v1.2.3, v1.2.3-rc.1). Extend this list if uppercase suffixes (-RC, -BETA)
     # ever ship.
@@ -370,7 +370,8 @@ jobs:
        !contains(github.ref, '-pre') &&
        !contains(github.ref, '-dev') &&
        !contains(github.ref, '-canary') &&
-       !contains(github.ref, '-smoketest'))
+       !contains(github.ref, '-smoketest') &&
+       !contains(github.ref, '-nightly'))
     steps:
       - name: Resolve tag
         id: resolve
