@@ -631,6 +631,10 @@ mod completion_job_race_tests;
 mod completion_kill_tests;
 
 #[cfg(test)]
+#[path = "completion_kill_restore_tests.rs"]
+mod completion_kill_restore_tests;
+
+#[cfg(test)]
 #[path = "ledger_pr_settle_tests.rs"]
 mod ledger_pr_settle_tests;
 

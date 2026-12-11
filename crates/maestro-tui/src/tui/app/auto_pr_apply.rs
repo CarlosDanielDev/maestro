@@ -59,8 +59,9 @@ impl App {
                     LogLevel::Error,
                 );
             }
-            // #1816: the completion job turns `Killed` into its own
-            // killed outcome; nothing to apply here.
+            // #1816: `Killed` means the session was killed, so
+            // `apply_completion_outcome` returns before this match; the arm
+            // only keeps the match complete.
             PrPhaseOutcome::SkippedNotSuccess
             | PrPhaseOutcome::AlreadyAttempted
             | PrPhaseOutcome::Killed => {}

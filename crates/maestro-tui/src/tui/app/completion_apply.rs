@@ -6,6 +6,7 @@
 
 use super::App;
 use super::auto_pr_apply::PrApplyCtx;
+use super::auto_pr_phase::PrPhaseOutcome;
 use super::completion_job::CompletionJobOutcome;
 use super::completion_pipeline::checked_transition;
 use crate::plugins::hooks::{HookContext, HookPoint};
@@ -26,9 +27,19 @@ impl App {
         // it did (no gate result, push mark, PR or PR retry). The job
         // already skipped every write it reached after the Kill.
         if self.completion_was_killed(completion.session_id) {
+            // Say what really happened before the Kill landed.
+            let done = match (&out.pr, &out.push_outcome) {
+                (Some(PrPhaseOutcome::Created { pr_number, .. }), _) => {
+                    format!("PR #{pr_number} was opened before the Kill and is left as is")
+                }
+                (_, Some(push)) if push.committed_clean => {
+                    "the branch was pushed before the Kill; no PR".to_string()
+                }
+                _ => "nothing pushed".to_string(),
+            };
             self.activity_log.push_simple(
                 issue_label,
-                "Completion stopped by Kill: nothing pushed".into(),
+                format!("Completion stopped by Kill: {done}"),
                 LogLevel::Warn,
             );
             self.apply_issue_completion_side_effects(issue_number, false);

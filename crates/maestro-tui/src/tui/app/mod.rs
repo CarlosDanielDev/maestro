@@ -387,7 +387,9 @@ impl App {
         // auto-PR work is retried on next tick (#514). The AC4 preflight
         // (PR-already-exists check) prevents double-firing when the prior
         // run actually succeeded but crashed before clearing the entry.
-        let recovered_completions = state.pending_completions.clone();
+        // #1816: a completion whose session was killed is dropped, never run.
+        let (killed_completions, recovered_completions): (Vec<_>, Vec<_>) =
+            (state.pending_completions.iter().cloned()).partition(|c| c.killed_by_user);
         // Recover the pending-PR retry queue from prior run so the Dashboard PR-row retry
         // (#521) can resurrect them after a maestro restart. The schema has
         // always supported this; only the rehydration was missing.
@@ -529,6 +531,19 @@ impl App {
                 crate::notifications::types::InterruptLevel::Critical,
                 "State load failed",
                 &error,
+            );
+        }
+        if !killed_completions.is_empty() {
+            let issues: Vec<String> = (killed_completions.iter())
+                .map(|c| format!("#{}", c.issue_number))
+                .collect();
+            app.activity_log.push_simple(
+                "SYSTEM".into(),
+                format!(
+                    "Dropped the saved completion of {}: its session was killed before the restart",
+                    issues.join(", ")
+                ),
+                LogLevel::Warn,
             );
         }
         if pending_prs_truncated {
@@ -922,6 +937,11 @@ impl App {
             .iter()
             .chain(&self.completions_in_flight)
             .cloned()
+            .map(|mut c| {
+                // #1816: save the Kill with the completion it stops.
+                c.killed_by_user |= self.completion_was_killed(c.session_id);
+                c
+            })
             .collect();
         // Mirror the pending-PR retry queue so the Dashboard PR-row retry (#521) can resurrect
         // entries after a restart — without this the in-memory queue is

@@ -18,10 +18,10 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-type Calls = Arc<Mutex<Vec<(std::path::PathBuf, String, String)>>>;
+pub(super) type Calls = Arc<Mutex<Vec<(std::path::PathBuf, String, String)>>>;
 
 /// A session for `issue` moved into a pool slot along `path`.
-fn active(app: &mut App, issue: u64, path: &[SessionStatus]) -> uuid::Uuid {
+pub(super) fn active(app: &mut App, issue: u64, path: &[SessionStatus]) -> uuid::Uuid {
     let s = Session::new(
         "work".into(),
         "opus".into(),
@@ -43,7 +43,7 @@ fn active(app: &mut App, issue: u64, path: &[SessionStatus]) -> uuid::Uuid {
 
 /// A successful completion of `session` on `worktree`: it runs the gate,
 /// then pushes `maestro/issue-<issue>`.
-fn complete(app: &mut App, issue: u64, session: uuid::Uuid, worktree: &Path) {
+pub(super) fn complete(app: &mut App, issue: u64, session: uuid::Uuid, worktree: &Path) {
     app.pending_issue_completions.push(PendingIssueCompletion {
         issue_number: issue,
         issue_numbers: vec![issue],
@@ -54,6 +54,7 @@ fn complete(app: &mut App, issue: u64, session: uuid::Uuid, worktree: &Path) {
         worktree_path: Some(worktree.to_path_buf()),
         is_ci_fix: false,
         session_id: Some(session),
+        killed_by_user: false,
     });
 }
 
@@ -61,7 +62,7 @@ fn complete(app: &mut App, issue: u64, session: uuid::Uuid, worktree: &Path) {
 /// a second; the mock's two push paths (amend after a WIP backup, plain
 /// commit and push); and a signed-in GitHub fake that records label and
 /// PR calls.
-fn app_with_slow_gate(marks: &Path) -> (App, Calls, Calls, MockGitHubClient) {
+pub(super) fn app_with_slow_gate(marks: &Path) -> (App, Calls, Calls, MockGitHubClient) {
     let git = MockGitOps::new().with_commits_ahead(true);
     let (amends, commits) = (
         Arc::clone(&git.amend_calls),
@@ -80,7 +81,7 @@ fn app_with_slow_gate(marks: &Path) -> (App, Calls, Calls, MockGitHubClient) {
 }
 
 /// `github` serves #18 and opens PR #1816 when asked.
-fn serving_issue_18(github: MockGitHubClient) -> MockGitHubClient {
+pub(super) fn serving_issue_18(github: MockGitHubClient) -> MockGitHubClient {
     github.set_issues(vec![Issue {
         number: 18,
         title: "Add a count command".into(),
@@ -96,7 +97,7 @@ fn serving_issue_18(github: MockGitHubClient) -> MockGitHubClient {
 }
 
 /// Every GitHub write the fake recorded: label adds and removes, PRs.
-fn github_writes(github: &MockGitHubClient) -> usize {
+pub(super) fn github_writes(github: &MockGitHubClient) -> usize {
     github.add_label_calls().len()
         + github.remove_label_calls().len()
         + github.create_pr_calls().len()
@@ -111,12 +112,12 @@ async fn wait_for_gate(marks: &Path) {
     }
 }
 
-fn pushes(amends: &Calls, commits: &Calls) -> usize {
+pub(super) fn pushes(amends: &Calls, commits: &Calls) -> usize {
     amends.lock().unwrap().len() + commits.lock().unwrap().len()
 }
 
 /// #18's retrying parent and its running retry, as in the issue's repro.
-fn retrying_pair(app: &mut App) -> (uuid::Uuid, uuid::Uuid) {
+pub(super) fn retrying_pair(app: &mut App) -> (uuid::Uuid, uuid::Uuid) {
     use SessionStatus::{Errored, Retrying, Running, Spawning};
     let parent = active(app, 18, &[Spawning, Running, Errored, Retrying]);
     let child = active(app, 18, &[Spawning, Running]);
@@ -269,6 +270,11 @@ async fn kill_after_push_before_pr_makes_no_pr_or_label_writes() {
     .filter(|(issue, _)| *issue == 14)
     .count();
     assert_eq!(on_14, 0, "no label write after the Kill");
+    assert!(
+        (app.activity_log.entries().iter()).any(|e| e.message
+            == "Completion stopped by Kill: the branch was pushed before the Kill; no PR"),
+        "the log says the push happened before the Kill"
+    );
     assert!(github.create_pr_calls().is_empty(), "no PR after the Kill");
     assert!(
         !app.pool.get_session(parent).is_some_and(|s| s.pushed),
