@@ -5,11 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230b0e0c'/%3E%3Cpath d='M8 23V9h3l5 8 5-8h3v14' fill='none' stroke='%2345e08a' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <meta name="color-scheme" content="dark">
-<title>maestro — multi-agent orchestrator for AI coding agents</title>
-<meta name="description" content="Maestro spawns and monitors multiple AI agent sessions working on the same project simultaneously — real-time visibility, costs, and conflict-free coordination from a single TUI. Landing page: https://carlosdanieldev.github.io/maestro/">
+<title>maestro — turn well-specified GitHub issues into tested, gated PRs</title>
+<meta name="description" content="Maestro is a Rust CLI/TUI execution engine: well-specified GitHub issues in, tested and gated pull requests out — driven by local AI CLIs (Claude Code, Codex, Qwen, OpenCode), one git worktree per session. Solo-maintained, pre-1.0, macOS/Linux/WSL.">
 <meta property="og:type" content="website">
-<meta property="og:title" content="maestro — multi-agent orchestrator for AI coding agents">
-<meta property="og:description" content="Maestro spawns and monitors multiple AI agent sessions working on the same project simultaneously — real-time visibility, costs, and conflict-free coordination from a single TUI. Landing page: https://carlosdanieldev.github.io/maestro/">
+<meta property="og:title" content="maestro — turn well-specified GitHub issues into tested, gated PRs">
+<meta property="og:description" content="Maestro is a Rust CLI/TUI execution engine: well-specified GitHub issues in, tested and gated pull requests out — driven by local AI CLIs (Claude Code, Codex, Qwen, OpenCode), one git worktree per session. Solo-maintained, pre-1.0, macOS/Linux/WSL.">
 <meta property="og:url" content="https://carlosdanieldev.github.io/maestro/">
 <meta property="og:image" content="https://carlosdanieldev.github.io/maestro/docs/assets/og-demo.png">
 <style>
@@ -51,6 +51,7 @@
   .hero p.body { max-width: 40rem; margin: 0 0 2rem; }
   .demo { max-width: 46rem; margin: 0 0 2rem; border: 1px solid var(--line); background: var(--panel); }
   .demo video { display: block; width: 100%; height: auto; }
+  .caption { color: var(--dim); font-size: 0.8rem; margin: 0.75rem 0 0; max-width: 40rem; }
 
   .install { background: var(--panel); border: 1px solid var(--line); padding: 1rem 1.25rem; }
   .install .cmd { margin: 0; white-space: nowrap; overflow-x: auto; }
@@ -69,7 +70,7 @@
   }
   .screen .st-done { color: var(--accent); }
   .screen .st-queue { color: var(--dim); }
-  .fkeys {
+  .hints {
     color: var(--dim); font-size: clamp(0.5rem, 2.2vw, 0.75rem);
     margin: 0.5rem 0 0; line-height: 1.5;
   }
@@ -79,7 +80,10 @@
   .features ul { list-style: none; margin: 0; padding: 0; max-width: 40rem; }
   .features li { margin: 0 0 1rem; }
   .features li::before { content: "› "; color: var(--accent); }
+  .features .next ul li::before { content: "◇ "; color: var(--dim); }
+  .features .next { margin-top: 2rem; }
   .quickstart pre { background: var(--panel); border: 1px solid var(--line); padding: 1rem 1.25rem; margin: 0; overflow-x: auto; font-size: 0.85rem; }
+  .quickstart .note { color: var(--dim); font-size: 0.85rem; margin: 1rem 0 0; max-width: 40rem; }
   h2 { font-size: clamp(1.4rem, 4vw, 1.9rem); font-weight: 800; margin: 0 0 2rem; letter-spacing: -0.01em; }
   .block { margin: 0 0 1.75rem; max-width: 40rem; }
   .block:last-child { margin-bottom: 0; }
@@ -108,19 +112,19 @@
   </nav>
 
   <header class="hero">
-    <p class="tagline">every ai agent. one terminal dashboard.</p>
-    <h1>stop herding agents.<br>start conducting.</h1>
+    <p class="tagline">rust cli + tui execution engine. solo-maintained, pre-1.0.</p>
+    <h1>well-specified issues in.<br>tested, gated PRs out.</h1>
     <div class="uline" aria-hidden="true">========================================</div>
-    <p class="body">Maestro spawns and monitors multiple AI coding agents on the same project — live status, real costs, conflict-free worktrees — from one TUI dashboard.</p>
+    <p class="body">Maestro drives local AI CLIs — Claude Code, Codex, Qwen, OpenCode — to turn a well-specified GitHub issue into a tested, gated pull request, each session in its own git worktree. Completion gates (fmt, clippy, tests, or your own command) must pass before a PR opens, and every session reports its real cost. macOS, Linux and WSL.</p>
 
     <div class="demo">
-      <video autoplay muted loop playsinline src="docs/assets/demo.webm" aria-label="maestro TUI capture: three agents fix three real maestro bugs side by side, from a failing test to green"></video>
+      <video autoplay muted loop playsinline src="docs/assets/demo.webm" aria-label="v0.31.7 capture: three agents fix three real bugs side by side, from a failing test to green"></video>
     </div>
+    <p class="caption">capture from v0.31.7 — the current UI (v0.34.0) looks different; the keys below are current.</p>
 
     <div class="install">
-      <p class="cmd">cargo install --git https://github.com/CarlosDanielDev/maestro maestro</p>
       <p class="cmd">brew install carlosdanieldev/tap/maestro --formula</p>
-      <p class="note">crates.io <code>maestro</code> is an unrelated crate — install from this repo. <code>--formula</code> because an unrelated cask named "maestro" exists in homebrew core.</p>
+      <p class="note">or grab the signed release binary from <a href="https://github.com/CarlosDanielDev/maestro/releases">GitHub Releases</a> — checksums are signed, and the in-app updater verifies the signature before it installs. Building from source needs Rust 1.89+. <code>--formula</code> because an unrelated cask named "maestro" exists in homebrew core, and the crates.io <code>maestro</code> crate is unrelated too.</p>
     </div>
 
     <div class="badges">
@@ -133,69 +137,93 @@
   </header>
 
   <div class="mockup">
-    <pre class="screen" aria-label="maestro TUI dashboard mockup">┏━ maestro · session pool ━━━━━━━━━━━━━━━━┓
+    <pre class="screen" aria-label="mockup of the v0.34.0 work list with the key-hints footer">┏━ maestro · work list ━━━━━━━━━━━━━━━━━━━┓
 ┃                                         ┃
-┃ ID   ISSUE  STATUS       COST           ┃
-┃ s1   #1052  ● RUNNING    $1.24          ┃
-┃ s2   #1057  <span class="st-done">✓ COMPLETED</span>  $0.87          ┃
-┃ s3   #1060  ● RUNNING    $0.42          ┃
-┃ s4   #1061  <span class="st-queue">○ QUEUED</span>     —              ┃
-┃ s5   #1062  <span class="st-done">✓ COMPLETED</span>  $1.09          ┃
+┃ ID   ISSUE  STATUS         COST         ┃
+┃ s1   #1052  ● RUNNING       $1.24       ┃
+┃ s2   #1057  <span class="st-done">✓ COMPLETED</span>  $0.87       ┃
+┃ s3   #1060  ● GATES         $0.42       ┃
+┃ s4   #1061  <span class="st-queue">○ QUEUED</span>     —           ┃
 ┃                                         ┃
-┃ ◆ 5 sessions   <span class="st-done">✓ 2 completed</span>   Σ $3.62  ┃
+┃ ◆ 4 sessions   <span class="st-done">✓ 1 completed</span>   Σ $2.53  ┃
 ┃                                         ┃
-┃ $ ▌                                     ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛</pre>
-    <pre class="fkeys" aria-hidden="true">F1 Help  F2 Summary  F3 Full  F4 Costs  F5 Tokens
-F6 Deps  F9 Pause  F10 Kill  Ctrl+X Exit</pre>
+    <pre class="hints" aria-label="v0.34.0 key hints footer">? help   ⌃K palette   Esc back   ⌃Q quit</pre>
+    <p class="caption">the footer is the one key-hints row (the old F-key bar is gone). minimum terminal: 80×24 — below that you get a size warning instead of a broken screen. ASCII icon fallback: set <code>MAESTRO_ASCII_ICONS=1</code>; <code>NO_COLOR</code> draws no colour. quit is <code>⌃Q</code>, and it asks you to hold it while agents run.</p>
   </div>
 
   <section class="features" id="features">
-    <p class="kicker">features</p>
-    <h2>nine things it does, plainly</h2>
+    <p class="kicker">shipped today</p>
+    <h2>what v0.34.0 ships, plainly</h2>
     <ul>
-      <li>Multi-session pool — run up to N concurrent agent sessions with automatic queue promotion.</li>
-      <li>Git worktree per session — sessions do not step on each other's files. If two sessions or PRs touch the same file anyway, you get a warning.</li>
-      <li>Rich activity log — file paths, command previews, tool durations.</li>
-      <li>Completion gates — fmt, clippy, test, or any custom command, run after every session.</li>
-      <li>Automated PR creation — with a cost report and file list, on session completion.</li>
-      <li>Mixed providers — Claude, Codex, Qwen, OpenCode, Ollama, and MiniMax side by side in <code>[agents]</code>.</li>
-      <li>Fleet board — one screen lists your maestro sessions and every Claude Code conversation on the machine. You can adopt an outside conversation into maestro and keep working in it.</li>
-      <li>Workspace trust — a repo's <code>maestro.toml</code> cannot run commands until you trust it. You see the values first, and any change asks again.</li>
-      <li>Signed updates — release checksums are signed, and the in-app updater checks the signature before it installs (from v0.31.6 on).</li>
+      <li>One git worktree per session — agents never share a checkout. <code>maestro clean --stale</code> removes worktrees orphaned by crashed runs.</li>
+      <li>File-claim warnings — when two sessions claim the same file you get a warning instead of a silent collision.</li>
+      <li>Completion gates — fmt, clippy, tests, or any custom command. A failing gate blocks the PR.</li>
+      <li>Cost and token tracking per session — a model with no known price shows <code>$?</code>, never a fake $0.00.</li>
+      <li>Budget pause — a session pauses at your budget cap. It pauses; it is not killed mid-spend.</li>
+      <li>Workspace trust — a repo's config cannot run commands until you trust it, and edits ask again.</li>
+      <li><code>doctor</code> preflight — checks gh, the agent CLIs and git before anything spends.</li>
+      <li>Headless runs — <code>maestro run --issue 1</code> or <code>maestro run --prompt "Fix the flaky login test"</code>; <code>--once</code> exits when done, for CI and scripts.</li>
+      <li>Interactive <code>--resume</code> chat — talk to the agent working your issue; interrupted sessions resume from saved state.</li>
+      <li>Fleet board — one screen lists your sessions and every Claude Code conversation on the machine.</li>
+      <li>Signed updates — release checksums are signed, and the updater checks the signature before it installs.</li>
     </ul>
+
+    <div class="next">
+      <p class="kicker">landing next — linked, not marketed as done</p>
+      <ul>
+        <li>DOR dispatch gate — refuse to spend on an issue that is not ready (<a href="https://github.com/CarlosDanielDev/maestro/issues/1525">#1525</a>).</li>
+        <li>PR Done-when ledger — the PR body carries the issue's done-when list, and it gets checked (<a href="https://github.com/CarlosDanielDev/maestro/issues/1527">#1527</a>).</li>
+        <li>Context checkpoint + continuation — no more paragraph dropping past the overflow warning (<a href="https://github.com/CarlosDanielDev/maestro/issues/1550">#1550</a>).</li>
+        <li>Smart-zone context cap (<a href="https://github.com/CarlosDanielDev/maestro/issues/1801">#1801</a>).</li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="quickstart" id="measured">
+    <p class="kicker">measured, not promised</p>
+    <h2>numbers with a source</h2>
+    <pre><code>well-specified issues → tested PRs .............. 3/3            measured
+wall clock, 3 small issues ...................... 90 s           measured
+total cost, 3 small issues ...................... $0.07          measured
+cost per small issue ............................ ~$0.02         measured
+badly specified issue stopped before spend ...... $0.00 in ~3 s  measured*</code></pre>
+    <p class="note">source: 2026-11-27 lab benchmark, same machine, same tasks, sonnet on both arms — <code>plans/session-followups/STUDY.md</code> §7 on main. *the $0.00 refusal was measured on the study's gate-first engine, not on today's binary; the matching gate for this engine lands next (#1525). In progress, and therefore not claims: the native engine gates (#1525–#1531) and smart-zone savings (#1801). No token-saving claim until #1806 publishes numbers.</p>
   </section>
 
   <section class="quickstart" id="quickstart">
     <p class="kicker">quickstart</p>
-    <h2>from install to first session</h2>
-    <pre><code>maestro init                                              # interactive maestro.toml setup
-maestro init --non-interactive                            # headless GitHub defaults
-maestro doctor                                            # verify gh/az/agent CLI/git
-maestro trust                                             # trust this repo's maestro.toml (asks again after edits)
-maestro run --prompt "Refactor the auth module to async"  # ad-hoc session
-maestro run --issue 42                                    # session for a GitHub issue
-maestro run --milestone "v1.0"                            # all open issues in a milestone
-maestro                                                   # open the TUI dashboard</code></pre>
+    <h2>from install to first gated PR</h2>
+    <pre><code>brew install carlosdanieldev/tap/maestro --formula   # or the signed release binary
+maestro init --non-interactive                       # write maestro.toml with GitHub defaults
+maestro doctor &amp;&amp; maestro trust                      # preflight, then trust this repo's config
+maestro run --issue 1                                # one issue in, gated PR out
+maestro run --prompt "Fix the flaky login test"      # or start from a prompt</code></pre>
+    <p class="note"><code>permission_mode = "default"</code> asks you per tool before agents act; bypass exists but is opt-in and needs a typed CONFIRM. Agents spend your real API quota and open real pull requests. Sessions stop at your gates, and the PR waits for your review.</p>
   </section>
 
   <section class="blocks">
     <p class="kicker">honest boundaries</p>
-    <h2>three things it will not pretend to be</h2>
+    <h2>what it is not</h2>
 
     <div class="block">
-      <h3>not autonomous by default.</h3>
-      <p>New projects start with <code>permission_mode = "default"</code>, so agents ask for permission instead of skipping every prompt. A repo's config cannot run its own commands until you trust it. Sessions stop at your gates and the PR waits for your review. Bypass mode, continuous mode and auto-merge exist, but all are opt-in.</p>
+      <h3>not a desktop or mobile app.</h3>
+      <p>One TUI in your own terminal, driving agent CLIs installed on your machine. No hosted anything.</p>
     </div>
 
     <div class="block">
-      <h3>not a ci replacement.</h3>
-      <p>No hosted runners, no yaml pipelines. It is a local TUI driving real agent CLIs on your machine, in your terminal.</p>
+      <h3>not a multi-user server.</h3>
+      <p>Local and single-operator: state on your disk, work on your GitHub. Nothing to log into.</p>
     </div>
 
     <div class="block">
-      <h3>not a prompt wrapper.</h3>
-      <p>A real state machine, one git worktree per session, a file-claim registry against edit collisions, and cost tracking per session.</p>
+      <h3>not a Windows-native binary.</h3>
+      <p>macOS, Linux and WSL today. Building from source needs Rust 1.89+.</p>
+    </div>
+
+    <div class="block">
+      <h3>not proven to save tokens.</h3>
+      <p>The smart-zone context cap (#1801) is in progress, and proof waits for #1806's published numbers. Until then, no savings claim is made here.</p>
     </div>
   </section>
 
