@@ -14,6 +14,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **Headless `maestro team launch` works again.** Team dispatch ran the agent in text mode, while maestro waited for stream events, so every launch failed with "malformed parser output". It now uses the same stream-json transport as `maestro run`, takes the result from the agent's final message, and names the provider and its exit code when a run fails. Like headless `maestro run`, it needs `permission_mode = "acceptEdits"` (or `allowed_tools`). Teams still run in the main checkout: until #1520 ships, launch from a clean checkout. (#1519)
+
 ## [0.34.0] - 2026-12-11
 
 > The TUI redesign milestone: every main screen now follows the design in `docs/design-system/`, every key comes from one keymap registry, and every write to GitHub asks for an armed Enter first.

@@ -42,7 +42,7 @@ On the same benchmark, the reference wave loop (setwave) refused a vague issue a
 - Budget cap that **pauses** agents (never kills); `maestro resume` brings them back
 - `maestro doctor` preflight before any spend; `maestro trust` / `untrust` gates custom commands in a repo's config
 - Interactive chat with the agent working your issue ([Interaction sessions](docs/guides/interaction-sessions.md))
-- Headless mode for CI: `maestro run --issue N --once` (headless `team launch` is known broken in v0.34.0 — see [Teams](#teams))
+- Headless mode for CI: `maestro run --issue N --once`, and `maestro team launch <preset> --issue N --yes` for teams (read the warning in [Teams](#teams) first)
 - Release checksums signed with minisign; the in-app updater verifies before it installs
 - Issue scheduling via labels: `maestro:ready` → `maestro:in-progress` → `maestro:done` / `maestro:failed`, with `blocked-by:#N` respected
 
@@ -204,7 +204,9 @@ Five built-in presets (`default-coder`, `default-researcher`, `default-triager`,
 maestro team explain default-coder
 ```
 
-**Known broken in v0.34.0:** headless `maestro team launch`. The 2026-11-27 benchmark measured 0 of 3 launches working ([STUDY.md](plans/session-followups/STUDY.md) §6): the headless dispatch spawns the provider in text mode while the consumer expects a stream, so every launch fails; teams also run in the main checkout (no worktree) and ignore `blocked-by`. The repair is tracked in [#1519](https://github.com/CarlosDanielDev/maestro/issues/1519) (v0.34.1). The presets themselves and `maestro team explain` work.
+Headless `maestro team launch <preset> --issue N --yes` works again after [#1519](https://github.com/CarlosDanielDev/maestro/issues/1519). In v0.34.0 it failed every launch: the 2026-11-27 benchmark measured 0 of 3 ([STUDY.md](plans/session-followups/STUDY.md) §6). It needs a permission, the same as headless `maestro run`: set `permission_mode = "acceptEdits"` (or `allowed_tools`) under `[sessions]` or `[agents.<id>]`, or every launch is refused before it starts.
+
+**Warning:** teams run in the main checkout (no worktree) and ignore `blocked-by`. Until [#1520](https://github.com/CarlosDanielDev/maestro/issues/1520) ships, a failed subagent can leave its edits in your main checkout. Run `team launch` on a clean checkout with nothing you would lose.
 
 → [Docs › Team Orchestration](docs/teams/README.md)
 
