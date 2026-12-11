@@ -364,8 +364,22 @@ pub fn generate_completions<W: std::io::Write>(shell: Shell, out: &mut W) {
     use clap::CommandFactory;
     use clap_complete::generate;
 
-    let mut cmd = Cli::command();
+    let mut cmd = completion_command(Cli::command());
     generate(shell, &mut cmd, "maestro", out);
+}
+
+/// `clap_complete` lists every subcommand, hidden or not (#1787), and clap
+/// cannot remove a subcommand, so rebuild the top level with visible ones only.
+// ponytail: top level only (the only hidden command today); recurse if a nested one is hidden.
+fn completion_command(full: clap::Command) -> clap::Command {
+    let mut cmd = clap::Command::new("maestro")
+        .version(env!("CARGO_PKG_VERSION"))
+        .args(full.get_arguments().cloned())
+        .subcommands(full.get_subcommands().filter(|s| !s.is_hide_set()).cloned());
+    if let Some(about) = full.get_about() {
+        cmd = cmd.about(about.clone());
+    }
+    cmd
 }
 
 #[allow(dead_code)]
@@ -555,6 +569,23 @@ mod tests {
             String::from_utf8(buf).is_ok(),
             "fish completion output must be valid UTF-8"
         );
+    }
+
+    #[test]
+    fn completions_hide_hidden_subcommands() {
+        for shell in [Shell::Bash, Shell::Zsh, Shell::Fish] {
+            let mut buf = Vec::<u8>::new();
+            generate_completions(shell, &mut buf);
+            let script = String::from_utf8(buf).expect("completion output must be valid UTF-8");
+            assert!(
+                !script.contains("mangen"),
+                "{shell:?} completions must not offer the hidden `mangen` subcommand"
+            );
+            assert!(
+                script.contains("completions") && script.contains("bypass-review"),
+                "{shell:?} completions must still offer visible subcommands and flags"
+            );
+        }
     }
 
     // ------------------------------------------------------------------
