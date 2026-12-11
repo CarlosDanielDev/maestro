@@ -165,8 +165,8 @@ pub struct PipelineStage {
 /// The status gives the current and failed step; each step before it is
 /// done only when the session data says so (#1757): gates when the
 /// pipeline moved past them (`GatesPassed`, which ignores optional gates)
-/// or every result passed; push and PR from the PR in work (a PR needs its
-/// branch pushed); CI from `ci_passed`.
+/// or every result passed; push from `pushed` or the PR in work (a PR
+/// needs its branch pushed); PR from the PR in work; CI from `ci_passed`.
 pub fn pipeline_stage(s: &Session) -> PipelineStage {
     use SessionStatus::*;
     let (current, failed) = match s.status {
@@ -186,7 +186,7 @@ pub fn pipeline_stage(s: &Session) -> PipelineStage {
         .iter()
         .any(|t| t.reason == TransitionReason::GatesPassed)
         || (!s.gate_results.is_empty() && s.gate_results.iter().all(|g| g.passed));
-    let done = [true, gates, pr, pr, s.ci_passed];
+    let done = [true, gates, s.pushed || pr, pr, s.ci_passed];
     let skipped = (0..current).filter(|&i| !done[i]).collect();
     PipelineStage {
         current,

@@ -59,6 +59,7 @@ fn completion_in_flight() -> PendingIssueCompletion {
         worktree_branch: None,
         worktree_path: None,
         is_ci_fix: false,
+        session_id: None,
     }
 }
 

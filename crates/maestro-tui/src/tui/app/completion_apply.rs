@@ -138,9 +138,15 @@ impl App {
         // worktree).
         if let Some(push) = out.push_outcome {
             if push.committed_clean {
-                // #1757: CI has not run on the new head of the PR yet.
-                let pr = (self.pool.find_by_issue_mut(issue_number))
-                    .and_then(|m| m.session.pr_in_work());
+                // #1757: mark the session that pushed, by id (a lookup by
+                // issue can pick another session of the issue), and clear
+                // CI on its PR: CI has not run on the new head yet.
+                let pusher = completion.session_id;
+                let pr = pusher.and_then(|id| {
+                    let s = self.pool.get_session_mut(id)?;
+                    s.pushed = true;
+                    s.pr_in_work()
+                });
                 if let Some(pr) = pr {
                     self.set_ci_passed(pr, false);
                 }

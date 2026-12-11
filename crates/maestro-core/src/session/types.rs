@@ -473,6 +473,10 @@ pub struct Session {
     /// drops the PR's checks once they pass; the pipeline stepper reads it.
     #[serde(default)]
     pub ci_passed: bool,
+    /// The completion pipeline pushed this session's branch (#1757). Set
+    /// on the session that pushed, by id; the pipeline stepper reads it.
+    #[serde(default)]
+    pub pushed: bool,
     /// User dismissed the hollow-completion recovery modal (`[s]` Skip or
     /// Esc) for this session. In-memory only — re-firing after a restart
     /// is acceptable. Prevents the completion pipeline from re-opening the
@@ -649,6 +653,7 @@ impl Session {
             pr_number: None,
             pr_settled: false,
             ci_passed: false,
+            pushed: false,
             hollow_dismissed: false,
             transition_flash_remaining: 0,
             is_thinking: false,
@@ -1293,6 +1298,17 @@ mod tests {
         assert!(json.as_object_mut().unwrap().remove("ci_passed").is_some());
         let s: Session = serde_json::from_value(json).unwrap();
         assert!(!s.ci_passed);
+    }
+
+    #[test]
+    fn pushed_deserializes_missing_as_false() {
+        // Pre-#1757 state files carry no `pushed` key.
+        let mut done = make_947_session();
+        done.pushed = true;
+        let mut json = serde_json::to_value(done).unwrap();
+        assert!(json.as_object_mut().unwrap().remove("pushed").is_some());
+        let s: Session = serde_json::from_value(json).unwrap();
+        assert!(!s.pushed);
     }
 
     #[test]

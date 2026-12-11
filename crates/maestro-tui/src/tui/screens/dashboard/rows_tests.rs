@@ -186,6 +186,8 @@ fn pipeline_stage_needs_step_evidence() {
     );
     assert_eq!(skipped(&advisory), [2, 3, 4], "required gates passed");
 
+    s.pushed = true;
+    assert_eq!(skipped(&s), [3, 4], "pushed with no PR (auto_pr = false)");
     s.pr_number = Some(540);
     assert_eq!(skipped(&s), [4], "PR opened: pushed and PR done");
     s.ci_passed = true;
@@ -193,7 +195,9 @@ fn pipeline_stage_needs_step_evidence() {
 
     let mut needs_pr = session(SessionStatus::NeedsPr, 2);
     needs_pr.gate_results = vec![GateResultEntry::pass("fmt", "ok")];
-    assert_eq!(skipped(&needs_pr), [2], "no PR yet: push not proven");
+    assert_eq!(skipped(&needs_pr), [2], "no push recorded and no PR");
+    needs_pr.pushed = true;
+    assert!(skipped(&needs_pr).is_empty(), "pushed, PR create failed");
 
     let mut fix = session(SessionStatus::CiFix, 3);
     fix.ci_fix_context = Some(CiFixContext {

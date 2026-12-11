@@ -262,6 +262,7 @@ async fn pipeline_sets_worktree_path_on_session_when_gates_fail() {
             worktree_branch: Some("feat/issue-560".to_string()),
             worktree_path: Some(wt_path.clone()),
             is_ci_fix: false,
+            session_id: None,
         });
 
     drive_completion_to_apply(&mut app).await;
@@ -309,6 +310,7 @@ async fn pipeline_does_not_set_worktree_path_when_gates_pass() {
             worktree_branch: Some("feat/issue-560".to_string()),
             worktree_path: Some(wt_path.clone()),
             is_ci_fix: false,
+            session_id: None,
         });
 
     drive_completion_to_apply(&mut app).await;
@@ -353,6 +355,7 @@ async fn pipeline_gate_results_record_failing_gate() {
             worktree_branch: Some("feat/issue-560".to_string()),
             worktree_path: Some(wt_path),
             is_ci_fix: false,
+            session_id: None,
         });
 
     drive_completion_to_apply(&mut app).await;
