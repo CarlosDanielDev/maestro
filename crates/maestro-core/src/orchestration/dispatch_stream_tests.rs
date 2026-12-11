@@ -260,24 +260,42 @@ fn mode_allowlist_is_not_overridden_by_agent_bypass() {
     );
 }
 
-/// The fallback never grants `bypassPermissions`: an agent in bypass gives
-/// a mode-less role `acceptEdits` at most.
+/// What a role with nothing set inherits from its agent's permission mode,
+/// per provider. Only modes verified as non-bypass pass through; Claude
+/// caps the rest to `acceptEdits`, other providers refuse (#1842 security).
 #[test]
 fn fallback_never_yields_bypass() {
     let dir = tempfile::tempdir().unwrap();
-    let config = sessions_config(dir.path(), "bypassPermissions");
-
-    let argv = dispatch_argv(&config, vec![], None);
-
-    assert!(
-        !argv.iter().any(|a| a == "bypassPermissions"),
-        "argv: {argv:?}"
-    );
-    assert!(
-        argv.windows(2)
-            .any(|w| w == ["--permission-mode", "acceptEdits"]),
-        "argv: {argv:?}"
-    );
+    // (agent kind, agent mode, inherited mode; None = refused)
+    let table = [
+        ("claude", "bypassPermissions", Some("acceptEdits")),
+        ("claude", "yolo", Some("acceptEdits")),
+        ("claude", "dontAsk", Some("acceptEdits")),
+        ("claude", "auto", Some("acceptEdits")),
+        ("claude", "acceptEdits", Some("acceptEdits")),
+        ("claude", "plan", Some("plan")),
+        ("codex", "yolo", None),
+        ("codex", "bypassPermissions", None),
+        ("codex", "acceptEdits", Some("acceptEdits")),
+        ("qwen", "yolo", None),
+        ("qwen", "bypassPermissions", None),
+        ("qwen", "plan", None),
+        ("qwen", "acceptEdits", Some("acceptEdits")),
+    ];
+    for (kind, mode, want) in table {
+        let config = agent_config(dir.path(), kind, mode);
+        let got = with_agent_permissions(Some(&config), "a", vec![], None);
+        let got = got.ok().map(|(_, inherited)| inherited);
+        assert_eq!(got, want.map(|m| Some(m.to_string())), "{kind}/{mode}");
+        if let ("claude", Some(want)) = (kind, want) {
+            // The real argv builder carries exactly the inherited mode.
+            let argv = dispatch_argv(&config, vec![], None);
+            assert!(
+                argv.windows(2).any(|w| w == ["--permission-mode", want]),
+                "{kind}/{mode}: {argv:?}"
+            );
+        }
+    }
 }
 
 /// One agent `a` of this kind, with this permission mode.
@@ -322,25 +340,4 @@ async fn fallback_never_yields_codex_yolo() {
         "got: {text}"
     );
     assert!(!marker.exists(), "the agent was spawned: {text}");
-}
-
-/// Every full-bypass value a provider maps to "no prompts, all tools":
-/// Claude caps it to `acceptEdits`; every other provider refuses.
-#[test]
-fn fallback_never_yields_any_full_bypass() {
-    let dir = tempfile::tempdir().unwrap();
-    for kind in ["claude", "codex", "qwen"] {
-        for mode in FULL_BYPASS_MODES {
-            let config = agent_config(dir.path(), kind, mode);
-            let got = with_agent_permissions(Some(&config), "a", vec![], None);
-            match kind {
-                "claude" => assert_eq!(
-                    got.ok().map(|(_, m)| m),
-                    Some(Some("acceptEdits".to_string())),
-                    "{kind}/{mode}"
-                ),
-                _ => assert!(got.is_err(), "{kind}/{mode}: {got:?}"),
-            }
-        }
-    }
 }

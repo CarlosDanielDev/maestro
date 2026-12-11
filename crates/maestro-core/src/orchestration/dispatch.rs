@@ -231,10 +231,10 @@ fn resolve_role_mode(
 /// `[sessions]`. Without one, a headless stream-json run is refused.
 ///
 /// A mode that sets a real permission mode or any allowed tools keeps
-/// exactly what it set. The fallback never grants a full-bypass mode
-/// ([`FULL_BYPASS_MODES`]): Claude's becomes `acceptEdits`, and any other
-/// provider's is refused, so a team role cannot gain more than edits
-/// through the agent's config.
+/// exactly what it set. Otherwise the role inherits the agent's mode only
+/// if [`inheritable`] lists it for that provider. Any other agent mode is
+/// never passed on: Claude's becomes `acceptEdits`; a provider with no
+/// verified edit-only mode refuses the dispatch before anything spawns.
 fn with_agent_permissions(
     config: Option<&Config>,
     agent_id: &str,
@@ -252,30 +252,39 @@ fn with_agent_permissions(
     let Some(agent) = config.and_then(|c| c.resolve_agent(id).ok()) else {
         return Ok((allowed_tools, permission_mode));
     };
-    let mut inherited = agent.config.permission_mode;
-    if let Some(mode) = inherited.as_deref().map(str::trim)
-        && FULL_BYPASS_MODES.contains(&mode)
-    {
-        // Claude has a known edit-only mode; other providers' is not
-        // pinned down, so refuse before any spawn instead of guessing.
-        if agent.config.kind != AgentKind::Claude {
+    let kind = agent.config.kind;
+    let inherited = match agent.config.permission_mode.as_deref().map(str::trim) {
+        None | Some("") => None,
+        Some(mode) if inheritable(kind, mode) => Some(mode.to_string()),
+        Some(_) if kind == AgentKind::Claude => Some("acceptEdits".to_string()),
+        Some(mode) => {
             return Err(SubagentError::Other(format!(
-                "agent `{}` runs with permission_mode `{mode}` (no prompts, all tools), \
-                 which a team role does not inherit: set permission_mode on the team \
-                 mode/role explicitly",
+                "agent `{}` runs with permission_mode `{mode}`, which a team role does \
+                 not inherit: set permission_mode on the team mode/role explicitly",
                 agent.id
             )));
         }
-        inherited = Some("acceptEdits".to_string());
-    }
+    };
     Ok((agent.config.allowed_tools, inherited))
 }
 
-/// Permission modes a provider maps to "no prompts, all tools": Claude's
-/// `bypassPermissions`; codex `--yolo` for both values
-/// (`codex_yolo_enabled`); qwen `--approval-mode yolo` for both
-/// (`qwen_approval_mode`). opencode, ollama and minimax read no mode.
-const FULL_BYPASS_MODES: [&str; 2] = ["bypassPermissions", "yolo"];
+/// Agent permission modes a team role may inherit, per provider mapping.
+/// Claude passes `--permission-mode` as is: `acceptEdits` is edits only,
+/// `plan` read-only; `bypassPermissions`, `dontAsk`, `auto` are unlisted.
+/// Codex adds `--yolo` (no approvals, no sandbox) for `bypassPermissions`
+/// and `yolo` (`codex_yolo_enabled`), no flag for anything else. Qwen maps
+/// `acceptEdits` to `auto_edit`, `bypassPermissions` to `yolo`, and passes
+/// other values through unchecked (`qwen_approval_mode`). opencode, ollama
+/// and minimax read no permission mode.
+fn inheritable(kind: AgentKind, mode: &str) -> bool {
+    match kind {
+        AgentKind::Claude | AgentKind::Codex => {
+            matches!(mode, "default" | "acceptEdits" | "plan")
+        }
+        AgentKind::Qwen => matches!(mode, "default" | "acceptEdits"),
+        AgentKind::Opencode | AgentKind::Ollama | AgentKind::Minimax => true,
+    }
+}
 
 fn binding_for(team: &ResolvedTeam, role: TeamRole) -> Result<&RoleBinding, SubagentError> {
     team.bindings.get(&role).ok_or_else(|| {
