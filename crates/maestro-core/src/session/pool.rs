@@ -25,6 +25,9 @@ pub struct SessionPool {
     /// #1746: what session ends did with uncommitted work, for the app's
     /// activity log ([`Self::take_wip_notices`]).
     wip_notices: Vec<WipNotice>,
+    /// #1848: sessions that failed before spawn, for the app's activity
+    /// log ([`Self::take_start_failures`]).
+    start_failures: Vec<(Uuid, String)>,
     pub file_claims: FileClaimManager,
     event_tx: mpsc::UnboundedSender<SessionEvent>,
     /// Permission mode passed to Claude CLI sessions.
@@ -67,6 +70,7 @@ impl SessionPool {
             finished: Vec::new(),
             worktree_mgr,
             wip_notices: Vec::new(),
+            start_failures: Vec::new(),
             file_claims: FileClaimManager::new(),
             event_tx,
             permission_mode: "default".to_string(),
@@ -191,7 +195,7 @@ impl SessionPool {
             // Stop it before the child spawns there.
             self.cancel_retrying_turns(&slug);
 
-            // Try to create worktree (non-fatal — runs in cwd if it fails)
+            // #1848: no worktree, no run — never the project root.
             let branch_name = format!("maestro/{}", slug);
             // A session paused by quit comes back to the worktree it left
             // (#1266); the slug check keeps the branch name right.
@@ -208,19 +212,16 @@ impl SessionPool {
                 Some(path) => Ok(path),
                 None => self.worktree_mgr.create(&slug),
             };
-            let (worktree_path, branch) = match created {
-                Ok(path) => {
-                    session.log_activity(format!("Worktree {verb}: {}", path.display()));
-                    self.note_wip_head(&mut session, &slug);
-                    (Some(path), Some(branch_name))
-                }
+            let path = match created {
+                Ok(path) => path,
                 Err(e) => {
-                    let msg = format!("Worktree skipped (running in cwd): {}", e);
-                    tracing::warn!("{}", msg);
-                    session.log_activity(msg);
-                    (None, None)
+                    self.fail_before_spawn(session, &e);
+                    continue;
                 }
             };
+            session.log_activity(format!("Worktree {verb}: {}", path.display()));
+            self.note_wip_head(&mut session, &slug);
+            let (worktree_path, branch) = (Some(path), Some(branch_name));
 
             // Copy images to worktree if available
             if let Some(ref wt_path) = worktree_path
@@ -308,6 +309,26 @@ impl SessionPool {
         }
 
         promoted
+    }
+
+    /// #1848: the worktree for `session` could not be created. It ends
+    /// Errored with the git error and nothing is spawned: there is no
+    /// fallback to the project root. It goes straight to `finished`, so
+    /// no retry policy sees it and no teardown touches the path.
+    fn fail_before_spawn(&mut self, mut session: Session, err: &anyhow::Error) {
+        let text = format!(
+            "Worktree failed, session not started \
+             (maestro never runs an agent in the project root): {err:#}"
+        );
+        tracing::warn!(session_id = %session.id, "{text}");
+        session.log_activity(text.clone());
+        session.current_activity = "Worktree failed".into();
+        if let Err(e) = session.transition_to(SessionStatus::Errored, TransitionReason::Promoted) {
+            tracing::warn!(session_id = %session.id, "{e}");
+        }
+        self.start_failures.push((session.id, text));
+        let managed = ManagedSession::with_worktree(session, None, None, None);
+        self.finished.push(managed);
     }
 
     /// Resolve the provider this session will run against, honoring any
@@ -538,6 +559,12 @@ impl SessionPool {
         std::mem::take(&mut self.wip_notices)
     }
 
+    /// #1848: drain the sessions that failed before spawn since the last
+    /// call, with the line to show, so the app can put it on screen.
+    pub fn take_start_failures(&mut self) -> Vec<(Uuid, String)> {
+        std::mem::take(&mut self.start_failures)
+    }
+
     /// Whether a worktree exists for the given slug. Test-only
     /// accessor that delegates to the underlying `WorktreeManager` so
     /// integration tests can assert teardown vs. retain without
@@ -653,7 +680,7 @@ impl SessionPool {
 
     /// Create + register the unified interactive session for `issue_number`
     /// (#947/#948): a real `SessionMode::Interactive` [`Session`] over a
-    /// fresh worktree (non-fatal — falls back to cwd), driven by the pool's
+    /// fresh worktree (`Err` when it cannot be made, #1848), driven by the pool's
     /// default provider (whose parked PTY children survive across turns,
     /// #751). Idempotent while a live interactive session exists for the
     /// issue. The prompt is seeded at first-turn dispatch (deferred issue
@@ -671,18 +698,14 @@ impl SessionPool {
         model: String,
         mode: String,
         agent_id: Option<String>,
-    ) -> Uuid {
+    ) -> anyhow::Result<Uuid> {
         if let Some(existing) = self.interactive_pipeline_session_id(issue_number) {
-            return existing;
+            return Ok(existing);
         }
         let slug = format!("issue-{issue_number}");
-        let (worktree_path, branch) = match self.worktree_mgr.create(&slug) {
-            Ok(path) => (path, format!("maestro/{slug}")),
-            Err(e) => {
-                tracing::warn!("interaction worktree skipped (running in cwd): {e}");
-                (PathBuf::from("."), format!("maestro/{slug}"))
-            }
-        };
+        // #1848: no worktree, no chat — never the project root.
+        let worktree_path = self.worktree_mgr.create(&slug)?;
+        let branch = format!("maestro/{slug}");
         let mut session = Session::new(String::new(), model, mode, Some(issue_number), None);
         self.note_wip_head(&mut session, &slug);
         session.session_mode = crate::session::types::SessionMode::Interactive;
@@ -692,7 +715,7 @@ impl SessionPool {
         // spawns this ManagedSession directly, bypassing `try_promote`'s
         // `resolve_provider`, so the provider is resolved here too.
         session.agent_id = agent_id;
-        self.register_interactive(session, worktree_path, branch)
+        Ok(self.register_interactive(session, worktree_path, branch))
     }
 
     /// `maestro resume` of a chat that was waiting for the user (#1423):
@@ -1073,6 +1096,10 @@ mod teardown_tests;
 mod dequeue_tests;
 
 #[cfg(test)]
+#[path = "pool_worktree_failure_tests.rs"]
+mod worktree_failure_tests;
+
+#[cfg(test)]
 pub(in crate::session) mod tests {
     use super::*;
     use crate::session::worktree::MockWorktreeManager;
@@ -1133,6 +1160,7 @@ pub(in crate::session) mod tests {
             "orchestrator".to_string(),
             None,
         )
+        .expect("worktree created")
     }
 
     #[test]
@@ -1442,6 +1470,8 @@ pub(in crate::session) mod tests {
             .session
             .transition_to(SessionStatus::Killed, TransitionReason::UserKill)
             .unwrap();
+        // #1848: the quit's wipe frees the worktree for the next chat.
+        pool.finalize_and_teardown(first);
 
         let second = create_unified(&mut pool, 947, false);
         assert_ne!(first, second, "a quit interaction must not be reopened");
@@ -1469,13 +1499,15 @@ pub(in crate::session) mod tests {
         providers.insert("qwen".to_string(), Arc::new(FakeHttpProvider));
         pool.set_agent_providers(providers);
 
-        let id = pool.create_interaction_session(
-            7,
-            false,
-            "qwen-2.5".to_string(),
-            "orchestrator".to_string(),
-            Some("qwen".to_string()),
-        );
+        let id = pool
+            .create_interaction_session(
+                7,
+                false,
+                "qwen-2.5".to_string(),
+                "orchestrator".to_string(),
+                Some("qwen".to_string()),
+            )
+            .expect("worktree created");
 
         let managed = pool.get_active_mut(id).expect("session is active");
         assert_eq!(
@@ -1494,13 +1526,15 @@ pub(in crate::session) mod tests {
     fn create_interaction_session_falls_back_to_default_provider_when_agent_unknown() {
         // An unset/unknown agent id keeps the Claude default — no panic.
         let mut pool = make_pool(1);
-        let id = pool.create_interaction_session(
-            7,
-            false,
-            "opus".to_string(),
-            "orchestrator".to_string(),
-            None,
-        );
+        let id = pool
+            .create_interaction_session(
+                7,
+                false,
+                "opus".to_string(),
+                "orchestrator".to_string(),
+                None,
+            )
+            .expect("worktree created");
         let managed = pool.get_active_mut(id).expect("session is active");
         assert_eq!(managed.provider_id(), "claude");
     }

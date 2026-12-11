@@ -50,13 +50,15 @@ model = "anthropic/claude-sonnet-4"
     );
     let provider = Arc::new(ScriptedProvider::new(vec![scripted_turn("hi", "conv-1")]));
     app.pool.set_provider(provider.clone());
-    app.pool.create_interaction_session(
-        942,
-        false,
-        "opus".to_string(),
-        "orchestrator".to_string(),
-        Some("opencode".to_string()),
-    );
+    app.pool
+        .create_interaction_session(
+            942,
+            false,
+            "opus".to_string(),
+            "orchestrator".to_string(),
+            Some("opencode".to_string()),
+        )
+        .expect("worktree created");
     let managed = app
         .pool
         .interactive_managed(942)

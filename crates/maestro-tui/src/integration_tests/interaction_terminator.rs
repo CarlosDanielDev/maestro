@@ -37,13 +37,15 @@ fn make_app_with_home(home: PathBuf) -> crate::tui::app::App {
 }
 
 fn create_interaction(app: &mut crate::tui::app::App, issue: u64) -> uuid::Uuid {
-    app.pool.create_interaction_session(
-        issue,
-        false,
-        "opus".to_string(),
-        "orchestrator".to_string(),
-        None,
-    )
+    app.pool
+        .create_interaction_session(
+            issue,
+            false,
+            "opus".to_string(),
+            "orchestrator".to_string(),
+            None,
+        )
+        .expect("worktree created")
 }
 
 fn pr_created_queued(app: &crate::tui::app::App, pr_number: u64) -> bool {

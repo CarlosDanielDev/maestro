@@ -492,13 +492,22 @@ pub(crate) fn open_interaction_session(
         // Unified launch (#948): one real Interactive-mode Session.
         // Model/mode start from the configured defaults and are
         // re-resolved at first-turn dispatch once the issue cache is warm.
-        app.pool.create_interaction_session(
+        let created = app.pool.create_interaction_session(
             issue_number,
             produce_pr,
             app.session_config.default_model.clone(),
             app.session_config.default_mode.clone(),
             Some(app.selected_agent_id()),
         );
+        // #1848: no worktree, no chat: never run the agent in the project root.
+        if let Err(e) = created {
+            app.activity_log.push_simple(
+                format!("#{issue_number}"),
+                format!("Chat not started: {e:#}"),
+                crate::tui::activity_log::LogLevel::Error,
+            );
+            return;
+        }
     }
     // Read the resolved agent id off the live session so the header reflects
     // who the turns actually run against (#929), not a hardcoded "claude".
@@ -2098,13 +2107,15 @@ mod interaction_launch_tests {
             .issue_cache
             .insert(946, issue(946, "Title", "body"));
         // Create an active session first so re-entry is detected as resumed.
-        app.pool.create_interaction_session(
-            946,
-            false,
-            "opus".to_string(),
-            "orchestrator".to_string(),
-            None,
-        );
+        app.pool
+            .create_interaction_session(
+                946,
+                false,
+                "opus".to_string(),
+                "orchestrator".to_string(),
+                None,
+            )
+            .expect("worktree created");
 
         open_interaction_session(&mut app, 946, false, Some("ignored seed".into()));
 

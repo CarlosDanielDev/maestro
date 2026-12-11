@@ -55,10 +55,12 @@ fn edits_to_same_repo_file_in_two_worktrees_log_conflict() {
     let mut app = make_app();
     let a = app
         .pool
-        .create_interaction_session(1, false, "m".into(), "orchestrator".into(), None);
+        .create_interaction_session(1, false, "m".into(), "orchestrator".into(), None)
+        .expect("worktree created");
     let b = app
         .pool
-        .create_interaction_session(2, false, "m".into(), "orchestrator".into(), None);
+        .create_interaction_session(2, false, "m".into(), "orchestrator".into(), None)
+        .expect("worktree created");
 
     app.process_file_claim_event(a, &edit("/tmp/mock-worktrees/issue-1/tests/test_todo.py"));
     app.process_file_claim_event(b, &edit("/tmp/mock-worktrees/issue-2/tests/test_todo.py"));

@@ -1009,13 +1009,15 @@ mod tests {
     /// mirroring `open_interaction_session`'s deferred-launch state (#953).
     fn app_with_deferred_interaction(name: &str, issue_number: u64) -> App {
         let mut app = crate::tui::make_test_app(name);
-        app.pool.create_interaction_session(
-            issue_number,
-            false,
-            "opus".to_string(),
-            "orchestrator".to_string(),
-            None,
-        );
+        app.pool
+            .create_interaction_session(
+                issue_number,
+                false,
+                "opus".to_string(),
+                "orchestrator".to_string(),
+                None,
+            )
+            .expect("worktree created");
         let managed = app
             .pool
             .interactive_managed(issue_number)

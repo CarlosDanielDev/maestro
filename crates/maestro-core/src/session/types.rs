@@ -156,7 +156,8 @@ impl SessionStatus {
     pub const fn valid_transitions(&self) -> &'static [SessionStatus] {
         use SessionStatus::*;
         match self {
-            Queued => &[Spawning, Killed, CiFix, ConflictFix],
+            // `Errored`: its worktree could not be created (#1848).
+            Queued => &[Spawning, Killed, CiFix, ConflictFix, Errored],
             // `Interactive` appears as a target wherever a settleable
             // terminal ({Completed, FailedGates, NeedsPr, Errored}) does:
             // the #948 interception in `Session::transition_to` rewrites

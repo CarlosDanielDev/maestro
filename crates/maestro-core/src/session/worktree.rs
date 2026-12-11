@@ -71,11 +71,10 @@ impl GitWorktreeManager {
     ) -> Result<(), TeardownError> {
         wipe_worktree_keeping_unpushed(0, path, branch, worktree_root).map(drop)
     }
-}
 
-impl WorktreeManager for GitWorktreeManager {
-    fn create(&self, slug: &str) -> Result<PathBuf> {
-        validate_slug(slug)?;
+    /// `git worktree add` for `slug` on branch `maestro/<slug>`, reusing
+    /// the branch when it already exists.
+    fn add(&self, slug: &str) -> Result<PathBuf> {
         let path = self.worktree_path(slug);
         let branch = self.branch_name(slug);
 
@@ -114,6 +113,22 @@ impl WorktreeManager for GitWorktreeManager {
         }
 
         Ok(path)
+    }
+}
+
+impl WorktreeManager for GitWorktreeManager {
+    /// #1848: a failed add (a failing `post-checkout` hook, say) can leave
+    /// a half-made worktree that would break every re-run. It is removed,
+    /// but only when this call made it: a path that was there before is
+    /// never touched.
+    fn create(&self, slug: &str) -> Result<PathBuf> {
+        validate_slug(slug)?;
+        let existed = self.worktree_path(slug).exists();
+        let created = self.add(slug);
+        if created.is_err() && !existed && self.exists(slug) {
+            self.remove(slug)?;
+        }
+        created
     }
 
     fn remove(&self, slug: &str) -> Result<()> {

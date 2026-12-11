@@ -22,6 +22,14 @@ first. One entry per decision.
 
 ---
 
+## 2026-12-11 — A worktree that cannot be created ends the session Errored before spawn
+
+- **What:** when `git worktree add` fails, a one-shot session goes `Queued → Errored` (no `Spawning`, no agent, $0) and lands in the session list with activity `Worktree failed`. The activity log shows an ERR line `Worktree failed, session not started (maestro never runs an agent in the project root): <git error>`; `--once` prints the same line to stderr and exits non-zero. A Chat launch on such an issue opens no Interaction screen; the activity log says `Chat not started: <git error>`. A failed add that left a half-made worktree removes it (only when the call made it), so a re-run works once the cause is fixed.
+- **Why:** #1848. The old fallback ran the agent in the main checkout although the launch dialog promised `.maestro/worktrees/<slug>`, so the agent edited the user's real working tree. The only trace was one activity line.
+- **Section:** run state map (`spawn.guards`, `session.Errored`) and `§02.21` Interaction launch. The target did not foresee a worktree failure on these paths.
+- **Rejected:** keeping the cwd fallback behind a warning (the agent still edits the main checkout); retrying the add (the same git error comes back); a new `TransitionReason` variant (changes the saved state format; `Promoted` marks where it failed).
+- **Source:** #1848.
+
 ## 2026-12-11 — Chat first turns use `build_interaction_prompt`, not the proposed `build_issue_prompt_attended`
 
 - **What:** the attended prompt for Interactive first turns ships as `PromptBuilder::build_interaction_prompt` in `prompts.rs`. It ends with the interactive notice instead of the "unattended … Do NOT use AskUserQuestion" paragraph. The no-config fallback is `Issue::interactive_prompt`. Two paths use it: the Chat launch (`build_interaction_launch_prompt`) and a unified multi-issue launch in Chat mode (`UnifiedIssues` with `interaction = true`). One-shot runs keep `build_issue_prompt` and the unattended text.
