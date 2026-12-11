@@ -165,8 +165,15 @@ pub async fn dispatch_subagent(
     instructions: &str,
 ) -> Result<SubagentResult, SubagentError> {
     let binding = binding_for(&ctx.team, role)?;
+    let agent_id = agent_id_for_binding(binding);
     let (mode_prompt, allowed_tools, permission_mode) =
         resolve_role_mode(binding, ctx.config.as_deref(), role)?;
+    let (allowed_tools, permission_mode) = with_agent_permissions(
+        ctx.config.as_deref(),
+        agent_id,
+        allowed_tools,
+        permission_mode,
+    )?;
 
     let full_prompt = compose_prompt(
         &mode_prompt,
@@ -181,9 +188,7 @@ pub async fn dispatch_subagent(
         permission_mode,
     );
 
-    let provider = ctx
-        .factory
-        .provider_for_agent_id(agent_id_for_binding(binding));
+    let provider = ctx.factory.provider_for_agent_id(agent_id);
 
     let raw = drive_provider(provider, request).await?;
     parse_result(role, &raw)
@@ -240,7 +245,9 @@ fn build_request(
         .model_override
         .clone()
         .unwrap_or_else(|| default_model.to_string());
-    let mut request = AgentRequest::text(full_prompt, model, None);
+    // Stream-json, the session path's transport (#1519): `drive_provider`
+    // reads `AssistantMessage` events, which the text format never emits.
+    let mut request = AgentRequest::stream_json(full_prompt, model);
     request.permission_mode = mode_permission;
     request.allowed_tools = mode_allowed_tools;
     request
@@ -253,11 +260,13 @@ async fn drive_provider(
     let (events_tx, mut events_rx) = mpsc::unbounded_channel::<AgentProviderEvent>();
     let cancel = CancellationToken::new();
     let cancel_for_run = cancel.clone();
+    let provider_id = provider.id().to_string();
 
     let run_handle =
         tokio::spawn(async move { provider.run(request, events_tx, cancel_for_run).await });
 
     let mut assistant_text = String::new();
+    let mut last_message = String::new();
     let mut saw_assistant = false;
     let mut stream_error: Option<String> = None;
 
@@ -265,6 +274,7 @@ async fn drive_provider(
         match event {
             AgentProviderEvent::Stream(StreamEvent::AssistantMessage { text }) => {
                 assistant_text.push_str(&text);
+                last_message = text;
                 saw_assistant = true;
                 if assistant_text.len() > MAX_ASSISTANT_TEXT_BYTES {
                     stream_error = Some(format!(
@@ -292,13 +302,40 @@ async fn drive_provider(
             "provider task panicked: {join_err}"
         ))),
         Ok(Err(agent_err)) => Err(agent_err.into()),
-        Ok(Ok(_)) if !saw_assistant => Err(SubagentError::Malformed(
-            "provider closed stream without AssistantMessage".into(),
-        )),
-        Ok(Ok(_)) => Ok(assistant_text),
+        // Name the provider and its exit (#1519): a silent crash is the
+        // provider's failure, not a parser one.
+        Ok(Ok(run)) if !saw_assistant => {
+            let exit = run.exit_code.map_or("no exit code".to_string(), |code| {
+                format!("exit code {code}")
+            });
+            Err(SubagentError::Provider(format!(
+                "{provider_id} ended with {exit} and no assistant message"
+            )))
+        }
+        Ok(Ok(_)) => Ok(role_payload(assistant_text, last_message)),
     }
 }
+
+/// The role result (#1519): a real run narrates and calls tools before it
+/// prints the JSON, each in its own assistant message, so the last message
+/// is the payload when it is JSON. Otherwise all messages joined, for a
+/// JSON split across messages.
+fn role_payload(joined: String, last: String) -> String {
+    if serde_json::from_str::<serde_json::Value>(last.trim()).is_ok() {
+        last
+    } else {
+        joined
+    }
+}
+
+#[path = "dispatch_permissions.rs"]
+mod permissions;
+use permissions::with_agent_permissions;
 
 #[cfg(test)]
 #[path = "dispatch_tests.rs"]
 mod tests;
+
+#[cfg(all(test, unix))]
+#[path = "dispatch_stream_tests.rs"]
+mod stream_tests;
