@@ -10,6 +10,11 @@ mod cli_team;
 #[allow(unused_imports)]
 pub use cli_team::{TeamSubcommand, TeamTier};
 
+#[path = "cli_completions.rs"]
+mod cli_completions;
+#[allow(unused_imports)] // build.rs uses only completion_command
+pub use cli_completions::{cmd_completions, completion_command, generate_completions};
+
 /// Output format for sanitize reports (CLI-local, converted to sanitize::OutputFormat in `lib.rs`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
 pub enum SanitizeOutputFormat {
@@ -359,35 +364,6 @@ pub enum TurboQuantAction {
     },
 }
 
-#[allow(dead_code)]
-pub fn generate_completions<W: std::io::Write>(shell: Shell, out: &mut W) {
-    use clap::CommandFactory;
-    use clap_complete::generate;
-
-    let mut cmd = completion_command(Cli::command());
-    generate(shell, &mut cmd, "maestro", out);
-}
-
-/// `clap_complete` lists every subcommand, hidden or not (#1787), and clap
-/// cannot remove a subcommand, so rebuild the top level with visible ones only.
-// ponytail: top level only (the only hidden command today); recurse if a nested one is hidden.
-fn completion_command(full: clap::Command) -> clap::Command {
-    let mut cmd = clap::Command::new("maestro")
-        .version(env!("CARGO_PKG_VERSION"))
-        .args(full.get_arguments().cloned())
-        .subcommands(full.get_subcommands().filter(|s| !s.is_hide_set()).cloned());
-    if let Some(about) = full.get_about() {
-        cmd = cmd.about(about.clone());
-    }
-    cmd
-}
-
-#[allow(dead_code)]
-pub fn cmd_completions(shell: Shell) -> anyhow::Result<()> {
-    generate_completions(shell, &mut std::io::stdout());
-    Ok(())
-}
-
 pub fn cmd_mangen(out_dir: &std::path::Path) -> anyhow::Result<()> {
     use clap::CommandFactory;
 
@@ -569,23 +545,6 @@ mod tests {
             String::from_utf8(buf).is_ok(),
             "fish completion output must be valid UTF-8"
         );
-    }
-
-    #[test]
-    fn completions_hide_hidden_subcommands() {
-        for shell in [Shell::Bash, Shell::Zsh, Shell::Fish] {
-            let mut buf = Vec::<u8>::new();
-            generate_completions(shell, &mut buf);
-            let script = String::from_utf8(buf).expect("completion output must be valid UTF-8");
-            assert!(
-                !script.contains("mangen"),
-                "{shell:?} completions must not offer the hidden `mangen` subcommand"
-            );
-            assert!(
-                script.contains("completions") && script.contains("bypass-review"),
-                "{shell:?} completions must still offer visible subcommands and flags"
-            );
-        }
     }
 
     // ------------------------------------------------------------------
