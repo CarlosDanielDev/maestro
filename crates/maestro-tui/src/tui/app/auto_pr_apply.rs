@@ -225,7 +225,7 @@ impl App {
 
     /// Keep the PR on the issue's session so the team run ledger can read
     /// it (#1370).
-    fn note_session_pr(&mut self, issue_number: u64, pr_number: u64) {
+    pub(super) fn note_session_pr(&mut self, issue_number: u64, pr_number: u64) {
         if let Some(managed) = self.pool.find_by_issue_mut(issue_number) {
             managed.session.pr_number = Some(pr_number);
         }

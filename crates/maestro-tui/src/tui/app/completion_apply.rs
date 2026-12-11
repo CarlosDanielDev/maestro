@@ -27,21 +27,30 @@ impl App {
         // it did (no gate result, push mark, PR or PR retry). The job
         // already skipped every write it reached after the Kill.
         if self.completion_was_killed(completion.session_id) {
-            // Say what really happened before the Kill landed.
-            let done = match (&out.pr, &out.push_outcome) {
+            // Say what really happened before the Kill landed. A PR that
+            // was opened is kept on the session for the run ledger; nothing
+            // else follows it (no CI poll, review or retry).
+            let text = match (&out.pr, &out.push_outcome) {
                 (Some(PrPhaseOutcome::Created { pr_number, .. }), _) => {
-                    format!("PR #{pr_number} was opened before the Kill and is left as is")
+                    let pr_number = *pr_number;
+                    match completion
+                        .session_id
+                        .and_then(|id| self.pool.get_session_mut(id))
+                    {
+                        Some(session) => session.pr_number = Some(pr_number),
+                        None => self.note_session_pr(issue_number, pr_number),
+                    }
+                    format!(
+                        "Completion stopped by Kill after PR #{pr_number} was opened: no further writes"
+                    )
                 }
                 (_, Some(push)) if push.committed_clean => {
-                    "the branch was pushed before the Kill; no PR".to_string()
+                    "Completion stopped by Kill after the push: pushed, no PR".to_string()
                 }
-                _ => "nothing pushed".to_string(),
+                _ => "Completion stopped by Kill: nothing pushed".to_string(),
             };
-            self.activity_log.push_simple(
-                issue_label,
-                format!("Completion stopped by Kill: {done}"),
-                LogLevel::Warn,
-            );
+            self.activity_log
+                .push_simple(issue_label, text, LogLevel::Warn);
             self.apply_issue_completion_side_effects(issue_number, false);
             self.settle_session_pr(issue_number);
             return;

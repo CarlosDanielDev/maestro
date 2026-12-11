@@ -271,8 +271,8 @@ async fn kill_after_push_before_pr_makes_no_pr_or_label_writes() {
     .count();
     assert_eq!(on_14, 0, "no label write after the Kill");
     assert!(
-        (app.activity_log.entries().iter()).any(|e| e.message
-            == "Completion stopped by Kill: the branch was pushed before the Kill; no PR"),
+        (app.activity_log.entries().iter())
+            .any(|e| e.message == "Completion stopped by Kill after the push: pushed, no PR"),
         "the log says the push happened before the Kill"
     );
     assert!(github.create_pr_calls().is_empty(), "no PR after the Kill");
