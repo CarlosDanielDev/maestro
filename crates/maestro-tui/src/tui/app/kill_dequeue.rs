@@ -51,4 +51,40 @@ impl App {
         self.push_toast(toast, std::time::Instant::now());
         Some(true)
     }
+
+    /// The user's confirmed Kill of `session_id`: a queued session leaves
+    /// the queue the way its dialog said (#1556), an active one is stopped
+    /// with its running retries (#1753), returned for the activity log.
+    pub(crate) async fn kill_with_retries(
+        &mut self,
+        session_id: uuid::Uuid,
+    ) -> (anyhow::Result<bool>, Vec<(String, u32)>) {
+        let retries = self.retries_stopped_by_kill(session_id);
+        let killed = match self.dequeue_as_shown(session_id) {
+            Some(done) => Ok(done),
+            None => self.pool.kill_session(session_id).await,
+        };
+        (killed, retries)
+    }
+
+    /// #1753: the retries a Kill on `session_id` stops with it
+    /// ([`SessionPool::retries_of`]), as (label, retry number). Read it
+    /// before the Kill: the stopped retries are no longer `Retrying` kin.
+    ///
+    /// [`SessionPool::retries_of`]: crate::session::pool::SessionPool::retries_of
+    fn retries_stopped_by_kill(&self, session_id: uuid::Uuid) -> Vec<(String, u32)> {
+        (self.pool.retries_of(session_id).into_iter())
+            .filter_map(|id| self.pool.get_session(id))
+            .map(|s| (session_label(s), s.retry_count))
+            .collect()
+    }
+
+    /// #1753: name each retry a Kill stopped in the activity log.
+    pub(crate) fn log_stopped_retries(&mut self, retries: Vec<(String, u32)>) {
+        for (label, n) in retries {
+            let text = format!("Retry {n} stopped with the killed session");
+            let level = crate::tui::activity_log::LogLevel::Warn;
+            self.activity_log.push_simple(label, text, level);
+        }
+    }
 }
