@@ -7,7 +7,9 @@
 //!
 //! The lookup picks by family *and* version (#1756): a bare alias (`opus`,
 //! `sonnet`, `haiku`, optionally with a `[1m]` suffix) is the current model of
-//! that family; a versioned id (`claude-opus-4-7`) gets its own row.
+//! that family; a versioned id (`claude-opus-4-7`) gets its own row. An id
+//! with no version (`claude-opus-latest`) or a version newer than any row
+//! (`claude-opus-6`) is priced as the current model of its family.
 //!
 //! Updates: edit the per-model constants below + run
 //! `cargo test --lib claude_pricing` to refresh the assertions.
@@ -42,12 +44,13 @@ const SONNET_4_X: ClaudeModelPrice = price(3.0, 15.0, 0.30, 3.75);
 const HAIKU_5_5: ClaudeModelPrice = price(0.10, 0.50, 0.01, 0.125);
 const HAIKU_4_5: ClaudeModelPrice = price(1.0, 5.0, 0.10, 1.25);
 
-// Versions not in the table above (Opus 4 / 4.1, Haiku 3.x) keep the
+// Older versions not in the table above (Opus 4 / 4.1, Haiku 3.x) keep the
 // prices maestro already used for them.
 const OPUS_4_X: ClaudeModelPrice = price(15.0, 75.0, 1.50, 18.75);
 const HAIKU_3_X: ClaudeModelPrice = price(0.80, 4.0, 0.08, 1.00);
 
-/// Version an alias resolves to: the current model of each family.
+/// Version of the current model of each family (aliases, unversioned ids
+/// and versions newer than any row resolve to it).
 const CURRENT_VERSION: (u32, u32) = (5, 5);
 
 fn price_for(model: &str) -> Option<ClaudeModelPrice> {
@@ -55,20 +58,26 @@ fn price_for(model: &str) -> Option<ClaudeModelPrice> {
     let family = ["opus", "sonnet", "haiku"]
         .into_iter()
         .find(|family| base.contains(family))?;
-    let version = if base == family {
-        Some(CURRENT_VERSION)
-    } else {
-        family_version(base, family)
+    let before_family = base.split(family).next().unwrap_or("");
+    let version = match family_version(base, family) {
+        // Newer than any row: price as the current model until the table
+        // catches up, not as the oldest row.
+        Some(version) if version > CURRENT_VERSION => CURRENT_VERSION,
+        Some(version) => version,
+        // Pre-4 ids put the version before the family (`claude-3-5-sonnet-…`).
+        None if before_family.bytes().any(|b| b.is_ascii_digit()) => (3, 0),
+        // Alias or no version (`opus`, `claude-opus-latest`): current model.
+        None => CURRENT_VERSION,
     };
     Some(match (family, version) {
-        ("opus", Some((5, 5))) => OPUS_5_5,
-        ("opus", Some((5, 0) | (4, 5..=8))) => OPUS_4_5_TO_5,
+        ("opus", (5, 5)) => OPUS_5_5,
+        ("opus", (5, 0) | (4, 5..=8)) => OPUS_4_5_TO_5,
         ("opus", _) => OPUS_4_X,
-        ("sonnet", Some((5, 5))) => SONNET_5_5,
-        ("sonnet", Some((5, 0))) => SONNET_5,
+        ("sonnet", (5, 5)) => SONNET_5_5,
+        ("sonnet", (5, 0)) => SONNET_5,
         ("sonnet", _) => SONNET_4_X,
-        ("haiku", Some((5, 5))) => HAIKU_5_5,
-        ("haiku", Some((4, 5))) => HAIKU_4_5,
+        ("haiku", (5, 5)) => HAIKU_5_5,
+        ("haiku", (4, 5)) => HAIKU_4_5,
         _ => HAIKU_3_X,
     })
 }
@@ -188,6 +197,25 @@ mod tests {
             assert_price(model, (0.10, 0.50, 0.01, 0.125));
         }
         assert_price("claude-haiku-4-5-20251001", (1.0, 5.0, 0.10, 1.25));
+    }
+
+    #[test]
+    fn newer_or_unversioned_ids_use_current_row() {
+        // A version newer than any row, or no version at all, is priced as
+        // the current model of its family — not the oldest row.
+        for model in ["claude-opus-6", "claude-opus", "claude-opus-latest"] {
+            assert_price(model, (4.0, 20.0, 0.20, 5.0));
+        }
+        for model in ["claude-sonnet-7-0", "claude-sonnet", "claude-sonnet-latest"] {
+            assert_price(model, (2.0, 10.0, 0.10, 2.50));
+        }
+        for model in ["claude-haiku-6-1", "claude-haiku", "claude-haiku-latest"] {
+            assert_price(model, (0.10, 0.50, 0.01, 0.125));
+        }
+        // Known older versions keep their own rows.
+        assert_price("claude-opus-4-1-20250805", (15.0, 75.0, 1.50, 18.75));
+        assert_price("claude-3-5-sonnet-20241022", (3.0, 15.0, 0.30, 3.75));
+        assert_price("claude-3-5-haiku-20241022", (0.80, 4.0, 0.08, 1.00));
     }
 
     #[test]
