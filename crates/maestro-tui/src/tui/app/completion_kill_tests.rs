@@ -22,13 +22,26 @@ pub(super) type Calls = Arc<Mutex<Vec<(std::path::PathBuf, String, String)>>>;
 
 /// A session for `issue` moved into a pool slot along `path`.
 pub(super) fn active(app: &mut App, issue: u64, path: &[SessionStatus]) -> uuid::Uuid {
-    let s = Session::new(
+    active_in(app, issue, None, path)
+}
+
+/// As [`active`], but the session reuses `worktree` when given — as a
+/// second session of the same issue does: a fresh `git worktree add` on
+/// the issue's path fails, and #1848 fails the session before spawn.
+fn active_in(
+    app: &mut App,
+    issue: u64,
+    worktree: Option<std::path::PathBuf>,
+    path: &[SessionStatus],
+) -> uuid::Uuid {
+    let mut s = Session::new(
         "work".into(),
         "opus".into(),
         "orchestrator".into(),
         Some(issue),
         None,
     );
+    s.worktree_path = worktree;
     let id = s.id;
     app.pool.enqueue(s);
     assert!(app.pool.try_promote().contains(&id), "promoted");
@@ -290,7 +303,9 @@ async fn kill_leaves_other_sessions_of_the_issue_alone() {
     let wt = tempfile::tempdir().unwrap();
     let (mut app, amends, commits, _) = app_with_slow_gate(wt.path());
     let killed = active(&mut app, 18, &[Spawning, Running]);
-    let other = active(&mut app, 18, &[Spawning, Running]);
+    let shared = app.pool.get_active_mut(killed).unwrap().worktree_path.clone();
+    assert!(shared.is_some(), "the first session has a worktree");
+    let other = active_in(&mut app, 18, shared, &[Spawning, Running]);
     complete(&mut app, 18, other, wt.path());
     app.pending_issue_completions[0].is_ci_fix = true;
 
