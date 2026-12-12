@@ -127,3 +127,91 @@ fn failed_worktree_add_never_removes_a_worktree_it_did_not_make() {
     assert!(worktrees.create("issue-2").is_err(), "the path is taken");
     assert!(dir.join("keep.txt").exists(), "earlier work must stay");
 }
+
+/// Fix round 1: git's stderr becomes one clean line.
+fn assert_one_line(text: &str) {
+    assert!(!text.contains('\n'), "one line, got: {text:?}");
+    assert_eq!(text, text.trim(), "no stray whitespace: {text:?}");
+}
+
+/// Outside a git repo the user is told why and what to do, not git's
+/// raw "not a git repository".
+#[test]
+fn create_outside_a_git_repo_says_run_inside_a_git_repository() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let worktrees = GitWorktreeManager::new(dir.path().to_path_buf());
+
+    let err = worktrees
+        .create("issue-3")
+        .expect_err("no repo")
+        .to_string();
+    assert!(
+        err.contains("maestro runs every agent in a git worktree"),
+        "{err}"
+    );
+    assert!(err.contains("run this inside a git repository"), "{err}");
+    assert_one_line(&err);
+}
+
+/// A worktree already on disk with no recorded path (FailedGates kept it,
+/// #1751 kept unsaved work, a chat wipe still running): the error names
+/// the path and the next step.
+#[test]
+fn create_on_a_kept_worktree_names_the_path_and_next_step() {
+    let repo = repo_with_failing_hook();
+    git(repo.path(), &["config", "core.hooksPath", "no-hooks"]);
+    let worktrees = GitWorktreeManager::new(repo.path().to_path_buf());
+    let dir = worktrees.create("issue-4").expect("kept worktree");
+
+    let err = worktrees.create("issue-4").expect_err("taken").to_string();
+    assert!(err.contains(&dir.display().to_string()), "{err}");
+    assert!(err.contains("git worktree remove"), "{err}");
+    assert_one_line(&err);
+}
+
+/// A failing hook's multi-line stderr is one line in the error.
+#[test]
+fn hook_failure_error_is_one_line() {
+    let repo = repo_with_failing_hook();
+    let worktrees = GitWorktreeManager::new(repo.path().to_path_buf());
+
+    let err = worktrees.create("issue-6").expect_err("hook").to_string();
+    assert!(err.contains("hook-1848-failed"), "{err}");
+    assert_one_line(&err);
+}
+
+/// Whatever the manager returns, the session log and the activity-log
+/// line are one line.
+struct MultiLineFailure;
+
+impl WorktreeManager for MultiLineFailure {
+    fn create(&self, _slug: &str) -> anyhow::Result<std::path::PathBuf> {
+        anyhow::bail!("git worktree add failed: Preparing worktree\nfatal: boom\n")
+    }
+    fn remove(&self, _slug: &str) -> anyhow::Result<()> {
+        Ok(())
+    }
+    fn exists(&self, _slug: &str) -> bool {
+        false
+    }
+}
+
+#[test]
+fn start_failure_text_is_one_line() {
+    let (tx, _rx) = mpsc::unbounded_channel();
+    let mut pool = SessionPool::new(1, Box::new(MultiLineFailure), tx);
+    let session = make_session("probe");
+    let id = session.id;
+    pool.enqueue(session);
+    pool.try_promote();
+
+    let failures = pool.take_start_failures();
+    assert!(failures[0].1.contains("fatal: boom"), "{failures:?}");
+    assert_one_line(&failures[0].1);
+    let session = pool.get_session(id).expect("session");
+    let logged = &session.activity_log;
+    assert!(logged.iter().any(|e| e.message.contains("fatal: boom")));
+    for entry in logged {
+        assert!(!entry.message.contains('\n'), "{:?}", entry.message);
+    }
+}

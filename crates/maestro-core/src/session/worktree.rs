@@ -123,12 +123,13 @@ impl WorktreeManager for GitWorktreeManager {
     /// never touched.
     fn create(&self, slug: &str) -> Result<PathBuf> {
         validate_slug(slug)?;
-        let existed = self.worktree_path(slug).exists();
+        let path = self.worktree_path(slug);
+        let existed = path.exists();
         let created = self.add(slug);
         if created.is_err() && !existed && self.exists(slug) {
             self.remove(slug)?;
         }
-        created
+        created.map_err(|e| explain_add_failure(&e.to_string(), existed.then_some(&path)))
     }
 
     fn remove(&self, slug: &str) -> Result<()> {
@@ -170,6 +171,34 @@ impl WorktreeManager for GitWorktreeManager {
             && path.exists()
             && CliGitOps.head_is_wip_backup(&path).unwrap_or(false)
     }
+}
+
+/// #1848: the line the user sees when `git worktree add` failed: what to
+/// do for the two cases we can name, else git's error on one line.
+fn explain_add_failure(err: &str, kept: Option<&PathBuf>) -> anyhow::Error {
+    if err.contains("not a git repository") {
+        return anyhow::anyhow!(
+            "maestro runs every agent in a git worktree — run this inside a git repository"
+        );
+    }
+    if let Some(path) = kept {
+        let path = path.display();
+        return anyhow::anyhow!(
+            "{path} already exists, maybe kept by an earlier session: save any work in it, \
+             then remove it (`git worktree remove {path}`, or `maestro clean` if git does \
+             not list it) and launch again"
+        );
+    }
+    anyhow::anyhow!("{}", one_line(err))
+}
+
+/// #1848: a (multi-line) git error as one line for the logs, without
+/// git's progress lines.
+pub fn one_line(text: &str) -> String {
+    let lines = text.lines().map(str::trim).filter(|l| {
+        !l.is_empty() && !l.starts_with("Preparing worktree") && !l.starts_with("HEAD is now at")
+    });
+    lines.collect::<Vec<_>>().join(" · ")
 }
 
 /// Mock worktree manager for testing.

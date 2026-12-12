@@ -236,7 +236,7 @@ fn run_once_exits_nonzero_with_error_when_last_attempt_errors() {
 }
 
 /// #1848: when no worktree can be made (here: not a git repo), the run
-/// fails before the agent starts, names the git error on stderr, and
+/// fails before the agent starts, says why on stderr, and
 /// never runs the agent in the project root.
 #[test]
 fn run_once_fails_before_spawn_when_no_worktree_can_be_made() {
@@ -253,7 +253,10 @@ fn run_once_fails_before_spawn_when_no_worktree_can_be_made() {
     let stderr = read_or_empty(&work.path().join("stderr.txt"));
     assert!(!status.success(), "exit {status}\n{stderr}");
     assert!(stderr.contains("Worktree failed"), "{stderr}");
-    assert!(stderr.contains("not a git repository"), "{stderr}");
+    assert!(
+        stderr.contains("run this inside a git repository"),
+        "{stderr}"
+    );
     assert!(
         !work.path().join("spawn-probe.sh.ran").exists(),
         "zero spawns"

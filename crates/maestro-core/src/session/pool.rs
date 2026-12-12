@@ -316,9 +316,10 @@ impl SessionPool {
     /// fallback to the project root. It goes straight to `finished`, so
     /// no retry policy sees it and no teardown touches the path.
     fn fail_before_spawn(&mut self, mut session: Session, err: &anyhow::Error) {
+        let reason = super::worktree::one_line(&format!("{err:#}"));
         let text = format!(
             "Worktree failed, session not started \
-             (maestro never runs an agent in the project root): {err:#}"
+             (maestro never runs an agent in the project root): {reason}"
         );
         tracing::warn!(session_id = %session.id, "{text}");
         session.log_activity(text.clone());

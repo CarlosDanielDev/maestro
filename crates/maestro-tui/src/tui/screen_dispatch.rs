@@ -503,7 +503,10 @@ pub(crate) fn open_interaction_session(
         if let Err(e) = created {
             app.activity_log.push_simple(
                 format!("#{issue_number}"),
-                format!("Chat not started: {e:#}"),
+                format!(
+                    "Chat not started: {}",
+                    crate::session::worktree::one_line(&format!("{e:#}"))
+                ),
                 crate::tui::activity_log::LogLevel::Error,
             );
             return;
