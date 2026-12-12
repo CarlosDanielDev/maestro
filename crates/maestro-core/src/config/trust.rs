@@ -2,7 +2,8 @@
 //!
 //! A repo-local `maestro.toml` can name executables (`agents.*.command`,
 //! `plugins[].run`, `sessions.completion_gates.*`, `gates.test_command`,
-//! `review.command` / `review.reviewers[].command`). Maestro must not run
+//! `project.build_command` / `project.test_command`, `review.command` /
+//! `review.reviewers[].command`). Maestro must not run
 //! any of them until the user consents — and the consent record must live
 //! OUTSIDE the repo, so the config can never grant trust to itself. This
 //! module stores consent in the user's maestro config dir (`trusted.toml`),
@@ -99,6 +100,20 @@ pub fn inventory(config: &crate::config::Config) -> Vec<ExecutableFinding> {
             key: "gates.test_command".to_string(),
             value: config.gates.test_command.clone(),
         });
+    }
+    // #1845: headless sessions may run these without asking, so they
+    // need consent like any other command.
+    let project = &config.project;
+    for (key, value) in [
+        ("project.build_command", &project.build_command),
+        ("project.test_command", &project.test_command),
+    ] {
+        if let Some(value) = value {
+            out.push(ExecutableFinding {
+                key: key.to_string(),
+                value: value.clone(),
+            });
+        }
     }
     if config.review.command != crate::config::ReviewConfig::default().command {
         out.push(ExecutableFinding {

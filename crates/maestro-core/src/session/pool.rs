@@ -31,6 +31,9 @@ pub struct SessionPool {
     permission_mode: String,
     /// Allowed tools whitelist passed to Claude CLI sessions.
     allowed_tools: Vec<String>,
+    /// #1845: rules derived from the project's declared gate/build/test
+    /// commands ([`super::gate_tools`]); merged in at promote.
+    derived_allowed_tools: Vec<String>,
     /// Agent provider used for newly promoted sessions.
     pub(super) provider: Arc<dyn AgentProvider>,
     /// Agent providers keyed by configured `[agents.*]` id.
@@ -71,6 +74,7 @@ impl SessionPool {
             event_tx,
             permission_mode: "default".to_string(),
             allowed_tools: Vec::new(),
+            derived_allowed_tools: Vec::new(),
             provider: Arc::new(ClaudeProvider::default()),
             agent_providers: HashMap::new(),
             guardrail_prompt: None,
@@ -156,6 +160,17 @@ impl SessionPool {
     /// Set the allowed tools whitelist for new sessions.
     pub fn set_allowed_tools(&mut self, tools: Vec<String>) {
         self.allowed_tools = tools;
+    }
+
+    /// #1845: set the rules derived from the project's own config. Only
+    /// call it for a trusted workspace.
+    pub fn set_derived_allowed_tools(&mut self, tools: Vec<String>) {
+        self.derived_allowed_tools = tools;
+    }
+
+    #[cfg(any(test, feature = "test-util"))]
+    pub fn derived_allowed_tools(&self) -> &[String] {
+        &self.derived_allowed_tools
     }
 
     /// Set the agent provider for newly promoted sessions.
@@ -299,9 +314,14 @@ impl SessionPool {
                 .as_ref()
                 .and_then(|mode| mode.permission_mode.clone())
                 .or_else(|| Some(self.permission_mode.clone()));
-            managed.allowed_tools = mode_config
+            let tools = mode_config
                 .map(|mode| mode.allowed_tools)
                 .unwrap_or_else(|| self.allowed_tools.clone());
+            managed.allowed_tools = super::gate_tools::merge_derived(
+                managed.permission_mode.as_deref(),
+                tools,
+                &self.derived_allowed_tools,
+            );
             let id = managed.session.id;
             self.active.push(managed);
             promoted.push(id);
