@@ -122,6 +122,14 @@ impl GitOps for MockGitOps {
         Ok(self.commits_ahead)
     }
 
+    /// #1844: a dirty tree (`backup_skips` off) or commits ahead.
+    fn has_changes_to_publish(&self, _worktree_path: &Path, _base: &str) -> Result<bool> {
+        if self.should_fail {
+            anyhow::bail!("mock: git operations failed");
+        }
+        Ok(self.commits_ahead || !self.backup_skips)
+    }
+
     fn backup_wip(&self, worktree_path: &Path, issue_number: u64) -> Result<bool> {
         if self.should_fail {
             anyhow::bail!("mock: backup_wip failed");

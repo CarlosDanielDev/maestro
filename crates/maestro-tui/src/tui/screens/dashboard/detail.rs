@@ -17,6 +17,7 @@ use super::{
 };
 use crate::provider::github::types::PendingPr;
 use crate::session::types::Session;
+use crate::tui::app::pr_retry::{pending_pr_keys, pending_pr_retry_allowed};
 use crate::tui::ds::armed::ArmedEnter;
 use crate::tui::ds::fit::ellipsize_line;
 use crate::tui::ds::gauge::bar;
@@ -284,18 +285,21 @@ fn pending(
 ) {
     let text = Style::new().fg(theme.text_primary);
     let id = Style::new().fg(theme.accent_identifier);
+    // #1844: a manual count only where `⏎ ⏎` can still retry.
+    let counts = if pending_pr_retry_allowed(p) {
+        format!(
+            "attempt {}/{} · manual {}/{MANUAL_CAP}",
+            p.attempt, p.max_attempts, p.manual_retry_count
+        )
+    } else {
+        format!("attempt {}/{}", p.attempt, p.max_attempts)
+    };
     let mut lines = vec![
         Line::from(vec![
             Span::raw(" "),
             pending_chip(p.status, theme, nerd_font),
             Span::styled("   restored from last run · ", muted(theme)),
-            Span::styled(
-                format!(
-                    "attempt {}/{} · manual {}/{MANUAL_CAP}",
-                    p.attempt, p.max_attempts, p.manual_retry_count
-                ),
-                text,
-            ),
+            Span::styled(counts, text),
         ]),
         Line::from(vec![
             Span::styled(format!(" {}", sanitize_for_terminal(&p.branch)), id),
@@ -348,6 +352,20 @@ fn pending(
             " gh auth expired · run gh auth login in a shell, then ⏎ ⏎ retries",
             Style::new().fg(theme.accent_warning),
         )));
+    }
+    // #1844: the row's keys, word for word; an armed drop shows the hold.
+    match dash.drop.armed_for(dash.now()) {
+        Some(issue) if issue == p.issue_number => lines.extend(dash.drop.hold.lines(
+            "D",
+            "drop this PR from the queue",
+            dash.now(),
+            theme,
+        )),
+        _ => lines.push(Line::from(vec![
+            Span::styled(" keys  ", muted(theme)),
+            Span::styled(pending_pr_keys(p), text),
+            Span::styled("   (drop writes nothing to GitHub)", muted(theme)),
+        ])),
     }
     let title = format!("#{} pending PR", p.issue_number);
     let bar_h = ARMED_BAR_HEIGHT.min(area.height.saturating_sub(2));

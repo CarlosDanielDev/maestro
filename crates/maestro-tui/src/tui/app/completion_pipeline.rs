@@ -635,6 +635,10 @@ mod completion_kill_tests;
 mod completion_kill_restore_tests;
 
 #[cfg(test)]
+#[path = "no_changes_tests.rs"]
+mod no_changes_tests;
+
+#[cfg(test)]
 #[path = "ledger_pr_settle_tests.rs"]
 mod ledger_pr_settle_tests;
 

@@ -2,7 +2,7 @@ use super::App;
 use crate::provider::github::ci::PendingPrCheck;
 use crate::provider::github::pr::{PrCreator, PrRetryPolicy};
 use crate::provider::github::types::{
-    PENDING_PR_LAST_ERRORS_CAP, PENDING_PR_MANUAL_RETRY_LIFETIME_CAP, PendingPrStatus,
+    PENDING_PR_LAST_ERRORS_CAP, PENDING_PR_MANUAL_RETRY_LIFETIME_CAP, PendingPr, PendingPrStatus,
 };
 use crate::session::transition::TransitionReason;
 use crate::session::types::SessionStatus;
@@ -83,9 +83,16 @@ impl App {
                     Err(e) => {
                         let err_str = e.to_string().trim_end().to_string();
                         let pending = &mut self.pending_prs[idx];
+                        let refused = is_deterministic_pr_error(&err_str);
                         record_error_for_correlation(pending, err_str);
 
-                        if errors_match_threshold(pending) {
+                        if refused {
+                            transition_to_permanently_failed(
+                                pending,
+                                "GitHub refused the PR and gives the same answer every time",
+                                &mut self.activity_log,
+                            );
+                        } else if errors_match_threshold(pending) {
                             transition_to_permanently_failed(
                                 pending,
                                 &format!(
@@ -131,6 +138,26 @@ impl App {
         for idx in completed_indices.into_iter().rev() {
             self.pending_prs.remove(idx);
         }
+    }
+
+    /// #1844: `D D` on a pending PR row. Drops the entry and saves the
+    /// state at once, so it is not restored on the next start. Nothing is
+    /// written to GitHub and the pushed branch is kept.
+    pub fn drop_pending_pr(&mut self, issue_number: u64) {
+        let Some(at) = (self.pending_prs.iter()).position(|p| p.issue_number == issue_number)
+        else {
+            return;
+        };
+        let pending = self.pending_prs.remove(at);
+        self.activity_log.push_simple(
+            format!("#{issue_number}"),
+            format!(
+                "Pending PR dropped from the queue (branch {} kept; nothing written to GitHub)",
+                pending.branch
+            ),
+            LogLevel::Info,
+        );
+        self.sync_state();
     }
 
     /// Trigger a manual PR retry for a specific issue. Called from TUI key handler.
@@ -249,11 +276,52 @@ fn transition_to_permanently_failed(
     log.push_simple(
         format!("#{}", pending.issue_number),
         format!(
-            "{}. Branch: {}. Run `gh pr create --base {} --head {}` manually or file a bug.",
-            reason, pending.branch, pending.base_branch, pending.branch,
+            "{}. Branch: {}. Retries stopped; on Dashboard (2) its PR pipeline row offers {}. \
+             Or run `gh pr create --base {} --head {}` yourself.",
+            reason,
+            pending.branch,
+            pending_pr_keys(pending),
+            pending.base_branch,
+            pending.branch,
         ),
         LogLevel::Error,
     );
+}
+
+/// #1844: GitHub refusals that the same branch and base get every time,
+/// so a retry can never succeed. Matched on GitHub's own wording.
+const DETERMINISTIC_PR_ERRORS: &[&str] = &[
+    "no commits between",
+    "a pull request already exists",
+    "head sha can't be blank",
+    "base sha can't be blank",
+    "head ref must be a branch",
+    "has no history in common",
+];
+
+/// True when retrying `gh pr create` would get the same refusal (#1844).
+pub(crate) fn is_deterministic_pr_error(err: &str) -> bool {
+    let err = err.to_lowercase();
+    DETERMINISTIC_PR_ERRORS.iter().any(|m| err.contains(m))
+}
+
+/// #1844: whether `⏎ ⏎` may retry this pending PR. Only a PR waiting for
+/// a manual retry with retries left: a stopped one gets the same error,
+/// and a queued or running one would race the create in flight.
+pub(crate) fn pending_pr_retry_allowed(p: &PendingPr) -> bool {
+    p.status == PendingPrStatus::AwaitingManualRetry
+        && p.manual_retry_count < PENDING_PR_MANUAL_RETRY_LIFETIME_CAP
+}
+
+/// #1844: the keys a pending PR row offers, word for word the same in the
+/// restore log line, the row and the Write to GitHub panel. Dropping is
+/// always offered.
+pub(crate) fn pending_pr_keys(p: &PendingPr) -> &'static str {
+    if pending_pr_retry_allowed(p) {
+        "⏎ ⏎ retry · D D drop"
+    } else {
+        "D D drop"
+    }
 }
 
 /// True iff `pending.last_errors` contains exactly `PENDING_PR_LAST_ERRORS_CAP`

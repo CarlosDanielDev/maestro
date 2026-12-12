@@ -48,7 +48,7 @@ mod kill_confirm;
 pub(crate) mod mission;
 mod pipeline_marks;
 mod plugins;
-mod pr_retry;
+pub(crate) mod pr_retry;
 mod pushup_marker;
 pub(crate) mod quota_refresh;
 mod review;
@@ -561,15 +561,17 @@ impl App {
             // List the actual issue numbers so the user knows which panels
             // to act on with the Dashboard PR-row retry, instead of guessing across
             // the whole pool.
+            // #1844: each entry with the keys its row offers, the same
+            // words the row and the Write to GitHub panel use.
             let issue_list: Vec<String> = app
                 .pending_prs
                 .iter()
-                .map(|p| format!("#{}", p.issue_number))
+                .map(|p| format!("#{} ({})", p.issue_number, pr_retry::pending_pr_keys(p)))
                 .collect();
             app.activity_log.push_simple(
                 "#orphan-prs".into(),
                 format!(
-                    "{} pending PR(s) restored from previous run: {} — open Dashboard (2) and press ⏎ twice on a PR pipeline row to retry",
+                    "{} pending PR(s) restored from previous run: {} — open Dashboard (2) and select its PR pipeline row",
                     recovered_prs_count,
                     issue_list.join(", ")
                 ),

@@ -14,6 +14,7 @@ use super::usage::{Usage, View};
 use super::{Dashboard, DashboardView, pr_lock_reason};
 use crate::tui::app::{App, SessionView, TuiMode};
 use crate::tui::ds::armed::{ArmedState, EnterOutcome};
+use crate::tui::ds::confirm::ConfirmOutcome;
 use crate::tui::screens::ScreenAction;
 
 /// The data the Dashboard reads and its own state, borrowed together.
@@ -79,14 +80,18 @@ pub fn note_key(app: &mut App, key: &KeyEvent) {
         return;
     }
     let plain = (key.modifiers - KeyModifiers::SHIFT).is_empty();
-    let own = app.tui_mode == TuiMode::Dashboard
+    let on_dash = app.tui_mode == TuiMode::Dashboard
         && plain
-        && matches!(key.code, KeyCode::Enter | KeyCode::Esc)
         && app.help_state.is_none()
         && app.palette.is_none()
         && !crate::tui::ui::log_drawer_shown(app);
-    if !own {
-        app.screen_state.dashboard.disarm();
+    let dash = &mut app.screen_state.dashboard;
+    if !(on_dash && matches!(key.code, KeyCode::Enter | KeyCode::Esc)) {
+        dash.disarm();
+    }
+    // #1844: the same for an armed `D` drop.
+    if !(on_dash && matches!(key.code, KeyCode::Char('D') | KeyCode::Esc)) {
+        dash.drop.reset();
     }
 }
 
@@ -119,6 +124,21 @@ pub fn dispatch_input(app: &mut App, event: &Event) -> Option<ScreenAction> {
         app.screen_state.dashboard.disarm();
         let graph = split(app).0.files;
         return Some(super::deps::handle_key(app, key, &graph));
+    }
+    // #1844: `D` on a pending PR row drops it (`D D`); any other key
+    // cancels an armed drop, and `Esc` then only cancels.
+    let dash = &mut app.screen_state.dashboard;
+    let drop_armed = dash.drop.armed_for(dash.now()).is_some();
+    if key.code == KeyCode::Char('D')
+        && let Some(WorkKey::PendingPr(issue)) = dash.list.selected
+    {
+        dash.disarm();
+        press_drop(app, key, issue);
+        return Some(ScreenAction::None);
+    }
+    dash.drop.reset();
+    if key.code == KeyCode::Esc && drop_armed {
+        return Some(ScreenAction::None);
     }
     if key.code == KeyCode::Enter {
         return Some(enter(app));
@@ -172,12 +192,52 @@ fn handle_other(app: &mut App, key: &KeyEvent, was_armed: bool) -> Option<Screen
     Some(ScreenAction::None)
 }
 
+/// #1844: the first `D` on a pending PR row arms, a second within the
+/// window (or a hold) drops it from the queue.
+fn press_drop(app: &mut App, key: &KeyEvent, issue: u64) {
+    let dash = &mut app.screen_state.dashboard;
+    if dash.drop.issue != Some(issue) {
+        dash.drop.reset();
+        dash.drop.issue = Some(issue);
+    }
+    let now = dash.now();
+    if dash.drop.hold.handle_key(key, now) == ConfirmOutcome::Confirmed {
+        dash.drop.reset();
+        app.drop_pending_pr(issue);
+    }
+}
+
+/// #1844: on a pending PR row the footer names what `⏎` and `D` do there,
+/// the same keys the row and its panel show (`pending_pr_keys`).
+fn pr_row_footer(app: &App, hints: &mut Vec<crate::tui::navigation::keymap::InlineHint>) {
+    let dash = &app.screen_state.dashboard;
+    if app.tui_mode != TuiMode::Dashboard || dash.view != View::Ops {
+        return;
+    }
+    let Some(WorkKey::PendingPr(issue)) = dash.list.selected else {
+        return;
+    };
+    let Some(p) = app.pending_prs.iter().find(|p| p.issue_number == issue) else {
+        return;
+    };
+    let retry = crate::tui::app::pr_retry::pending_pr_retry_allowed(p);
+    hints.retain(|h| retry || h.key != "Enter");
+    for h in hints.iter_mut() {
+        match h.key {
+            "Enter" => h.action = "retry PR",
+            "D" => h.action = "drop PR",
+            _ => {}
+        }
+    }
+}
+
 /// The footer in Cost and Tokens: `⏎` only opens a session there (no PR
 /// row to arm), so its hint drops `arm PR` (#1289; `ui::draw_footer`).
 /// On Deps (#1292) the footer lists only the keys of the drawn lens.
 /// #1292: the conflict toast's keys go first, on the tab screens.
 pub fn usage_footer(app: &App, hints: &mut Vec<crate::tui::navigation::keymap::InlineHint>) {
     view_footer(app, hints);
+    pr_row_footer(app, hints);
     crate::tui::agent_graph::conflict_toast::footer(app, hints);
 }
 

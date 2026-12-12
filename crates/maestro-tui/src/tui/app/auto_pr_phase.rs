@@ -66,6 +66,9 @@ pub(super) enum PrPhaseOutcome {
     },
     /// Zero commits beyond base — refuse to open an empty PR (#520).
     NoCommits { branch: String },
+    /// #1844: the gates passed on a worktree with nothing to publish, so
+    /// the job pushed nothing and this phase never ran.
+    NoChanges { branch: String, base: String },
     /// Issue fetch (no cache) failed.
     FetchFailed { error: anyhow::Error },
     /// PR created.

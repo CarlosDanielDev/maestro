@@ -49,6 +49,18 @@ pub(super) struct CompletionJobOutcome {
     pub gh_auth_recovered: bool,
 }
 
+/// #1844: the gates passed but the worktree holds nothing to publish.
+fn nothing_to_publish(git: &dyn GitOps, worktree: &std::path::Path, base: &str) -> bool {
+    match git.has_changes_to_publish(worktree, base) {
+        Ok(changes) => !changes,
+        // Unknown: push as before rather than risk dropping work.
+        Err(e) => {
+            tracing::warn!(error = %e, "has_changes_to_publish failed; pushing anyway");
+            false
+        }
+    }
+}
+
 /// Snapshot of one pending completion plus the Arc clones it needs.
 /// Built by `App::dispatch_completion_job` and handed to a tokio task.
 pub(super) struct CompletionJob {
@@ -102,12 +114,13 @@ impl CompletionJob {
         let issue_numbers = completion.issue_numbers.clone();
         let kill = KillSwitch::new(&self.kills, completion.session_id);
         let kill_sync = kill.clone();
+        let base = pr_input.base_branch.clone();
         let sync = tokio::task::spawn_blocking(move || {
             let _span =
                 tracing::info_span!("completion.sync_phases", issue = issue_for_sync).entered();
             // #1816: a Kill before the job started: no backup, no gates.
             if kill_sync.is_set() {
-                return (false, Vec::new(), Vec::new(), None, None);
+                return (false, Vec::new(), Vec::new(), None, None, false);
             }
 
             let (head_is_wip, deferred_logs) = match worktree.as_ref().filter(|_| gates_ran) {
@@ -139,9 +152,16 @@ impl CompletionJob {
             // where a gate failure set `success = false` before the
             // push block.
             let success_after_gates = all_required_passed.unwrap_or(success_in);
+            // #1844: a clean worktree with no commits beyond the base has
+            // nothing to push or open a PR for.
+            let no_changes = success_after_gates
+                && branch.is_some()
+                && (worktree.as_deref())
+                    .is_some_and(|wt| nothing_to_publish(git.as_ref(), wt, &base));
             // #1816: a Kill while the gates ran: they cannot be undone,
             // the push can.
             let push_outcome = if success_after_gates
+                && !no_changes
                 && !kill_sync.is_set()
                 && let (Some(wt), Some(branch)) = (worktree.as_deref(), branch.as_deref())
             {
@@ -170,19 +190,26 @@ impl CompletionJob {
                 gate_results,
                 all_required_passed,
                 push_outcome,
+                no_changes,
             )
         });
 
-        let (success_after_gates, deferred_logs, gate_results, all_required_passed, push_outcome) =
-            match sync.await {
-                Ok(parts) => parts,
-                Err(e) => {
-                    // Blocking phase panicked — record and fail the step
-                    // rather than silently dropping the completion.
-                    tracing::error!(issue = issue, error = %e, "completion job sync phases panicked");
-                    panic_outcome_parts(issue, gates_ran, format!("Completion job failed: {}", e))
-                }
-            };
+        let (
+            success_after_gates,
+            deferred_logs,
+            gate_results,
+            all_required_passed,
+            push_outcome,
+            no_changes,
+        ) = match sync.await {
+            Ok(parts) => parts,
+            Err(e) => {
+                // Blocking phase panicked — record and fail the step
+                // rather than silently dropping the completion.
+                tracing::error!(issue = issue, error = %e, "completion job sync phases panicked");
+                panic_outcome_parts(issue, gates_ran, format!("Completion job failed: {}", e))
+            }
+        };
 
         completion.success = success_after_gates;
 
@@ -223,6 +250,12 @@ impl CompletionJob {
         let mut gh_auth_recovered = false;
         let pr = if completion.is_ci_fix {
             None
+        } else if no_changes {
+            // #1844: no `gh pr list`, no `gh pr create`, no pending PR.
+            Some(PrPhaseOutcome::NoChanges {
+                branch: completion.worktree_branch.clone().unwrap_or_default(),
+                base: pr_input.base_branch.clone(),
+            })
         } else {
             pr_input.success = completion.success;
             pr_input.kill = kill.clone();
@@ -281,13 +314,14 @@ impl KillSwitch {
 }
 
 /// Results of the blocking phases: success after gates, backup logs,
-/// gate results, gate verdict, push outcome.
+/// gate results, gate verdict, push outcome, nothing to publish (#1844).
 type SyncParts = (
     bool,
     Vec<DeferredLog>,
     Vec<(GateResult, bool)>,
     Option<bool>,
     Option<CompletionGitOutcome>,
+    bool,
 );
 
 /// Outcome parts for a job whose blocking phase died: fail the gate
@@ -300,5 +334,6 @@ fn panic_outcome_parts(issue_number: u64, gates_ran: bool, message: String) -> S
         Vec::new(),
         if gates_ran { Some(false) } else { None },
         None,
+        false,
     )
 }

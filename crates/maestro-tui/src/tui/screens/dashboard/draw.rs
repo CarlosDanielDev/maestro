@@ -301,7 +301,9 @@ pub fn pending_chip(status: PendingPrStatus, theme: &Theme, nerd_font: bool) -> 
 
 fn pending_line(p: &PendingPr, width: usize, theme: &Theme, nerd_font: bool) -> Line<'static> {
     let chip = pending_chip(p.status, theme, nerd_font);
-    let tail = format!(" manual {}/{}", p.manual_retry_count, MANUAL_CAP);
+    // #1844: the row names its keys (`pending_pr_keys`), not a retry count
+    // a stopped PR can never use.
+    let tail = format!(" {}", crate::tui::app::pr_retry::pending_pr_keys(p));
     row_line(chip, Some(p.issue_number), &p.branch, tail, width, theme)
 }
 

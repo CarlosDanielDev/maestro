@@ -116,6 +116,20 @@ impl App {
                     ),
                 );
             }
+            PrPhaseOutcome::NoChanges { branch, base } => {
+                let text = format!(
+                    "Completed — no code changes: {branch} has no commits ahead of {base}. \
+                     Nothing pushed, no PR opened."
+                );
+                if let Some(managed) = self.pool.find_by_issue_mut(ctx.issue_number) {
+                    managed.session.log_activity(text.clone());
+                }
+                (self.activity_log).push_simple(
+                    format!("#{}", ctx.issue_number),
+                    text,
+                    LogLevel::Info,
+                );
+            }
             PrPhaseOutcome::FetchFailed { error } => {
                 self.check_gh_auth_error(&error);
                 let err_text = sanitize_log(&error.to_string());
@@ -177,6 +191,20 @@ impl App {
                 let now = chrono::Utc::now();
                 let mut last_errors = std::collections::VecDeque::new();
                 last_errors.push_back(error.to_string());
+                // #1844: a refusal GitHub repeats for this branch is never
+                // retried; the row offers only the drop.
+                let refused = super::pr_retry::is_deterministic_pr_error(&error.to_string());
+                let (status, next_retry_at) = if refused {
+                    (PendingPrStatus::PermanentlyFailed, None)
+                } else {
+                    (
+                        PendingPrStatus::RetryScheduled,
+                        policy.delay_for_attempt(0).map(|d| {
+                            now + chrono::Duration::from_std(d)
+                                .unwrap_or(chrono::Duration::seconds(5))
+                        }),
+                    )
+                };
                 let pending = PendingPr {
                     issue_number: ctx.issue_number,
                     issue_numbers: ctx.issue_numbers.clone(),
@@ -189,13 +217,12 @@ impl App {
                     attempt: 0,
                     max_attempts: policy.max_attempts,
                     last_attempt_at: now,
-                    next_retry_at: policy.delay_for_attempt(0).map(|d| {
-                        now + chrono::Duration::from_std(d).unwrap_or(chrono::Duration::seconds(5))
-                    }),
-                    status: PendingPrStatus::RetryScheduled,
+                    next_retry_at,
+                    status,
                     last_errors,
                     manual_retry_count: 0,
                 };
+                let keys = super::pr_retry::pending_pr_keys(&pending);
                 self.pending_prs.push(pending);
 
                 if let Some(managed) = self.pool.find_by_issue_mut(ctx.issue_number) {
@@ -204,7 +231,21 @@ impl App {
                         .transition_to(SessionStatus::NeedsPr, TransitionReason::PrNeeded);
                 }
 
-                if !was_auth {
+                if refused {
+                    let err_text = sanitize_log(&error.to_string());
+                    self.activity_log.push_simple(
+                        format!("#{}", ctx.issue_number),
+                        format!(
+                            "GitHub refused the PR for branch {}: {}. A retry gets the same \
+                             answer, so maestro will not retry; on Dashboard (2) its PR \
+                             pipeline row offers {}.",
+                            ctx.branch.as_deref().unwrap_or_default(),
+                            err_text,
+                            keys,
+                        ),
+                        LogLevel::Error,
+                    );
+                } else if !was_auth {
                     let err_text = sanitize_log(&error.to_string());
                     self.activity_log.push_simple(
                         format!("#{}", ctx.issue_number),

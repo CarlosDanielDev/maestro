@@ -15,11 +15,13 @@ pub trait GitOps: Send + Sync {
     /// List remote branches matching a prefix.
     #[allow(dead_code)] // Reason: orphan branch cleanup feature
     fn list_remote_branches(&self, prefix: &str) -> Result<Vec<String>>;
-    /// Whether `branch` has any commits beyond `base_branch`. Returns
-    /// `false` when the branch tip equals base, which is the zero-commit
-    /// session case for #514.
-    #[allow(dead_code)] // Reason: zero-commit detection wired in #520; awaiting consumer
+    /// Whether `branch` has any commits beyond `origin/<base>` (the local
+    /// `<base>` when the remote ref is missing, #1844). Returns `false`
+    /// when the branch tip equals base, the zero-commit case of #514.
     fn has_commits_ahead(&self, worktree_path: &Path, branch: &str, base: &str) -> Result<bool>;
+    /// #1844: uncommitted changes, or `HEAD` ahead of `origin/<base>`.
+    /// `false` means a push and a PR would carry nothing.
+    fn has_changes_to_publish(&self, worktree_path: &Path, base: &str) -> Result<bool>;
 
     /// Stage all changes and create an `--allow-empty` WIP backup
     /// commit. Subject embeds `issue_number` via [`WIP_SUBJECT_PREFIX`]
@@ -147,29 +149,11 @@ impl GitOps for CliGitOps {
     }
 
     fn has_commits_ahead(&self, worktree_path: &Path, branch: &str, base: &str) -> Result<bool> {
-        // Defense in depth (#514 security review INFO-2): refuse refs that
-        // start with `-` so a regressed upstream branch validator can't
-        // turn the rev-list range into a flag-injection vector.
-        if branch.starts_with('-') || base.starts_with('-') {
-            anyhow::bail!("invalid ref: branch and base must not start with `-`");
-        }
-        let range = format!("{}..{}", base, branch);
-        let output = Command::new("git")
-            .args(["rev-list", "--count", &range])
-            .current_dir(worktree_path)
-            .output()?;
-        if !output.status.success() {
-            anyhow::bail!(
-                "git rev-list failed: {}",
-                String::from_utf8_lossy(&output.stderr).trim()
-            );
-        }
-        let stdout = String::from_utf8_lossy(&output.stdout);
-        let count: u64 = stdout
-            .trim()
-            .parse()
-            .map_err(|e| anyhow::anyhow!("parsing rev-list count `{}`: {}", stdout.trim(), e))?;
-        Ok(count > 0)
+        Ok(ahead::commits_ahead(worktree_path, branch, base)? > 0)
+    }
+
+    fn has_changes_to_publish(&self, worktree_path: &Path, base: &str) -> Result<bool> {
+        ahead::has_changes_to_publish(worktree_path, base)
     }
 
     fn backup_wip(&self, worktree_path: &Path, issue_number: u64) -> Result<bool> {
@@ -386,6 +370,9 @@ impl GitOps for CliGitOps {
             .collect())
     }
 }
+
+#[path = "git_ahead.rs"]
+mod ahead;
 
 #[cfg(any(test, feature = "test-util"))]
 #[path = "git_mock.rs"]
