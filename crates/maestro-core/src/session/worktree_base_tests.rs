@@ -111,3 +111,29 @@ fn worktree_without_remote_falls_back_to_local_base_not_head() {
 
     assert_eq!(worktree_head(&manager, "issue-3"), local_main);
 }
+
+/// `base_branch` comes from the repo's maestro.toml (untrusted until the
+/// trust gate). A refspec there must not let `git fetch` write local refs.
+#[test]
+fn base_branch_refspec_is_rejected_and_no_local_ref_is_written() {
+    let (tmp, _) = dirty_local_repo(true);
+    let repo = tmp.path().join("repo");
+    let feature_before = git(&repo, &["rev-parse", "feature"]);
+
+    for evil in [
+        "+main:refs/heads/feature",
+        "main:refs/heads/victim",
+        "main~1",
+        "a..b",
+        "ma in",
+    ] {
+        let manager = GitWorktreeManager::new(repo.clone()).with_base_branch(evil);
+        assert!(
+            manager.create("issue-9").is_err(),
+            "{evil:?} must be rejected"
+        );
+    }
+
+    assert_eq!(git(&repo, &["rev-parse", "feature"]), feature_before);
+    assert!(git(&repo, &["branch", "--list", "victim"]).is_empty());
+}

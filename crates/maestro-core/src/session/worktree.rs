@@ -87,7 +87,15 @@ impl GitWorktreeManager {
                 .output()
                 .is_ok_and(|o| o.status.success())
         };
-        if !git_ok(&["fetch", "-q", "origin", base]) {
+        // base comes from repo config: only a plain branch name, and a fixed
+        // fetch destination, so it can never write a local ref.
+        let plain = !base.contains(['^', '~', ':', '+', '*', '?', '[', '\\'])
+            && git_ok(&["check-ref-format", "--branch", base]);
+        if !plain {
+            anyhow::bail!("base branch {base:?} is not a plain branch name");
+        }
+        let refspec = format!("refs/heads/{base}:refs/remotes/origin/{base}");
+        if !git_ok(&["fetch", "-q", "origin", "--", &refspec]) {
             tracing::warn!(base, "git fetch origin failed; using local base branch");
         }
         let remote = format!("origin/{base}");
