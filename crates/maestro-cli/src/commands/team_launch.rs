@@ -48,10 +48,9 @@ pub trait SchedulerRunner: Send + Sync {
 }
 
 /// Production `SchedulerRunner` — drives `dispatch_subagent` (#663) for each
-/// `NextStep::Dispatch` emitted by the issue's primitive machine. Returns a
-/// synthetic `TeamOutput::Pr` on machine completion: real worktree + PR
-/// creation lives inside the TUI today and will be extracted in a follow-up.
-/// The scheduler-to-dispatch wiring itself is exercised end-to-end here.
+/// `NextStep::Dispatch` emitted by the issue's primitive machine, inside the
+/// issue's worktree (#1520). Returns a synthetic `TeamOutput::Pr` naming the
+/// issue branch on machine completion: PR creation lives inside the TUI.
 pub(crate) struct ProductionSchedulerRunner;
 
 /// Workspace trust gate (#1045): `maestro team launch` dispatches
@@ -76,8 +75,9 @@ impl SchedulerRunner for ProductionSchedulerRunner {
         team: &ResolvedTeam,
     ) -> Result<TeamOutput, String> {
         use crate::config::Config;
-        use crate::orchestration::dispatch::{DispatchContext, dispatch_subagent};
-        use crate::orchestration::primitives::{NextStep, make_machine};
+        use crate::orchestration::dispatch::DispatchContext;
+        use crate::session::worktree::GitWorktreeManager;
+        use worktree::run_in_issue_worktree;
 
         use crate::agent_provider::AgentProviderFactory;
 
@@ -111,22 +111,14 @@ impl SchedulerRunner for ProductionSchedulerRunner {
             "headless launch dispatching primitive machine"
         );
 
-        let mut machine = make_machine(team.primitive, issue);
-        loop {
-            match machine.next() {
-                NextStep::Dispatch { role, instructions } => {
-                    let result = dispatch_subagent(&ctx, role, &instructions).await;
-                    machine.advance(role, result);
-                }
-                NextStep::Done { .. } => {
-                    return Ok(TeamOutput::Pr {
-                        number: issue,
-                        branch: format!("feat/issue-{issue}"),
-                    });
-                }
-                NextStep::Fail { reason } => return Err(reason),
-            }
+        // #1520: the issue's own worktree, never the checkout we run in.
+        let repo_root = std::env::current_dir().map_err(|e| e.to_string())?;
+        let worktrees = GitWorktreeManager::new(repo_root);
+        let (result, notice) = run_in_issue_worktree(&worktrees, ctx, team.primitive, issue).await;
+        if let Some(line) = notice {
+            println!("  #{issue}: {line}");
         }
+        result
     }
 }
 
@@ -244,6 +236,9 @@ pub fn print_launch_outcome(outcome: &LaunchOutcome) {
         println!("  ✗ #{issue}: {reason}");
     }
 }
+
+#[path = "team_worktree.rs"]
+mod worktree;
 
 /// Workspace trust gate tests (#1045) — judge round: headless team launch
 /// must refuse an untrusted workspace whose config declares executable

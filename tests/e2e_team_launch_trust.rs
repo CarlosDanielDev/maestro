@@ -147,9 +147,30 @@ fn run_launch(dir: &Path, home: &Path) -> (std::process::ExitStatus, String, Str
     (output.status, stdout, stderr)
 }
 
+/// Team dispatch runs each issue in a git worktree (#1520), so the
+/// workspace is a repo with one commit.
+fn git_init(dir: &Path) {
+    for args in [
+        &["init", "-q", "-b", "main"][..],
+        &["config", "user.email", "ci@example.com"],
+        &["config", "user.name", "CI"],
+        &["commit", "-q", "--allow-empty", "-m", "init"],
+    ] {
+        let ok = Command::new("git")
+            .args(args)
+            .current_dir(dir)
+            .output()
+            .expect("git must be on PATH")
+            .status
+            .success();
+        assert!(ok, "git {args:?}");
+    }
+}
+
 fn setup_workspace() -> (TempDir, TempDir) {
     let work = TempDir::new().expect("temp work dir");
     let home = TempDir::new().expect("temp home dir");
+    git_init(work.path());
     let stub = install_stub(work.path());
     write_config(work.path(), &stub);
     write_preset(work.path());

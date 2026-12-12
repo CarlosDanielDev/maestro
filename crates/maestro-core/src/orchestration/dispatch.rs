@@ -29,6 +29,7 @@ use crate::orchestration::contracts::{SubagentError, SubagentResult};
 use crate::orchestration::team::{ResolvedTeam, RoleBinding};
 use crate::orchestration::types::TeamRole;
 use crate::session::types::StreamEvent;
+use std::path::PathBuf;
 use std::sync::Arc;
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
@@ -55,6 +56,10 @@ pub struct DispatchContext {
     /// tests pass a fake-provider-backed factory through
     /// [`Self::with_provider_factory`].
     pub factory: AgentProviderFactory,
+    /// The issue's worktree every subagent runs in (#1520). `None`:
+    /// [`dispatch_subagent`] refuses to spawn, so no subagent ever edits
+    /// the checkout maestro was started in.
+    pub worktree: Option<PathBuf>,
 }
 
 impl DispatchContext {
@@ -68,7 +73,14 @@ impl DispatchContext {
             config,
             default_model: default_model.into(),
             factory: AgentProviderFactory::default(),
+            worktree: None,
         }
+    }
+
+    /// Run every subagent of this context in `path`, the issue's worktree.
+    pub fn in_worktree(mut self, path: PathBuf) -> Self {
+        self.worktree = Some(path);
+        self
     }
 
     /// Builder hook — used both in production (to inject a config-derived
@@ -164,6 +176,13 @@ pub async fn dispatch_subagent(
     role: TeamRole,
     instructions: &str,
 ) -> Result<SubagentResult, SubagentError> {
+    // #1520: no worktree, no spawn — a subagent left in the cwd would edit
+    // the checkout maestro was started in.
+    let Some(worktree) = ctx.worktree.clone() else {
+        return Err(SubagentError::Other(format!(
+            "no worktree for {role:?}: team subagents never run in the main checkout"
+        )));
+    };
     let binding = binding_for(&ctx.team, role)?;
     let agent_id = agent_id_for_binding(binding);
     let (mode_prompt, allowed_tools, permission_mode) =
@@ -180,13 +199,14 @@ pub async fn dispatch_subagent(
         binding.prompt_addendum.as_deref(),
         instructions,
     );
-    let request = build_request(
+    let mut request = build_request(
         binding,
         &ctx.default_model,
         full_prompt,
         allowed_tools,
         permission_mode,
     );
+    request.cwd = Some(worktree);
 
     let provider = ctx.factory.provider_for_agent_id(agent_id);
 
@@ -339,3 +359,7 @@ mod tests;
 #[cfg(all(test, unix))]
 #[path = "dispatch_stream_tests.rs"]
 mod stream_tests;
+
+#[cfg(all(test, unix))]
+#[path = "dispatch_worktree_tests.rs"]
+mod worktree_tests;

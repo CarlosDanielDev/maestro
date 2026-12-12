@@ -152,7 +152,9 @@ fn make_team(primitive: Primitive, bindings: Vec<(TeamRole, &str)>) -> ResolvedT
 
 fn make_ctx(team: ResolvedTeam, fake: FakeProvider) -> DispatchContext {
     let factory = AgentProviderFactory::with_default_provider(Arc::new(fake));
-    DispatchContext::new(team, None, "claude-sonnet-4-5").with_provider_factory(factory)
+    DispatchContext::new(team, None, "claude-sonnet-4-5")
+        .with_provider_factory(factory)
+        .in_worktree(std::env::temp_dir())
 }
 
 #[tokio::test]

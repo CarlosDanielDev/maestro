@@ -95,7 +95,9 @@ fn context(dir: &Path, binary: String) -> DispatchContext {
     let provider: Arc<dyn AgentProvider> = Arc::new(ClaudeProvider::new(binary));
     let factory = AgentProviderFactory::default()
         .with_agent_providers(HashMap::from([("claude".to_string(), provider)]));
-    DispatchContext::new(team, Some(Arc::new(config)), "sonnet").with_provider_factory(factory)
+    DispatchContext::new(team, Some(Arc::new(config)), "sonnet")
+        .with_provider_factory(factory)
+        .in_worktree(dir.to_path_buf())
 }
 
 #[tokio::test]

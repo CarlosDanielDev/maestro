@@ -206,7 +206,7 @@ maestro team explain default-coder
 
 Headless `maestro team launch <preset> --issue N --yes` works again after [#1519](https://github.com/CarlosDanielDev/maestro/issues/1519). In v0.34.0 it failed every launch: the 2026-11-27 benchmark measured 0 of 3 ([STUDY.md](plans/session-followups/STUDY.md) §6). It needs a permission, the same as headless `maestro run`: set `permission_mode = "acceptEdits"` (or `allowed_tools`) under `[sessions]` or `[agents.<id>]`, or every launch is refused before it starts.
 
-**Warning:** teams run in the main checkout (no worktree) and ignore `blocked-by`. Until [#1520](https://github.com/CarlosDanielDev/maestro/issues/1520) ships, a failed subagent can leave its edits in your main checkout. Run `team launch` on a clean checkout with nothing you would lose.
+Each issue runs in its own worktree (`.maestro/worktrees/issue-N`, branch `maestro/issue-N`), never in your main checkout. When the run ends, even a failed one, its uncommitted files are committed locally on that branch (not pushed) and the output says so. **Warning:** teams ignore `blocked-by`.
 
 → [Docs › Team Orchestration](docs/teams/README.md)
 

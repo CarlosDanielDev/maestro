@@ -144,7 +144,9 @@ fn ctx_with_map(
     map: HashMap<String, Arc<dyn AgentProvider>>,
 ) -> DispatchContext {
     let factory = AgentProviderFactory::with_default_provider(default).with_agent_providers(map);
-    DispatchContext::new(team, None, "claude-sonnet-4-5").with_provider_factory(factory)
+    DispatchContext::new(team, None, "claude-sonnet-4-5")
+        .with_provider_factory(factory)
+        .in_worktree(std::env::temp_dir())
 }
 
 #[tokio::test]
@@ -225,7 +227,9 @@ async fn production_factory_shape_routes_all_roles_correctly() {
     // Exact factory shape from team_launch.rs after #1000. Every binding has
     // a known id, so the claude default slot is never reached (no binary).
     let factory = AgentProviderFactory::default().with_agent_providers(map);
-    let ctx = DispatchContext::new(team, None, "claude-sonnet-4-5").with_provider_factory(factory);
+    let ctx = DispatchContext::new(team, None, "claude-sonnet-4-5")
+        .with_provider_factory(factory)
+        .in_worktree(std::env::temp_dir());
 
     dispatch_subagent(&ctx, TeamRole::Implementer, "implement")
         .await
