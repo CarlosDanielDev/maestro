@@ -6,6 +6,14 @@ use crate::session::types::SessionStatus;
 use crate::tui::activity_log::LogLevel;
 use crate::util::truncate_with_ellipsis;
 
+fn pr_link(repo: &str, pr_number: u64) -> String {
+    if repo.is_empty() {
+        format!("#{pr_number}")
+    } else {
+        format!("https://github.com/{repo}/pull/{pr_number}")
+    }
+}
+
 impl App {
     pub fn build_completion_summary(&self) -> CompletionSummaryData {
         use std::collections::HashMap;
@@ -30,16 +38,13 @@ impl App {
         for s in &sessions {
             total_cost += s.cost_usd;
 
+            // `pr_number` is permanent; the CI watch list drops a PR once
+            // its checks finish.
             let pr_num = s
-                .issue_number
-                .and_then(|iss| pr_map.get(&iss).copied())
+                .pr_number
+                .or_else(|| s.issue_number.and_then(|iss| pr_map.get(&iss).copied()))
                 .or_else(|| s.ci_fix_context.as_ref().map(|ctx| ctx.pr_number));
-
-            let pr_link = match pr_num {
-                Some(n) if repo.is_empty() => format!("#{}", n),
-                Some(n) => format!("https://github.com/{}/pull/{}", repo, n),
-                None => String::new(),
-            };
+            let pr_link = pr_num.map_or_else(String::new, |n| pr_link(&repo, n));
 
             let error_summary = if s.status == SessionStatus::Errored {
                 s.activity_log
@@ -94,6 +99,29 @@ impl App {
             sessions: lines,
             suggestions: Vec::new(),
             selected_suggestion: 0,
+        }
+    }
+
+    /// Record the PR an issue's session opened on the session itself.
+    /// The PR arrives after the summary opens (the completion job runs
+    /// after COMPLETED), so an open summary line is updated too.
+    pub(crate) fn set_session_pr(&mut self, issue_number: u64, pr_number: u64) {
+        let Some(managed) = self.pool.find_by_issue_mut(issue_number) else {
+            return;
+        };
+        managed.session.pr_number = Some(pr_number);
+        let session_id = managed.session.id;
+        let repo = self
+            .config
+            .as_ref()
+            .map(|c| c.project.repo.clone())
+            .unwrap_or_default();
+        if let Some(line) = self
+            .completion_summary
+            .as_mut()
+            .and_then(|s| s.sessions.iter_mut().find(|l| l.session_id == session_id))
+        {
+            line.pr_link = pr_link(&repo, pr_number);
         }
     }
 
