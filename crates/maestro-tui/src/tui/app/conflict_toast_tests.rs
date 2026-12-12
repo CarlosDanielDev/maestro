@@ -40,9 +40,10 @@ fn make_app() -> App {
 
 /// A Running interaction session for `issue` in its mock worktree.
 fn running(app: &mut App, issue: u64) -> uuid::Uuid {
-    let id =
-        app.pool
-            .create_interaction_session(issue, false, "m".into(), "orchestrator".into(), None);
+    let id = app
+        .pool
+        .create_interaction_session(issue, false, "m".into(), "orchestrator".into(), None)
+        .expect("worktree created");
     let managed = app.pool.get_active_mut(id).expect("active");
     for (to, why) in [
         (SessionStatus::Spawning, TransitionReason::Promoted),

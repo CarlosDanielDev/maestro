@@ -7,7 +7,8 @@ use super::*;
 /// 10% floor of the $5 per-session cap) passes the 80% alert, not the cap.
 async fn warn_app() -> (App, TempDir, uuid::Uuid) {
     let (mut app, dir) = production_app(1.0);
-    let spender = fresh_session();
+    let mut spender = fresh_session();
+    spender.issue_number = None; // #1848: its own worktree, not the gated issue's
     let spender_id = spender.id;
     app.pool.enqueue(spender);
     let _ = app.pool.try_promote();
@@ -203,7 +204,8 @@ async fn gate_over_settings_route(answer: char) -> (App, TempDir, uuid::Uuid) {
     let (mut app, dir, a) = warn_app().await;
     handle_key(&mut app, key('b')).await;
     assert_eq!(app.tui_mode, TuiMode::Settings);
-    let c = fresh_session();
+    let mut c = fresh_session();
+    c.issue_number = None; // #1848: its own worktree, not A's
     let c_id = c.id;
     app.add_session(c).await.unwrap();
     assert!(

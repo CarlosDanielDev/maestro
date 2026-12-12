@@ -68,6 +68,8 @@ The interactive `compose / launch / manage` flows live in the TUI wizard (`maest
 
 - Exit code `0` only if every issue reaches `Succeeded`.
 - Per-issue failures are listed on stdout with the failure reason; total counts print after the plan summary.
+- It needs a permission, the same as headless `maestro run`: set `permission_mode = "acceptEdits"` (or `allowed_tools`) under `[sessions]` or `[agents.<id>]`. Without one, every dispatch is refused before the agent starts. A role whose mode sets no permission mode (or `"default"`) and no allowed tools takes the agent's allowed tools, and its permission mode only from an allow-list. The mode is matched after trimming, ignoring case, and passed on in its exact spelling: Claude allows `default`, `acceptEdits` and `plan`, and any other value (`bypassPermissions`, `dontAsk`, `auto`, …) becomes `acceptEdits`. Codex allows `default`, `acceptEdits` and `plan`; qwen allows `default` and `acceptEdits`. Any other codex or qwen value (`yolo`, `bypassPermissions`, an unknown value) refuses the dispatch before the agent starts: set `permission_mode` on the team mode explicitly. opencode, ollama and minimax read no permission mode, so nothing is inherited and nothing is refused. A mode that sets a permission mode or allowed tools keeps exactly what it set.
+- Each subagent runs in the main checkout, not a worktree. Until [#1520](https://github.com/CarlosDanielDev/maestro/issues/1520) ships, a failed subagent can leave its edits there, so launch from a clean checkout.
 - v1 returns synthetic PR identifiers — the scheduler-to-dispatch wiring is exercised end-to-end, but real worktree + PR creation is still TUI-coupled and lands in a v0.27.x follow-up.
 
 ## State migration

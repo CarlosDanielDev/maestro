@@ -16,6 +16,7 @@ fn completion(issue_number: u64) -> PendingIssueCompletion {
         worktree_path: None,
         is_ci_fix: false,
         session_id: None,
+        killed_by_user: false,
     }
 }
 

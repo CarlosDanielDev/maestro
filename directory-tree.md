@@ -397,6 +397,8 @@ maestro/
 │   │   ├── orchestrator.rs                # L2 per-issue orchestrator (Claude session driver)
 │   │   ├── dispatch.rs                    # L1 subagent dispatch: `DispatchContext`, `dispatch_subagent`, `compose_prompt`, `parse_result`  [Issue #663]
 │   │   ├── dispatch_tests.rs              # Inline tests for dispatch module  [Issue #663]
+│   │   ├── dispatch_permissions.rs        # Which permission a dispatched team role runs with: its mode's own, else an allow-listed one inherited from its agent (`with_agent_permissions`, `inherited_mode`)  [Issue #1519]
+│   │   ├── dispatch_stream_tests.rs       # Stream-json dispatch against a scripted `claude` stub: argv contract, final-JSON payload, provider-named errors, permission allow-list table  [Issue #1519]
 │   │   ├── cost.rs                        # Token + USD cost estimate: `estimate_tokens`, `estimate_cost_usd`, and 4 `pub const`s  [Issue #663]
 │   │   ├── adapt_pipeline.rs              # Adapt pipeline integration helpers
 │   │   └── primitives/                    # One Rust file per primitive; each owns a `run()` state machine

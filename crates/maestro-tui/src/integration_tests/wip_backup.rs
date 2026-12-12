@@ -94,6 +94,7 @@ fn make_completion(issue: u64, branch: &str, wt: &Path) -> PendingIssueCompletio
         worktree_path: Some(wt.to_path_buf()),
         is_ci_fix: false,
         session_id: None,
+        killed_by_user: false,
     }
 }
 

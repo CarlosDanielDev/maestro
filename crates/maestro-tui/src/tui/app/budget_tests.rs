@@ -83,7 +83,8 @@ fn key(c: char) -> KeyEvent {
 /// must hit the gate with Block.
 async fn blocked_app() -> (App, TempDir, uuid::Uuid) {
     let (mut app, dir) = production_app(1.0);
-    let spender = fresh_session();
+    let mut spender = fresh_session();
+    spender.issue_number = None; // #1848: its own worktree, not the gated issue's
     let spender_id = spender.id;
     app.pool.enqueue(spender);
     let _ = app.pool.try_promote();

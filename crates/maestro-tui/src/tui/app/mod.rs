@@ -323,6 +323,9 @@ pub struct App {
     /// keeps `all_done()` false so `--once` / continuous mode never
     /// exit or advance while a push or PR is still running.
     pub(crate) completions_in_flight: Vec<PendingIssueCompletion>,
+    /// #1816: sessions a confirmed Kill stopped. Completion jobs read it
+    /// before the gates and before the push. Memory only, never saved.
+    completion_kills: std::sync::Arc<std::sync::Mutex<std::collections::HashSet<uuid::Uuid>>>,
     /// Override for `$HOME` in tests. Production reads `std::env::var("HOME")`.
     /// Used by `pushup_marker` to find `~/.maestro/last-pr-created`.
     pub(crate) home_dir_override: Option<std::path::PathBuf>,
@@ -384,7 +387,9 @@ impl App {
         // auto-PR work is retried on next tick (#514). The AC4 preflight
         // (PR-already-exists check) prevents double-firing when the prior
         // run actually succeeded but crashed before clearing the entry.
-        let recovered_completions = state.pending_completions.clone();
+        // #1816: a completion whose session was killed is dropped, never run.
+        let (killed_completions, recovered_completions): (Vec<_>, Vec<_>) =
+            (state.pending_completions.iter().cloned()).partition(|c| c.killed_by_user);
         // Recover the pending-PR retry queue from prior run so the Dashboard PR-row retry
         // (#521) can resurrect them after a maestro restart. The schema has
         // always supported this; only the rehydration was missing.
@@ -507,6 +512,7 @@ impl App {
             git_ops: std::sync::Arc::new(crate::git::CliGitOps),
             completion_jobs: std::sync::Arc::new(std::sync::Mutex::new(Vec::new())),
             completions_in_flight: Vec::new(),
+            completion_kills: Default::default(),
             home_dir_override: None,
             last_pr_marker_mtime: None,
             minimax_forced_count_5h: 0,
@@ -525,6 +531,19 @@ impl App {
                 crate::notifications::types::InterruptLevel::Critical,
                 "State load failed",
                 &error,
+            );
+        }
+        if !killed_completions.is_empty() {
+            let issues: Vec<String> = (killed_completions.iter())
+                .map(|c| format!("#{}", c.issue_number))
+                .collect();
+            app.activity_log.push_simple(
+                "SYSTEM".into(),
+                format!(
+                    "Dropped the saved completion of {}: its session was killed before the restart",
+                    issues.join(", ")
+                ),
+                LogLevel::Warn,
             );
         }
         if pending_prs_truncated {
@@ -918,6 +937,11 @@ impl App {
             .iter()
             .chain(&self.completions_in_flight)
             .cloned()
+            .map(|mut c| {
+                // #1816: save the Kill with the completion it stops.
+                c.killed_by_user |= self.completion_was_killed(c.session_id);
+                c
+            })
             .collect();
         // Mirror the pending-PR retry queue so the Dashboard PR-row retry (#521) can resurrect
         // entries after a restart — without this the in-memory queue is

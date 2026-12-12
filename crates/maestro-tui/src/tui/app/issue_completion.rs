@@ -29,8 +29,9 @@ pub(super) async fn labels_phase(
     gh_auth_ok: bool,
     issues_to_label: Vec<u64>,
     success: bool,
+    kill: &super::completion_job::KillSwitch,
 ) -> LabelsOutcome {
-    labels_phase_inner(client, gh_auth_ok, issues_to_label, success)
+    labels_phase_inner(client, gh_auth_ok, issues_to_label, success, kill)
         .instrument(tracing::info_span!("completion.labels"))
         .await
 }
@@ -40,6 +41,7 @@ async fn labels_phase_inner(
     gh_auth_ok: bool,
     issues_to_label: Vec<u64>,
     success: bool,
+    kill: &super::completion_job::KillSwitch,
 ) -> LabelsOutcome {
     let Some(client) = client else {
         return LabelsOutcome {
@@ -56,6 +58,11 @@ async fn labels_phase_inner(
     let label_mgr = LabelManager::new(client.as_ref());
     let mut errors = Vec::new();
     for num in issues_to_label {
+        // #1816: no label write after a Kill. The call already running
+        // finishes its own add/remove pair.
+        if kill.is_set() {
+            break;
+        }
         let result = if success {
             label_mgr.mark_done(num).await
         } else {
@@ -195,7 +202,14 @@ impl App {
             } else {
                 vec![issue_number]
             };
-            let labels = labels_phase(client, self.gh_auth_ok, issues_to_label, success).await;
+            let labels = labels_phase(
+                client,
+                self.gh_auth_ok,
+                issues_to_label,
+                success,
+                &Default::default(),
+            )
+            .await;
             self.apply_labels_outcome(&labels, issue_number);
         }
 

@@ -292,6 +292,7 @@ impl App {
         }
         // #1746: Kill finalizes outside this sweep; its notices land here.
         self.log_wip_notices();
+        self.log_start_failures();
 
         // Medium tier: work assigner tick (every ~10s)
         let work_tick_interval = self
@@ -422,6 +423,7 @@ impl App {
             pr_input,
             attempted: std::sync::Arc::clone(&self.attempted_pr_issue_numbers),
             sink: std::sync::Arc::clone(&self.completion_jobs),
+            kills: std::sync::Arc::clone(&self.completion_kills),
         }
         .dispatch();
     }
@@ -624,6 +626,14 @@ mod completion_off_loop_tests;
 #[cfg(test)]
 #[path = "completion_job_race_tests.rs"]
 mod completion_job_race_tests;
+
+#[cfg(test)]
+#[path = "completion_kill_tests.rs"]
+mod completion_kill_tests;
+
+#[cfg(test)]
+#[path = "completion_kill_restore_tests.rs"]
+mod completion_kill_restore_tests;
 
 #[cfg(test)]
 #[path = "ledger_pr_settle_tests.rs"]

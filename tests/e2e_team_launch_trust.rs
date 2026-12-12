@@ -62,7 +62,10 @@ fn write_config(dir: &Path, stub: &Path) {
         r#"[project]
 repo = "owner/repo"
 
+# Team dispatch runs headless stream-json since #1519, so the guard needs a
+# permission mode, as for `maestro run` (#1395).
 [sessions]
+permission_mode = "acceptEdits"
 
 [budget]
 per_session_usd = 5.0

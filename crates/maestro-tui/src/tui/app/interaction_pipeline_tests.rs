@@ -21,13 +21,15 @@ pub(super) fn app_with_interaction(
     let mut app = make_test_app(name);
     let provider = Arc::new(ScriptedProvider::new(turns));
     app.pool.set_provider(provider.clone());
-    app.pool.create_interaction_session(
-        issue,
-        false,
-        "opus".to_string(),
-        "orchestrator".to_string(),
-        None,
-    );
+    app.pool
+        .create_interaction_session(
+            issue,
+            false,
+            "opus".to_string(),
+            "orchestrator".to_string(),
+            None,
+        )
+        .expect("worktree created");
     let managed = app
         .pool
         .interactive_managed(issue)

@@ -77,6 +77,11 @@ pub struct PendingIssueCompletion {
     /// restored after a restart has `None` and marks nothing.
     #[serde(skip)]
     pub session_id: Option<uuid::Uuid>,
+    /// #1816: a confirmed Kill ended the session. Saved, so a restart
+    /// drops the completion instead of running its gates, push and PR.
+    /// Missing in older state files: loads as `false`.
+    #[serde(default)]
+    pub killed_by_user: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -528,6 +533,7 @@ mod tests {
             worktree_path: Some(std::path::PathBuf::from("/tmp/wt")),
             is_ci_fix: false,
             session_id: None,
+            killed_by_user: false,
         });
 
         let json = serde_json::to_string(&state).unwrap();
@@ -539,6 +545,15 @@ mod tests {
             rt.pending_completions[0].worktree_branch.as_deref(),
             Some("maestro/unified-42-99")
         );
+    }
+
+    #[test]
+    fn pending_completion_without_killed_by_user_loads_false() {
+        // #1816: a state file saved before the field existed.
+        let json = r#"{"issue_number":7,"issue_numbers":[7],"success":true,"cost_usd":0.0,
+            "files_touched":[],"worktree_branch":null,"worktree_path":null,"is_ci_fix":false}"#;
+        let c: PendingIssueCompletion = serde_json::from_str(json).expect("old shape loads");
+        assert!(!c.killed_by_user);
     }
 
     #[test]

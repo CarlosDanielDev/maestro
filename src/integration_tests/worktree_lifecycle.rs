@@ -1,8 +1,10 @@
 use crate::integration_tests::helpers::*;
 use crate::session::worktree::MockWorktreeManager;
 
+/// #1848: a worktree failure is fatal. The session is never promoted, so
+/// it never runs in the project root.
 #[test]
-fn failure_is_non_fatal_session_still_promoted() {
+fn failure_is_fatal_session_never_promoted() {
     let wt = MockWorktreeManager::new();
     wt.set_create_error(true);
     let mut pool = make_pool_with_worktree(2, wt);
@@ -10,17 +12,15 @@ fn failure_is_non_fatal_session_still_promoted() {
 
     let promoted = pool.try_promote();
 
-    assert_eq!(
-        promoted.len(),
-        1,
-        "worktree failure must not prevent promotion"
-    );
-    assert_eq!(pool.active_count(), 1);
-
-    let managed = pool.get_active_mut(promoted[0]).unwrap();
     assert!(
-        managed.worktree_path.is_none(),
-        "worktree_path must be None when creation failed"
+        promoted.is_empty(),
+        "a worktree failure must stop the spawn"
+    );
+    assert_eq!(pool.active_count(), 0);
+    let session = pool.all_sessions().into_iter().next().unwrap();
+    assert_eq!(
+        session.status,
+        crate::session::types::SessionStatus::Errored
     );
 }
 

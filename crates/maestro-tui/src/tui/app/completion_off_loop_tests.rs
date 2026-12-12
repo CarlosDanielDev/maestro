@@ -94,6 +94,7 @@ pub(super) fn enqueue_pending_completion(
         worktree_path: Some(worktree),
         is_ci_fix: false,
         session_id: None,
+        killed_by_user: false,
     });
 }
 

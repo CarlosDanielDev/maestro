@@ -163,6 +163,7 @@ mod tests {
                 SessionStatus::Killed,
                 SessionStatus::CiFix,
                 SessionStatus::ConflictFix,
+                SessionStatus::Errored,
             ],
         );
     }

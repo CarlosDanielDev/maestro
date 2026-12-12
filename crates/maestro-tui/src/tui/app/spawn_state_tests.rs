@@ -126,7 +126,8 @@ async fn retry_spawns_from_queued_on_tick_promotion() {
 #[tokio::test]
 async fn budget_gate_s_spawns_from_queued() {
     let (mut app, _dir) = app_with("", 1.0);
-    let spender = fresh_session();
+    let mut spender = fresh_session();
+    spender.issue_number = None; // #1848: its own worktree, not the gated issue's
     let spender_id = spender.id;
     app.pool.enqueue(spender);
     let _ = app.pool.try_promote();

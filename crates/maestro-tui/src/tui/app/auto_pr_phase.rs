@@ -34,6 +34,8 @@ pub(super) struct PrPhaseInput {
     /// `state.issue_cache` snapshot taken by the caller.
     pub cached_primary: Option<crate::provider::types::Issue>,
     pub cached_unified: Vec<crate::provider::types::Issue>,
+    /// #1816: checked right before `create_pr`.
+    pub kill: super::completion_job::KillSwitch,
 }
 
 /// What the network/git phase decided. Every variant maps to exactly
@@ -74,6 +76,8 @@ pub(super) enum PrPhaseOutcome {
         /// Repo-relative PR files, for the same-run overlap report (#1156).
         diff_files: Vec<String>,
     },
+    /// #1816: a Kill came before `create_pr`; no PR was opened.
+    Killed,
     /// PR creation failed — retry machinery takes over.
     Failed {
         error: anyhow::Error,
@@ -255,6 +259,13 @@ async fn pr_phase_inner(
     .await;
     let file_refs: Vec<&str> = diff_files.iter().map(|s| s.as_str()).collect();
     let pr_creator = PrCreator::new(client.as_ref(), input.base_branch.clone());
+
+    // #1816: the last moment to stop before the PR write. The issue was
+    // not really attempted, so it may be tried again this run.
+    if input.kill.is_set() {
+        (attempted.lock().unwrap_or_else(|e| e.into_inner())).remove(&input.issue_number);
+        return PrPhaseOutcome::Killed;
+    }
 
     let created = async {
         if input.is_unified && !input.cached_unified.is_empty() {

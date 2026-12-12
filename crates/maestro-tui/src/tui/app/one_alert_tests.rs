@@ -124,13 +124,15 @@ async fn background_followup_failure_raises_one_alert() {
 #[tokio::test]
 async fn other_issue_failure_names_its_own_issue() {
     let (mut app, _provider) = app_with_interaction("other-1470", 1470, vec![spawn_fail()]);
-    app.pool.create_interaction_session(
-        1471,
-        false,
-        "opus".to_string(),
-        "orchestrator".to_string(),
-        None,
-    );
+    app.pool
+        .create_interaction_session(
+            1471,
+            false,
+            "opus".to_string(),
+            "orchestrator".to_string(),
+            None,
+        )
+        .expect("worktree created");
 
     app.dispatch_interaction_turn(1471, "do the work".into(), "opus".into())
         .await;
@@ -226,7 +228,8 @@ command = "/usr/local/bin/agent-{tag}"
 async fn trust_blocked_turn_raises_one_alert() {
     let (mut app, _dir) = untrusted_trust_app("chat-1482");
     app.pool
-        .create_interaction_session(1482, false, "opus".into(), "orchestrator".into(), None);
+        .create_interaction_session(1482, false, "opus".into(), "orchestrator".into(), None)
+        .expect("worktree created");
     let managed = app
         .pool
         .interactive_managed(1482)
@@ -287,7 +290,8 @@ async fn trust_blocked_turn_raises_one_alert() {
 async fn trust_blocked_background_turn_raises_one_alert() {
     let (mut app, _dir) = untrusted_trust_app("bg-1482");
     app.pool
-        .create_interaction_session(1482, false, "opus".into(), "orchestrator".into(), None);
+        .create_interaction_session(1482, false, "opus".into(), "orchestrator".into(), None)
+        .expect("worktree created");
 
     app.dispatch_interaction_turn(1482, "do the work".into(), "opus".into())
         .await;

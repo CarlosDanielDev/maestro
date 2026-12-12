@@ -1533,7 +1533,10 @@ mod handle_screen_action_tests {
             &mut app,
             ScreenAction::LaunchSession(interaction_config(10, false)),
         );
+        let first = app.pool.interactive_pipeline_session_id(10).expect("chat");
         handle_screen_action(&mut app, ScreenAction::QuitInteraction { issue_number: 10 });
+        // #1848: the quit's wipe frees the real worktree; the mock keeps it.
+        app.pool.finalize_and_teardown(first);
         // #949: the session terminates immediately; the screen waits for the
         // wipe result (banner) and auto-navigates afterwards — emulate the
         // app loop's Pop here.

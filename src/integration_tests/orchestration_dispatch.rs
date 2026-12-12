@@ -224,14 +224,15 @@ async fn dispatch_implementer_with_plain_text_returns_shape_mismatch() {
 }
 
 #[tokio::test]
-async fn dispatch_handles_empty_stream_as_malformed() {
+async fn dispatch_handles_empty_stream_as_provider_failure() {
     let team = make_team(Primitive::Pipeline, vec![(TeamRole::Reviewer, "claude")]);
     let ctx = make_ctx(team, FakeProvider::silent());
 
+    // #1519: a silent run is the provider's failure, named with its exit.
     let result = dispatch_subagent(&ctx, TeamRole::Reviewer, "review").await;
     assert!(
-        matches!(result, Err(SubagentError::Malformed(_))),
-        "expected Malformed, got {result:?}"
+        matches!(&result, Err(SubagentError::Provider(m)) if m.contains("fake") && m.contains("exit code 0")),
+        "expected a provider failure naming the exit, got {result:?}"
     );
 }
 
