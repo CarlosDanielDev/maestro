@@ -60,11 +60,41 @@ impl App {
         session_id: uuid::Uuid,
     ) -> (anyhow::Result<bool>, Vec<(String, u32)>) {
         let retries = self.retries_stopped_by_kill(session_id);
+        let stopped = self.sessions_stopped_by_kill(session_id);
         let killed = match self.dequeue_as_shown(session_id) {
             Some(done) => Ok(done),
             None => self.pool.kill_session(session_id).await,
         };
+        if matches!(killed, Ok(true)) {
+            // #1816: their completion jobs stop too.
+            (self.completion_kills.lock())
+                .unwrap_or_else(|e| e.into_inner())
+                .extend(stopped);
+        }
         (killed, retries)
+    }
+
+    /// #1816: a confirmed Kill ended `session` (`None`: a completion
+    /// restored after a restart, never stopped here).
+    pub(crate) fn completion_was_killed(&self, session: Option<uuid::Uuid>) -> bool {
+        crate::tui::app::completion_job::KillSwitch::new(&self.completion_kills, session).is_set()
+    }
+
+    /// #1816: the sessions a Kill on `session_id` ends, read before the
+    /// Kill: the session, its retries ([`SessionPool::retries_of`]), and
+    /// the `Retrying` parent it is a retry of. They share one worktree.
+    /// Other sessions of the issue keep running and keep their jobs.
+    ///
+    /// [`SessionPool::retries_of`]: crate::session::pool::SessionPool::retries_of
+    fn sessions_stopped_by_kill(&self, session_id: uuid::Uuid) -> Vec<uuid::Uuid> {
+        let parents = (self.pool.all_sessions().into_iter())
+            .filter(|s| s.status == crate::session::types::SessionStatus::Retrying)
+            .filter(|s| self.pool.retries_of(s.id).contains(&session_id))
+            .map(|s| s.id);
+        let mut ids = vec![session_id];
+        ids.extend(self.pool.retries_of(session_id));
+        ids.extend(parents);
+        ids
     }
 
     /// #1753: the retries a Kill on `session_id` stops with it

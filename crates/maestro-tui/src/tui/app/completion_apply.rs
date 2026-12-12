@@ -6,6 +6,7 @@
 
 use super::App;
 use super::auto_pr_apply::PrApplyCtx;
+use super::auto_pr_phase::PrPhaseOutcome;
 use super::completion_job::CompletionJobOutcome;
 use super::completion_pipeline::checked_transition;
 use crate::plugins::hooks::{HookContext, HookPoint};
@@ -21,6 +22,39 @@ impl App {
         let completion = out.completion;
         let issue_number = completion.issue_number;
         let issue_label = format!("#{issue_number}");
+
+        // #1816: the session was killed while its job ran: apply nothing
+        // it did (no gate result, push mark, PR or PR retry). The job
+        // already skipped every write it reached after the Kill.
+        if self.completion_was_killed(completion.session_id) {
+            // Say what really happened before the Kill landed. A PR that
+            // was opened is kept on the session for the run ledger; nothing
+            // else follows it (no CI poll, review or retry).
+            let text = match (&out.pr, &out.push_outcome) {
+                (Some(PrPhaseOutcome::Created { pr_number, .. }), _) => {
+                    let pr_number = *pr_number;
+                    match completion
+                        .session_id
+                        .and_then(|id| self.pool.get_session_mut(id))
+                    {
+                        Some(session) => session.pr_number = Some(pr_number),
+                        None => self.note_session_pr(issue_number, pr_number),
+                    }
+                    format!(
+                        "Completion stopped by Kill after PR #{pr_number} was opened: no further writes"
+                    )
+                }
+                (_, Some(push)) if push.committed_clean => {
+                    "Completion stopped by Kill after the push: pushed, no PR".to_string()
+                }
+                _ => "Completion stopped by Kill: nothing pushed".to_string(),
+            };
+            self.activity_log
+                .push_simple(issue_label, text, LogLevel::Warn);
+            self.apply_issue_completion_side_effects(issue_number, false);
+            self.settle_session_pr(issue_number);
+            return;
+        }
 
         // 1. Backup-phase activity lines, in event order.
         for (label, message, level) in out.deferred_logs {

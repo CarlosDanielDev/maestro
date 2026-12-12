@@ -62,6 +62,8 @@ pub(super) struct CompletionJob {
     pub pr_input: PrPhaseInput,
     pub attempted: Arc<Mutex<HashSet<u64>>>,
     pub sink: Arc<Mutex<Vec<CompletionJobOutcome>>>,
+    /// #1816: sessions a confirmed Kill stopped (`App::completion_kills`).
+    pub kills: Arc<Mutex<HashSet<uuid::Uuid>>>,
 }
 
 impl CompletionJob {
@@ -98,9 +100,15 @@ impl CompletionJob {
         let success_in = completion.success;
         let unified = completion.issue_numbers.len() >= 2;
         let issue_numbers = completion.issue_numbers.clone();
+        let kill = KillSwitch::new(&self.kills, completion.session_id);
+        let kill_sync = kill.clone();
         let sync = tokio::task::spawn_blocking(move || {
             let _span =
                 tracing::info_span!("completion.sync_phases", issue = issue_for_sync).entered();
+            // #1816: a Kill before the job started: no backup, no gates.
+            if kill_sync.is_set() {
+                return (false, Vec::new(), Vec::new(), None, None);
+            }
 
             let (head_is_wip, deferred_logs) = match worktree.as_ref().filter(|_| gates_ran) {
                 Some(wt) => {
@@ -131,7 +139,10 @@ impl CompletionJob {
             // where a gate failure set `success = false` before the
             // push block.
             let success_after_gates = all_required_passed.unwrap_or(success_in);
+            // #1816: a Kill while the gates ran: they cannot be undone,
+            // the push can.
             let push_outcome = if success_after_gates
+                && !kill_sync.is_set()
                 && let (Some(wt), Some(branch)) = (worktree.as_deref(), branch.as_deref())
             {
                 let commit_msg = if unified {
@@ -189,6 +200,7 @@ impl CompletionJob {
                     self.gh_auth_ok,
                     issues_to_label,
                     completion.success,
+                    &kill,
                 )
                 .await;
                 // A label auth failure must suppress the PR attempt,
@@ -213,6 +225,7 @@ impl CompletionJob {
             None
         } else {
             pr_input.success = completion.success;
+            pr_input.kill = kill.clone();
             gh_auth_recovered = super::gh_auth::recheck_before_pr(&mut pr_input).await;
             Some(
                 pr_phase(
@@ -235,6 +248,35 @@ impl CompletionJob {
             pr,
             gh_auth_recovered,
         }
+    }
+}
+
+/// #1816: whether a confirmed Kill stopped the job's session. The
+/// default never fires: callers outside the completion job, and a
+/// completion restored after a restart (it has no session).
+#[derive(Clone, Default)]
+pub(super) struct KillSwitch {
+    kills: Arc<Mutex<HashSet<uuid::Uuid>>>,
+    session: Option<uuid::Uuid>,
+}
+
+impl KillSwitch {
+    pub(super) fn new(
+        kills: &Arc<Mutex<HashSet<uuid::Uuid>>>,
+        session: Option<uuid::Uuid>,
+    ) -> Self {
+        Self {
+            kills: Arc::clone(kills),
+            session,
+        }
+    }
+
+    pub(super) fn is_set(&self) -> bool {
+        self.session.is_some_and(|id| {
+            (self.kills.lock())
+                .unwrap_or_else(|e| e.into_inner())
+                .contains(&id)
+        })
     }
 }
 

@@ -74,6 +74,7 @@ impl App {
             repo_slug,
             cached_primary,
             cached_unified,
+            kill: Default::default(),
         }
     }
 }
