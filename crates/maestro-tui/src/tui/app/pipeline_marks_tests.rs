@@ -114,6 +114,8 @@ fn two_sessions() -> (App, PendingIssueCompletion, uuid::Uuid) {
     let older_id = older.id;
     app.pool.enqueue(older);
     let _ = app.pool.try_promote();
+    // #1848: it ended, so its worktree is free for the next session.
+    app.pool.finalize_and_teardown(older_id);
     enqueue_pending_completion(&mut app, 1757, "maestro/issue-1757", "/tmp".into());
     let mut completion = app.pending_issue_completions.remove(0);
     let pusher = (app.pool.all_sessions().into_iter())

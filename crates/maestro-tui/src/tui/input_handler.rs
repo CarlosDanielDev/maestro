@@ -2957,13 +2957,15 @@ mod tests {
         // #930: selecting a live Interactive session in the switcher reopens
         // its chat screen, not the one-shot Detail view.
         let mut app = make_app();
-        app.pool.create_interaction_session(
-            42,
-            false,
-            "opus".to_string(),
-            "orchestrator".to_string(),
-            None,
-        );
+        app.pool
+            .create_interaction_session(
+                42,
+                false,
+                "opus".to_string(),
+                "orchestrator".to_string(),
+                None,
+            )
+            .expect("worktree created");
         app.screen_state.session_switcher =
             Some(crate::tui::session_switcher::SessionSwitcher::default());
 

@@ -292,6 +292,7 @@ impl App {
         }
         // #1746: Kill finalizes outside this sweep; its notices land here.
         self.log_wip_notices();
+        self.log_start_failures();
 
         // Medium tier: work assigner tick (every ~10s)
         let work_tick_interval = self

@@ -83,6 +83,32 @@ fn trust_workspace(dir: &Path, home: &Path) {
     );
 }
 
+/// #1848: sessions run only in a worktree, so the work dir is a git repo
+/// with one commit.
+fn git_init(dir: &Path) {
+    for args in [
+        &["init", "-q", "-b", "main"][..],
+        &[
+            "-c",
+            "user.email=e2e@example.com",
+            "-c",
+            "user.name=e2e",
+            "commit",
+            "-q",
+            "--allow-empty",
+            "-m",
+            "init",
+        ],
+    ] {
+        let ok = Command::new("git")
+            .args(args)
+            .current_dir(dir)
+            .status()
+            .expect("git on PATH");
+        assert!(ok.success(), "git {args:?}");
+    }
+}
+
 /// Runs `maestro run --prompt hello --once --skip-doctor` in `dir`, killing it after `timeout`.
 ///
 /// Hermetic: HOME and XDG dirs point under `home`, and inherited `MAESTRO_*` vars are removed,
@@ -157,6 +183,7 @@ fn find_completed_stub_session(dir: &Path) -> serde_json::Value {
 #[test]
 fn run_once_completes_offline_against_stub_agent() {
     let work = TempDir::new().expect("temp work dir");
+    git_init(work.path());
     let home = TempDir::new().expect("temp home dir");
     let stub = install_stub(work.path());
     write_config(work.path(), &stub, "acceptEdits");
@@ -191,6 +218,7 @@ fn run_once_completes_offline_against_stub_agent() {
 #[test]
 fn run_once_exits_nonzero_with_error_when_last_attempt_errors() {
     let work = TempDir::new().expect("temp work dir");
+    git_init(work.path());
     let home = TempDir::new().expect("temp home dir");
     let stub = install_stub(work.path());
     write_config(work.path(), &stub, "default");
@@ -204,5 +232,33 @@ fn run_once_exits_nonzero_with_error_when_last_attempt_errors() {
     assert!(
         stderr.contains("Headless Claude cannot ask for permissions"),
         "stderr must name the session's error: {report}"
+    );
+}
+
+/// #1848: when no worktree can be made (here: not a git repo), the run
+/// fails before the agent starts, says why on stderr, and
+/// never runs the agent in the project root.
+#[test]
+fn run_once_fails_before_spawn_when_no_worktree_can_be_made() {
+    let work = TempDir::new().expect("temp work dir");
+    let home = TempDir::new().expect("temp home dir");
+    // An agent that only records that it was started.
+    let stub = work.path().join("spawn-probe.sh");
+    fs::write(&stub, "#!/bin/sh\ntouch \"$0.ran\"\n").expect("write probe");
+    fs::set_permissions(&stub, fs::Permissions::from_mode(0o755)).expect("chmod probe");
+    write_config(work.path(), &stub, "acceptEdits");
+    trust_workspace(work.path(), home.path());
+
+    let status = run_maestro_once(work.path(), home.path(), ERRORED_RUN_TIMEOUT);
+    let stderr = read_or_empty(&work.path().join("stderr.txt"));
+    assert!(!status.success(), "exit {status}\n{stderr}");
+    assert!(stderr.contains("Worktree failed"), "{stderr}");
+    assert!(
+        stderr.contains("run this inside a git repository"),
+        "{stderr}"
+    );
+    assert!(
+        !work.path().join("spawn-probe.sh.ran").exists(),
+        "zero spawns"
     );
 }

@@ -14,7 +14,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- **maestro runs agents only in a git worktree.** `maestro run --prompt` outside a git repository used to run the agent in the current folder; it now stops before the agent starts with "maestro runs every agent in a git worktree — run this inside a git repository" and exits 1. (#1848)
+
 ### Fixed
+- **No agent runs in your main checkout when `git worktree add` fails.** A failing worktree add (a `post-checkout` hook that exits non-zero, a folder already at `.maestro/worktrees/<slug>`) used to run the agent in the project root. The session now ends Errored before any spawn, at no cost, with the git error on one line in the activity log (and on stderr with `--once`, which exits 1). A Chat launch opens no chat. A worktree that is already on disk is named with the next step: save its work, then `git worktree remove <path>` (or `maestro clean` if git does not list it). A half-made worktree is removed, so a re-run works once the cause is fixed. (#1848)
 - **Headless `maestro team launch` works again.** Team dispatch ran the agent in text mode, while maestro waited for stream events, so every launch failed with "malformed parser output". It now uses the same stream-json transport as `maestro run`, takes the result from the agent's final message, and names the provider and its exit code when a run fails. Like headless `maestro run`, it needs `permission_mode = "acceptEdits"` (or `allowed_tools`). Teams still run in the main checkout: until #1520 ships, launch from a clean checkout. (#1519)
 
 ## [0.34.0] - 2026-12-11

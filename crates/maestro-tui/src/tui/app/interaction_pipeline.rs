@@ -369,7 +369,8 @@ command = "{}"
             false,
         );
         app.pool
-            .create_interaction_session(42, false, "opus".into(), "orchestrator".into(), None);
+            .create_interaction_session(42, false, "opus".into(), "orchestrator".into(), None)
+            .expect("worktree created");
 
         app.dispatch_interaction_turn(42, "hello".into(), "opus".into())
             .await;

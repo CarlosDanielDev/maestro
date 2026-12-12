@@ -47,13 +47,15 @@ macro_rules! app_at {
 /// that order.
 fn chat_and_fixes(pool: &mut SessionPool) -> ([uuid::Uuid; 3], Vec<PathBuf>) {
     use SessionStatus::{CiFix, Completed, ConflictFix, Running, Spawning};
-    let chat = pool.create_interaction_session(
-        1423,
-        false,
-        "opus".into(),
-        "orchestrator".into(),
-        Some("q".into()),
-    );
+    let chat = pool
+        .create_interaction_session(
+            1423,
+            false,
+            "opus".into(),
+            "orchestrator".into(),
+            Some("q".into()),
+        )
+        .expect("worktree created");
     let mut ci = issue_session(1424);
     ci.ci_fix_context = Some(CiFixContext {
         pr_number: 9,
@@ -227,26 +229,28 @@ async fn chat_and_fix_sessions_survive_a_plain_launch() {
     }
 }
 
-/// A chat whose worktree could not be created runs in the main checkout
-/// (`.`). A quit never records that as its worktree, and resume refuses
-/// it instead of running the agent there.
+/// A chat that a build before #1848 ran in the main checkout (`.`) when
+/// its worktree could not be created. A quit never records that as its
+/// worktree, and resume refuses it instead of running the agent there.
 #[test]
 fn resume_never_runs_a_chat_in_the_main_checkout() {
     use SessionStatus::{Completed, Running, Spawning};
     let repo = tempfile::tempdir().unwrap();
     init_repo(repo.path());
     let probe = GitWorktreeManager::new(repo.path().to_path_buf());
-    probe.create("issue-1427").unwrap(); // so the chat falls back to `.`
+    probe.create("issue-1427").unwrap(); // its worktree is on disk
     let state_dir = tempfile::tempdir().unwrap();
     let store_path = state_dir.path().join("state-1423.json");
     let mut app = app_at!(repo.path(), &store_path);
-    let id = (app.pool).create_interaction_session(
-        1427,
-        false,
+    let mut chat = Session::new(
+        String::new(),
         "opus".into(),
         "orchestrator".into(),
+        Some(1427),
         None,
     );
+    chat.session_mode = SessionMode::Interactive;
+    let id = app.pool.restore_idle_chat(chat, PathBuf::from("."));
     let managed = app.pool.get_active_mut(id).unwrap();
     assert_eq!(managed.worktree_path, Some(PathBuf::from(".")), "setup");
     walk(&mut managed.session, &[Spawning, Running, Completed]);
