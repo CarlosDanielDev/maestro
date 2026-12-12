@@ -12,7 +12,7 @@ pub(super) fn check(config: &Config, trust: TrustDecision) -> CheckResult {
     let message = match trust {
         TrustDecision::Untrusted => "none: workspace not trusted".to_string(),
         TrustDecision::Trusted => {
-            crate::session::gate_tools::derived_allowed_tools(config).join(", ")
+            crate::session::gate_tools::derived_allowed_tools(config, trust).join(", ")
         }
     };
     CheckResult::pass(ROW, message, CheckSeverity::Optional)

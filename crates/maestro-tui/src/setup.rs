@@ -164,12 +164,8 @@ pub fn setup_app_for_agent(
         ));
     }
     app.workspace_trusted = workspace_trusted;
-    if workspace_trusted {
-        // #1845: let headless sessions run the project's own gate,
-        // build and test commands. Never for an untrusted config.
-        let derived = crate::session::gate_tools::derived_allowed_tools(&config);
-        app.pool.set_derived_allowed_tools(derived);
-    } else {
+    rederive_allowed_tools(&mut app, &config);
+    if !workspace_trusted {
         app.gate_runner = Box::new(crate::gates::UntrustedGateRunner);
     }
 
@@ -184,6 +180,20 @@ pub fn setup_app_for_agent(
         std::path::PathBuf::from(".claude/settings.json"),
     )));
     app
+}
+
+/// #1845: let headless sessions run the project's own gate, build and test
+/// commands. Empty for an untrusted workspace. Called at setup and again
+/// when Settings saves a new config.
+pub(crate) fn rederive_allowed_tools(app: &mut App, config: &crate::config::Config) {
+    use crate::config::trust::TrustDecision;
+    let trust = if app.workspace_trusted {
+        TrustDecision::Trusted
+    } else {
+        TrustDecision::Untrusted
+    };
+    let derived = crate::session::gate_tools::derived_allowed_tools(config, trust);
+    app.pool.set_derived_allowed_tools(derived);
 }
 
 /// Startup housekeeping, run just before the first screen: report each
@@ -324,6 +334,26 @@ command = "claude"
         };
         assert!(build(true).iter().any(|r| r == "Bash(git status)"));
         assert!(build(false).is_empty());
+    }
+
+    #[test]
+    fn settings_reload_rederives_allowed_tools() {
+        let (mut app, _dir) = build_app(false, "acceptEdits");
+        let mut config = config_with_permission_mode("acceptEdits");
+        config.sessions.completion_gates.commands = vec![crate::config::CompletionGateEntry {
+            name: "new".into(),
+            run: "./new-gate.sh".into(),
+            required: true,
+        }];
+        crate::tui::screen_dispatch::handle_screen_action(
+            &mut app,
+            crate::tui::screens::ScreenAction::UpdateConfig(Box::new(config)),
+        );
+        let derived = app.pool.derived_allowed_tools();
+        assert!(
+            derived.iter().any(|r| r == "Bash(./new-gate.sh)"),
+            "{derived:?}"
+        );
     }
 
     #[test]

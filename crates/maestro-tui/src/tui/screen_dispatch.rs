@@ -1097,6 +1097,7 @@ pub(crate) fn handle_screen_action(app: &mut app::App, action: ScreenAction) {
             app.pool.set_permission_mode(new_permission_mode.clone());
             app.pool
                 .set_allowed_tools(config.sessions.allowed_tools.clone());
+            crate::setup::rederive_allowed_tools(app, &config);
             app.session_config.apply_config(&config.sessions);
             let guardrail = crate::prompts::resolve_guardrail(
                 config.sessions.guardrail_prompt.as_deref(),
