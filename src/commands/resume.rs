@@ -30,7 +30,10 @@ pub async fn cmd_resume(
 
     println!("Resuming {} incomplete session(s)...", incomplete.len());
 
-    let worktree_mgr = Box::new(GitWorktreeManager::new(repo_root.clone()));
+    let worktree_mgr = Box::new(
+        GitWorktreeManager::new(repo_root.clone())
+            .with_base_branch(&loaded.config.project.base_branch),
+    );
     let mut app = setup_app_from_config(loaded, store, worktree_mgr, None);
 
     let probe = GitWorktreeManager::new(repo_root);

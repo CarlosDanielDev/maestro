@@ -38,11 +38,23 @@ pub trait WorktreeManager: Send {
 /// Real implementation using `git worktree` commands.
 pub struct GitWorktreeManager {
     repo_root: PathBuf,
+    base_branch: Option<String>,
 }
 
 impl GitWorktreeManager {
     pub fn new(repo_root: PathBuf) -> Self {
-        Self { repo_root }
+        Self {
+            repo_root,
+            base_branch: None,
+        }
+    }
+
+    /// Start new worktrees from `origin/<base>` (fetched first), falling back
+    /// to local `<base>` when there is no reachable remote. Without it,
+    /// worktrees start from the checkout's current HEAD.
+    pub fn with_base_branch(mut self, base_branch: impl Into<String>) -> Self {
+        self.base_branch = Some(base_branch.into());
+        self
     }
 
     fn worktree_dir(&self) -> PathBuf {
@@ -55,6 +67,41 @@ impl GitWorktreeManager {
 
     fn branch_name(&self, slug: &str) -> String {
         format!("maestro/{}", slug)
+    }
+
+    /// Where a new session branch starts: fresh `origin/<base>`, else local
+    /// `<base>` (offline or no remote). Never the checkout's HEAD, which may
+    /// hold unpushed commits or another feature branch.
+    // ponytail: fetch is blocking with no timeout; GIT_TERMINAL_PROMPT=0 stops
+    // credential prompts, a hung ssh would still stall session start.
+    fn start_point(&self) -> Result<Option<String>> {
+        let Some(base) = self.base_branch.as_deref() else {
+            return Ok(None);
+        };
+        crate::util::validate_gh_arg(base, "base branch")?;
+        let git_ok = |args: &[&str]| {
+            std::process::Command::new("git")
+                .args(args)
+                .env("GIT_TERMINAL_PROMPT", "0")
+                .current_dir(&self.repo_root)
+                .output()
+                .is_ok_and(|o| o.status.success())
+        };
+        if !git_ok(&["fetch", "-q", "origin", base]) {
+            tracing::warn!(base, "git fetch origin failed; using local base branch");
+        }
+        let remote = format!("origin/{base}");
+        for candidate in [remote.as_str(), base] {
+            if git_ok(&[
+                "rev-parse",
+                "--verify",
+                "-q",
+                &format!("{candidate}^{{commit}}"),
+            ]) {
+                return Ok(Some(candidate.to_string()));
+            }
+        }
+        anyhow::bail!("base branch `{base}` not found locally or on origin")
     }
 
     /// Guarded teardown step used by [`WorktreeManager::remove`] (#938). Routes
@@ -81,14 +128,16 @@ impl GitWorktreeManager {
         // Ensure parent dir exists
         std::fs::create_dir_all(self.worktree_dir())?;
 
-        let output = std::process::Command::new("git")
-            .arg("worktree")
+        let mut add = std::process::Command::new("git");
+        add.arg("worktree")
             .arg("add")
             .arg(&path)
             .arg("-b")
-            .arg(&branch)
-            .current_dir(&self.repo_root)
-            .output()?;
+            .arg(&branch);
+        if let Some(start) = self.start_point()? {
+            add.arg(start);
+        }
+        let output = add.current_dir(&self.repo_root).output()?;
 
         if !output.status.success() {
             let stderr = String::from_utf8_lossy(&output.stderr);
@@ -373,3 +422,7 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+#[path = "worktree_base_tests.rs"]
+mod base_tests;
