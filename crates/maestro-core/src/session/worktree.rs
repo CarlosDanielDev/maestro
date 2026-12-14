@@ -94,6 +94,11 @@ impl GitWorktreeManager {
         if !plain {
             anyhow::bail!("base branch {base:?} is not a plain branch name");
         }
+        // Not a repo: let `git worktree add` fail with git's own error, which
+        // `explain_add_failure` turns into the #1848 hint.
+        if !git_ok(&["rev-parse", "--git-dir"]) {
+            return Ok(None);
+        }
         let refspec = format!("refs/heads/{base}:refs/remotes/origin/{base}");
         if !git_ok(&["fetch", "-q", "origin", "--", &refspec]) {
             tracing::warn!(base, "git fetch origin failed; using local base branch");
