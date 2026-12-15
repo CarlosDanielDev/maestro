@@ -112,7 +112,9 @@ pub async fn cmd_run(
     let repo_root = std::env::current_dir()?;
 
     let issue_filter_labels = config.github.issue_filter_labels.clone();
-    let worktree_mgr = Box::new(GitWorktreeManager::new(repo_root.clone()));
+    let worktree_mgr = Box::new(
+        GitWorktreeManager::new(repo_root.clone()).with_base_branch(&config.project.base_branch),
+    );
 
     let effective_max_concurrent = if continuous && milestone.is_some() {
         Some(1)

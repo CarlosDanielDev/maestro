@@ -31,7 +31,8 @@ fn stream_args_match_opencode_run_contract() {
         args.windows(2)
             .any(|w| w == ["--model", "anthropic/claude-sonnet-4-5"])
     );
-    assert!(args.windows(2).any(|w| w == ["--dir", "/tmp/worktree"]));
+    // opencode v2.5 dropped `--dir`; the worktree is set via `current_dir`.
+    assert!(!args.iter().any(|a| a == "--dir"));
     assert!(args.windows(2).any(|w| w == ["--log-level", "debug"]));
     assert_eq!(
         &args[args.len() - 2..],
@@ -40,6 +41,32 @@ fn stream_args_match_opencode_run_contract() {
             "Maestro session context:\nappendix\n\nUser task:\ntest prompt"
         ]
     );
+}
+
+/// Runs the real installed `opencode` and checks it still lists every flag
+/// maestro passes. Unit tests only see our own arg list; this catches the
+/// CLI changing under us (opencode v2.5 dropped `--dir`, every run died).
+#[test]
+#[ignore = "needs the real opencode CLI on PATH; run with --ignored"]
+fn installed_opencode_cli_lists_every_flag_maestro_passes() {
+    let out = std::process::Command::new("opencode")
+        .args(["run", "--help"])
+        .output()
+        .expect("opencode must be on PATH for this test");
+    let help = format!(
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let args = OpenCodeProvider::default().build_stream_args(&request());
+    let prompt_at = args.iter().position(|a| a == "--").unwrap_or(args.len());
+    for flag in args[..prompt_at].iter().filter(|a| a.starts_with("--")) {
+        let listed = help.contains(&format!("{flag} ")) || help.contains(&format!("{flag},"));
+        assert!(
+            listed,
+            "`opencode run --help` does not list {flag}:\n{help}"
+        );
+    }
 }
 
 #[test]
@@ -208,7 +235,7 @@ async fn run_streams_events_from_mock_opencode_cli_and_records_process_context()
     assert!(argv.contains("run\n"));
     assert!(argv.contains("--format\njson"));
     assert!(argv.contains("--model\nanthropic/claude-sonnet-4-5"));
-    assert!(argv.contains("--dir\n"));
+    assert!(!argv.contains("--dir\n"), "opencode v2.5 rejects --dir");
     assert!(argv.contains("--log-level\ndebug"));
     let recorded_cwd = PathBuf::from(
         std::fs::read_to_string(temp.path().join("cwd.txt"))
@@ -335,44 +362,3 @@ fn make_executable(path: &std::path::Path) {
 
 #[cfg(not(unix))]
 fn make_executable(_path: &std::path::Path) {}
-
-// ---- #846 token-count sanitization ----
-
-#[test]
-fn opencode_parser_caps_giant_input_tokens_and_emits_warning() {
-    use crate::session::types::TOKEN_COUNT_CAP;
-    let mut parser = OpenCodeJsonParser::with_model("anthropic/claude-sonnet-4-5");
-    let events = parser.parse_line(
-        r#"{"type":"step_finish","part":{"type":"step-finish","reason":"stop","tokens":{"input":999999999999,"output":1,"cache":{"read":0,"write":0}},"cost":0}}"#,
-    );
-
-    let token_update = events
-        .iter()
-        .find_map(|e| match e {
-            StreamEvent::TokenUpdate { usage } => Some(usage),
-            _ => None,
-        })
-        .expect("TokenUpdate must be emitted");
-    assert_eq!(token_update.input_tokens, TOKEN_COUNT_CAP);
-
-    assert!(
-        events.iter().any(|e| matches!(
-            e,
-            StreamEvent::Warning { code, .. } if code == "token_count_clamped"
-        )),
-        "Warning with token_count_clamped must be emitted"
-    );
-}
-
-#[test]
-fn opencode_parser_below_cap_emits_no_warning() {
-    let mut parser = OpenCodeJsonParser::with_model("anthropic/claude-sonnet-4-5");
-    let events = parser.parse_line(
-        r#"{"type":"step_finish","part":{"type":"step-finish","reason":"stop","tokens":{"input":100,"output":50,"cache":{"read":0,"write":0}},"cost":0.001}}"#,
-    );
-    assert!(
-        !events
-            .iter()
-            .any(|e| matches!(e, StreamEvent::Warning { .. })),
-    );
-}

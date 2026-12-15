@@ -115,7 +115,11 @@ pub async fn cmd_dashboard() -> anyhow::Result<()> {
         })
         .collect();
 
-    let worktree_mgr = Box::new(GitWorktreeManager::new(repo_root.clone()));
+    let mut worktree_mgr = GitWorktreeManager::new(repo_root.clone());
+    if let Some(c) = config.as_ref() {
+        worktree_mgr = worktree_mgr.with_base_branch(&c.project.base_branch);
+    }
+    let worktree_mgr = Box::new(worktree_mgr);
 
     let mut app = if let Some(lc) = loaded {
         let provider_config = lc.config.effective_provider_config();

@@ -124,11 +124,8 @@ impl OpenCodeProvider {
             args.push(request.model.clone());
         }
 
-        if let Some(cwd) = request.cwd.as_ref() {
-            args.push("--dir".to_string());
-            args.push(cwd.display().to_string());
-        }
-
+        // No `--dir`: opencode v2.5 removed it and exits 1 on the unknown flag.
+        // `run_command` sets `current_dir(cwd)`, which is what opencode uses.
         args.extend(self.extra_args.iter().cloned());
         args.extend(["--".to_string(), opencode_prompt(request)]);
     }
@@ -393,3 +390,5 @@ fn opencode_auth_path() -> std::path::PathBuf {
 mod cost_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod token_cap_tests;

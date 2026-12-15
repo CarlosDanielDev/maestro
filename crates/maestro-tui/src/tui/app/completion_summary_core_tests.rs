@@ -241,3 +241,62 @@ fn build_completion_summary_marks_unpriced_session_cost_unknown() {
     let flags: Vec<bool> = summary.sessions.iter().map(|s| s.cost_unknown).collect();
     assert_eq!(flags, vec![true, false]);
 }
+
+fn issue_session(issue: u64) -> crate::session::types::Session {
+    crate::session::types::Session::new(
+        "do something".into(),
+        "opus".into(),
+        "orchestrator".into(),
+        Some(issue),
+        None,
+    )
+}
+
+/// Trial run 04: PR #35 existed but the summary only looked at the CI
+/// watch list, which is empty once CI finishes. `Session.pr_number` is the
+/// permanent record.
+#[test]
+fn build_completion_summary_reads_session_pr_number_when_ci_list_is_empty() {
+    let mut app = make_app();
+    let mut session = issue_session(34);
+    session.pr_number = Some(35);
+    app.pool.enqueue(session);
+    assert!(app.ci_poller.pending_pr_checks.is_empty());
+
+    let summary = app.build_completion_summary();
+
+    assert!(
+        summary.sessions[0].pr_link.ends_with("35"),
+        "got {:?}",
+        summary.sessions[0].pr_link
+    );
+}
+
+/// Trial run 04: the summary opened at COMPLETED; the PR was made 14s
+/// later. Recording the PR must update the summary that is already open.
+#[test]
+fn recording_a_pr_updates_the_open_completion_summary() {
+    let mut app = make_app();
+    let session = issue_session(34);
+    let id = session.id;
+    app.pool.enqueue(session);
+    let _ = app.pool.try_promote();
+    app.pool.find_by_issue_mut(34).unwrap().session.status =
+        crate::session::types::SessionStatus::Completed;
+    assert!(app.pool.finalize(id), "session moves to the finished list");
+    app.completion_summary = Some(app.build_completion_summary());
+    assert!(
+        app.completion_summary.as_ref().unwrap().sessions[0]
+            .pr_link
+            .is_empty()
+    );
+
+    app.set_session_pr(34, 35);
+
+    let line = &app.completion_summary.as_ref().unwrap().sessions[0];
+    assert!(line.pr_link.ends_with("35"), "got {:?}", line.pr_link);
+    assert_eq!(
+        app.pool.find_by_issue_mut(34).map(|m| m.session.pr_number),
+        Some(Some(35))
+    );
+}
