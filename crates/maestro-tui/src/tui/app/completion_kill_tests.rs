@@ -22,13 +22,26 @@ pub(super) type Calls = Arc<Mutex<Vec<(std::path::PathBuf, String, String)>>>;
 
 /// A session for `issue` moved into a pool slot along `path`.
 pub(super) fn active(app: &mut App, issue: u64, path: &[SessionStatus]) -> uuid::Uuid {
-    let s = Session::new(
+    active_in(app, issue, path, None)
+}
+
+/// Like [`active`], but the session resumes in `worktree` when given. A
+/// second live session of one issue must do so: the pool refuses to create
+/// a worktree twice for the same slug (#1848), so it would stay queued.
+pub(super) fn active_in(
+    app: &mut App,
+    issue: u64,
+    path: &[SessionStatus],
+    worktree: Option<std::path::PathBuf>,
+) -> uuid::Uuid {
+    let mut s = Session::new(
         "work".into(),
         "opus".into(),
         "orchestrator".into(),
         Some(issue),
         None,
     );
+    s.worktree_path = worktree;
     let id = s.id;
     app.pool.enqueue(s);
     assert!(app.pool.try_promote().contains(&id), "promoted");
@@ -290,7 +303,9 @@ async fn kill_leaves_other_sessions_of_the_issue_alone() {
     let wt = tempfile::tempdir().unwrap();
     let (mut app, amends, commits, _) = app_with_slow_gate(wt.path());
     let killed = active(&mut app, 18, &[Spawning, Running]);
-    let other = active(&mut app, 18, &[Spawning, Running]);
+    // The mock worktree manager hands out `/tmp/mock-worktrees/<slug>`.
+    let shared = Some(std::path::PathBuf::from("/tmp/mock-worktrees/issue-18"));
+    let other = active_in(&mut app, 18, &[Spawning, Running], shared);
     complete(&mut app, 18, other, wt.path());
     app.pending_issue_completions[0].is_ci_fix = true;
 
