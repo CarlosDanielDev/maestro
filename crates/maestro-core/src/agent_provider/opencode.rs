@@ -390,3 +390,5 @@ fn opencode_auth_path() -> std::path::PathBuf {
 mod cost_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod token_cap_tests;
