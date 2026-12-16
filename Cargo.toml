@@ -90,7 +90,7 @@ maestro-core = { path = "crates/maestro-core", version = "0.34.0", features = ["
 insta = { version = "1", features = ["filters"] }
 proptest = "1"
 criterion = { version = "0.8", features = ["html_reports"] }
-minisign = "0.10.0"
+minisign = "0.11.0"
 
 [[bench]]
 name = "parser"
