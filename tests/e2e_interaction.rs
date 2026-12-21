@@ -46,7 +46,7 @@ fn git(dir: &Path, args: &[&str]) -> String {
 /// Session worktree creation is `git worktree add`, so the work dir must be a
 /// real repo with at least one commit before maestro starts.
 fn init_git_repo(dir: &Path) {
-    git(dir, &["init"]);
+    git(dir, &["init", "-b", "main"]);
     git(dir, &["config", "user.email", "e2e@example.invalid"]);
     git(dir, &["config", "user.name", "e2e"]);
     fs::write(dir.join("README.md"), "# e2e\n").expect("write README.md");

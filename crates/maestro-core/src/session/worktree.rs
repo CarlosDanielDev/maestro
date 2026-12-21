@@ -38,11 +38,23 @@ pub trait WorktreeManager: Send {
 /// Real implementation using `git worktree` commands.
 pub struct GitWorktreeManager {
     repo_root: PathBuf,
+    base_branch: Option<String>,
 }
 
 impl GitWorktreeManager {
     pub fn new(repo_root: PathBuf) -> Self {
-        Self { repo_root }
+        Self {
+            repo_root,
+            base_branch: None,
+        }
+    }
+
+    /// Start new worktrees from `origin/<base>` (fetched first), falling back
+    /// to local `<base>` when there is no reachable remote. Without it,
+    /// worktrees start from the checkout's current HEAD.
+    pub fn with_base_branch(mut self, base_branch: impl Into<String>) -> Self {
+        self.base_branch = Some(base_branch.into());
+        self
     }
 
     fn worktree_dir(&self) -> PathBuf {
@@ -55,6 +67,54 @@ impl GitWorktreeManager {
 
     fn branch_name(&self, slug: &str) -> String {
         format!("maestro/{}", slug)
+    }
+
+    /// Where a new session branch starts: fresh `origin/<base>`, else local
+    /// `<base>` (offline or no remote). Never the checkout's HEAD, which may
+    /// hold unpushed commits or another feature branch.
+    // ponytail: fetch is blocking with no timeout; GIT_TERMINAL_PROMPT=0 stops
+    // credential prompts, a hung ssh would still stall session start.
+    fn start_point(&self) -> Result<Option<String>> {
+        let Some(base) = self.base_branch.as_deref() else {
+            return Ok(None);
+        };
+        crate::util::validate_gh_arg(base, "base branch")?;
+        let git_ok = |args: &[&str]| {
+            std::process::Command::new("git")
+                .args(args)
+                .env("GIT_TERMINAL_PROMPT", "0")
+                .current_dir(&self.repo_root)
+                .output()
+                .is_ok_and(|o| o.status.success())
+        };
+        // base comes from repo config: only a plain branch name, and a fixed
+        // fetch destination, so it can never write a local ref.
+        let plain = !base.contains(['^', '~', ':', '+', '*', '?', '[', '\\'])
+            && git_ok(&["check-ref-format", "--branch", base]);
+        if !plain {
+            anyhow::bail!("base branch {base:?} is not a plain branch name");
+        }
+        // Not a repo: let `git worktree add` fail with git's own error, which
+        // `explain_add_failure` turns into the #1848 hint.
+        if !git_ok(&["rev-parse", "--git-dir"]) {
+            return Ok(None);
+        }
+        let refspec = format!("refs/heads/{base}:refs/remotes/origin/{base}");
+        if !git_ok(&["fetch", "-q", "origin", "--", &refspec]) {
+            tracing::warn!(base, "git fetch origin failed; using local base branch");
+        }
+        let remote = format!("origin/{base}");
+        for candidate in [remote.as_str(), base] {
+            if git_ok(&[
+                "rev-parse",
+                "--verify",
+                "-q",
+                &format!("{candidate}^{{commit}}"),
+            ]) {
+                return Ok(Some(candidate.to_string()));
+            }
+        }
+        anyhow::bail!("base branch `{base}` not found locally or on origin")
     }
 
     /// Guarded teardown step used by [`WorktreeManager::remove`] (#938). Routes
@@ -81,14 +141,16 @@ impl GitWorktreeManager {
         // Ensure parent dir exists
         std::fs::create_dir_all(self.worktree_dir())?;
 
-        let output = std::process::Command::new("git")
-            .arg("worktree")
+        let mut add = std::process::Command::new("git");
+        add.arg("worktree")
             .arg("add")
             .arg(&path)
             .arg("-b")
-            .arg(&branch)
-            .current_dir(&self.repo_root)
-            .output()?;
+            .arg(&branch);
+        if let Some(start) = self.start_point()? {
+            add.arg(start);
+        }
+        let output = add.current_dir(&self.repo_root).output()?;
 
         if !output.status.success() {
             let stderr = String::from_utf8_lossy(&output.stderr);
@@ -265,111 +327,9 @@ impl WorktreeManager for MockWorktreeManager {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
+#[path = "worktree_tests.rs"]
+mod tests;
 
-    #[test]
-    fn mock_exists_false_for_unknown() {
-        let mock = MockWorktreeManager::new();
-        assert!(!mock.exists("nonexistent"));
-    }
-
-    #[test]
-    fn mock_exists_true_after_create() {
-        let mock = MockWorktreeManager::new();
-        mock.create("my-slug").unwrap();
-        assert!(mock.exists("my-slug"));
-    }
-
-    #[test]
-    fn mock_exists_false_after_remove() {
-        let mock = MockWorktreeManager::new();
-        mock.create("temp").unwrap();
-        mock.remove("temp").unwrap();
-        assert!(!mock.exists("temp"));
-    }
-
-    #[test]
-    fn mock_create_returns_path_with_slug() {
-        let mock = MockWorktreeManager::new();
-        let path = mock.create("feature-slug").unwrap();
-        assert!(path.to_string_lossy().contains("feature-slug"));
-    }
-
-    #[test]
-    fn mock_create_duplicate_returns_error() {
-        let mock = MockWorktreeManager::new();
-        mock.create("dup").unwrap();
-        assert!(mock.create("dup").is_err());
-    }
-
-    #[test]
-    fn mock_remove_nonexistent_returns_error() {
-        let mock = MockWorktreeManager::new();
-        assert!(mock.remove("ghost").is_err());
-    }
-
-    #[test]
-    fn mock_can_be_set_to_fail_create() {
-        let mock = MockWorktreeManager::new();
-        mock.set_create_error(true);
-        assert!(mock.create("any").is_err());
-    }
-
-    #[test]
-    fn mock_tracks_created_slugs() {
-        let mock = MockWorktreeManager::new();
-        mock.create("a").unwrap();
-        mock.create("b").unwrap();
-        let slugs = mock.created_slugs();
-        assert_eq!(slugs, vec!["a", "b"]);
-    }
-
-    #[test]
-    fn create_rejects_path_traversal() {
-        let mock = MockWorktreeManager::new();
-        assert!(mock.create("../../../etc").is_err());
-    }
-
-    #[test]
-    fn create_rejects_slashes() {
-        let mock = MockWorktreeManager::new();
-        assert!(mock.create("foo/bar").is_err());
-    }
-
-    #[test]
-    fn create_rejects_empty_slug() {
-        let mock = MockWorktreeManager::new();
-        assert!(mock.create("").is_err());
-    }
-
-    #[test]
-    fn exists_returns_false_for_invalid_slug() {
-        let mock = MockWorktreeManager::new();
-        assert!(!mock.exists("../escape"));
-    }
-
-    // #938: the destructive step of `GitWorktreeManager::remove` now routes
-    // through the guarded `wipe_worktree` primitive. `guarded_remove` is that
-    // exact teardown function, so exercising it with an unsafe root proves the
-    // site refuses `/` (and, by the primitive, `$HOME`).
-    #[test]
-    fn guarded_remove_refuses_root_slash() {
-        let result =
-            GitWorktreeManager::guarded_remove(Path::new("/etc"), "maestro/x", Path::new("/"));
-        assert!(
-            matches!(result, Err(TeardownError::UnsafeRoot(_))),
-            "expected UnsafeRoot for `/` root, got {result:?}"
-        );
-    }
-
-    #[test]
-    fn guarded_remove_refuses_empty_root() {
-        let result =
-            GitWorktreeManager::guarded_remove(Path::new("wt"), "maestro/x", Path::new(""));
-        assert!(
-            matches!(result, Err(TeardownError::UnsafeRoot(_))),
-            "expected UnsafeRoot for empty root, got {result:?}"
-        );
-    }
-}
+#[cfg(test)]
+#[path = "worktree_base_tests.rs"]
+mod base_tests;
