@@ -57,7 +57,7 @@ image = { version = "0.25.10", features = ["png"], default-features = false }
 rand = { version = "0.8", features = ["small_rng"] }
 sysinfo = "0.38"
 syn = { version = "3", features = ["full", "visit"] }
-walkdir = "2"
+walkdir = "3"
 flate2 = "1"
 tar = "0.4"
 tempfile = "3"
