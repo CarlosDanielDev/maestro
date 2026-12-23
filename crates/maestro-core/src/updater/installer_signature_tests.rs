@@ -37,6 +37,8 @@ fn sums_line_for(archive_name: &str, archive: &[u8]) -> String {
     )
 }
 
+// Test keypairs are Ed25519 (minisign 0.11's default is the new SlhDsa):
+// 0.10 generated Ed25519 keys and the real release keys are Ed25519 (rsign).
 fn sign_sums(kp: &minisign::KeyPair, sums: &str) -> String {
     minisign::sign(
         Some(&kp.pk),
@@ -79,7 +81,8 @@ async fn spawn_release_server(
 #[tokio::test]
 async fn signed_release_downloads_and_installs() {
     let dir = tempdir().expect("tempdir");
-    let kp = minisign::KeyPair::generate_unencrypted_keypair().expect("keypair");
+    let kp = minisign::KeyPair::generate_unencrypted_keypair(minisign::KeyAlgorithm::Ed25519)
+        .expect("keypair");
     let archive = build_tar_gz(b"new maestro binary 1046");
     let name = test_archive_name("99.0.0");
     let sums = sums_line_for(&name, &archive);
@@ -110,7 +113,8 @@ async fn signed_release_downloads_and_installs() {
 #[tokio::test]
 async fn missing_signature_fails_closed_and_never_replaces() {
     let dir = tempdir().expect("tempdir");
-    let kp = minisign::KeyPair::generate_unencrypted_keypair().expect("keypair");
+    let kp = minisign::KeyPair::generate_unencrypted_keypair(minisign::KeyAlgorithm::Ed25519)
+        .expect("keypair");
     let archive = build_tar_gz(b"matching binary");
     let name = test_archive_name("99.0.0");
     let sums = sums_line_for(&name, &archive);
@@ -142,8 +146,10 @@ async fn missing_signature_fails_closed_and_never_replaces() {
 #[tokio::test]
 async fn signature_from_untrusted_key_fails_closed_and_never_replaces() {
     let dir = tempdir().expect("tempdir");
-    let signer = minisign::KeyPair::generate_unencrypted_keypair().expect("keypair");
-    let trusted = minisign::KeyPair::generate_unencrypted_keypair().expect("keypair");
+    let signer = minisign::KeyPair::generate_unencrypted_keypair(minisign::KeyAlgorithm::Ed25519)
+        .expect("keypair");
+    let trusted = minisign::KeyPair::generate_unencrypted_keypair(minisign::KeyAlgorithm::Ed25519)
+        .expect("keypair");
     let archive = build_tar_gz(b"binary");
     let name = test_archive_name("99.0.0");
     let sums = sums_line_for(&name, &archive);
@@ -172,7 +178,8 @@ async fn signature_from_untrusted_key_fails_closed_and_never_replaces() {
 #[tokio::test]
 async fn tampered_sums_fails_closed_and_never_replaces() {
     let dir = tempdir().expect("tempdir");
-    let kp = minisign::KeyPair::generate_unencrypted_keypair().expect("keypair");
+    let kp = minisign::KeyPair::generate_unencrypted_keypair(minisign::KeyAlgorithm::Ed25519)
+        .expect("keypair");
     let archive = build_tar_gz(b"binary");
     let name = test_archive_name("99.0.0");
     let sums = sums_line_for(&name, &archive);
@@ -207,7 +214,8 @@ async fn tampered_sums_fails_closed_and_never_replaces() {
 #[tokio::test]
 async fn checksum_mismatch_after_valid_signature_rejected() {
     let dir = tempdir().expect("tempdir");
-    let kp = minisign::KeyPair::generate_unencrypted_keypair().expect("keypair");
+    let kp = minisign::KeyPair::generate_unencrypted_keypair(minisign::KeyAlgorithm::Ed25519)
+        .expect("keypair");
     let archive = build_tar_gz(b"binary");
     let name = test_archive_name("99.0.0");
     // Sums honestly sign archive A; the server serves archive B.
@@ -240,7 +248,8 @@ async fn checksum_mismatch_after_valid_signature_rejected() {
 #[tokio::test]
 async fn downgrade_blocked_at_install_time() {
     let dir = tempdir().expect("tempdir");
-    let kp = minisign::KeyPair::generate_unencrypted_keypair().expect("keypair");
+    let kp = minisign::KeyPair::generate_unencrypted_keypair(minisign::KeyAlgorithm::Ed25519)
+        .expect("keypair");
     let archive = build_tar_gz(b"old binary");
     let name = test_archive_name("0.0.1");
     let sums = sums_line_for(&name, &archive);

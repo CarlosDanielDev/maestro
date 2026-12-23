@@ -51,7 +51,10 @@ mod tests {
     }
 
     fn generated_keypair() -> minisign::KeyPair {
-        minisign::KeyPair::generate_unencrypted_keypair().expect("generate test keypair")
+        // Ed25519 (not the 0.11 SlhDsa default): 0.10 generated Ed25519 keys and
+        // the real release keys are Ed25519 (rsign).
+        minisign::KeyPair::generate_unencrypted_keypair(minisign::KeyAlgorithm::Ed25519)
+            .expect("generate test keypair")
     }
 
     fn sign_sums(kp: &minisign::KeyPair, sums: &str) -> String {
