@@ -4,6 +4,7 @@ pub mod context_monitor;
 pub mod cost_total;
 pub mod discovery;
 pub mod fork;
+pub mod gate_tools;
 pub mod health;
 pub mod image;
 pub mod intent;
