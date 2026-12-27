@@ -151,7 +151,7 @@ pub fn spend_facts(view: &DashboardView<'_>) -> SpendFacts {
         .filter(|s| session_cost(s).is_none())
         .count();
     let minutes = (view.now - view.usage.since).num_minutes();
-    let per_hour = (minutes >= 1).then(|| spent * 60.0 / minutes as f64);
+    let per_hour = (minutes >= 1).then_some(spent * 60.0 / minutes as f64);
     SpendFacts {
         spent,
         unpriced,
