@@ -15,7 +15,10 @@ env:
 
 jobs:
   tsan:
-    # Informational. Posts results to a pinned issue; does NOT block main.
+    # Posts results to a pinned issue. Fails (red job) when the instrumented
+    # build breaks or a race is detected; the report is only posted for a run
+    # where `cargo test` actually completed (exit 0), so every comment on the
+    # pinned issue is backed by a real execution.
     # One documented suppression for a known tokio-internal TSan false
     # positive (ci/tsan.supp); anything new in the log is a real regression.
     runs-on: ubuntu-latest
@@ -26,7 +29,18 @@ jobs:
       contents: read
       issues: write
     env:
-      RUSTFLAGS: "-Zsanitizer=thread"
+      # -Copt-level=1: TSan instrumentation on a debug binary is slow enough
+      # that wall-clock-bound e2e tests (15 s timeouts in tests/e2e_run_once.rs)
+      # time out purely from instrumentation overhead, not from any race.
+      # A light optimization keeps the tests running with realistic timing.
+      RUSTFLAGS: "-Zsanitizer=thread -Copt-level=1"
+      # Doctests are compiled by rustdoc, which does not inherit RUSTFLAGS.
+      # Without this, doctests build against build-std std compiled with
+      # -Zsanitizer=thread while the doctest crate itself has no sanitizer
+      # set, and rustc aborts with "mixing `-Zsanitizer` will cause an ABI
+      # mismatch" (1591). Verified locally with a minimal crate: doctests
+      # compile, link and run once RUSTDOCFLAGS carries the same flag.
+      RUSTDOCFLAGS: "-Zsanitizer=thread -Copt-level=1"
       # Suppression file is checked out next to the workflow (ci/tsan.supp);
       # TSan reads it from every instrumented process, including the maestro
       # child the e2e tests spawn.
@@ -38,14 +52,18 @@ jobs:
           toolchain: nightly
           components: rust-src
       - name: Run async tests under ThreadSanitizer
+        # `shell: bash` runs with -eo pipefail; without pipefail the step's
+        # exit code is tee's, which masks cargo failures (1591).
+        shell: bash
         run: |
           cargo +nightly test \
             --target x86_64-unknown-linux-gnu \
             -Z build-std \
             -- --test-threads=1 2>&1 | tee tsan.log
-        continue-on-error: true
       - name: Post summary to pinned issue
-        if: always()
+        # Only post (and only run at all) when the test step succeeded, so
+        # the pinned issue never reports a run that did not execute.
+        if: success()
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
