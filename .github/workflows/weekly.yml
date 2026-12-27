@@ -29,14 +29,18 @@ jobs:
       contents: read
       issues: write
     env:
-      RUSTFLAGS: "-Zsanitizer=thread"
+      # -Copt-level=1: TSan instrumentation on a debug binary is slow enough
+      # that wall-clock-bound e2e tests (15 s timeouts in tests/e2e_run_once.rs)
+      # time out purely from instrumentation overhead, not from any race.
+      # A light optimization keeps the tests running with realistic timing.
+      RUSTFLAGS: "-Zsanitizer=thread -Copt-level=1"
       # Doctests are compiled by rustdoc, which does not inherit RUSTFLAGS.
       # Without this, doctests build against build-std std compiled with
       # -Zsanitizer=thread while the doctest crate itself has no sanitizer
       # set, and rustc aborts with "mixing `-Zsanitizer` will cause an ABI
       # mismatch" (1591). Verified locally with a minimal crate: doctests
       # compile, link and run once RUSTDOCFLAGS carries the same flag.
-      RUSTDOCFLAGS: "-Zsanitizer=thread"
+      RUSTDOCFLAGS: "-Zsanitizer=thread -Copt-level=1"
       # Suppression file is checked out next to the workflow (ci/tsan.supp);
       # TSan reads it from every instrumented process, including the maestro
       # child the e2e tests spawn.
