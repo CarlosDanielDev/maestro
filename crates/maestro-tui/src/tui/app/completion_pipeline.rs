@@ -280,7 +280,10 @@ impl App {
             // #1153: finalize tears COMPLETED worktrees down. Wait until
             // the session's completion job (backup, push, PR) is applied;
             // this same sweep finalizes it on that tick.
-            .filter(|s| !s.issue_number.is_some_and(|n| self.is_completion_in_flight(n)))
+            .filter(|s| {
+                !s.issue_number
+                    .is_some_and(|n| self.is_completion_in_flight(n))
+            })
             .map(|s| s.id)
             .collect();
 
