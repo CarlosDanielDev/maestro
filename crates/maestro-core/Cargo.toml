@@ -46,7 +46,7 @@ toml = "1.2"
 toml_edit = "0.25"
 tracing = "0.1"
 uuid = { version = "1", features = ["v4", "serde"] }
-walkdir = "2"
+walkdir = "3"
 
 [dev-dependencies]
 insta = { version = "1", features = ["filters"] }
