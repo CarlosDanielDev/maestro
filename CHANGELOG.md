@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- **Headless sessions may run the project's own verification commands.** A headless session now gets exact allow rules for the `[sessions.completion_gates]` commands, `[gates] test_command`, the `[project]` `build_command` / `test_command`, and a few read-only git commands (`status`, `diff`, `log`, `add -A`). No wildcard, no bypass. Only for a trusted workspace. `maestro doctor` lists the rules in a `headless tools` row. (#1845)
+- **`[project]` `build_command` / `test_command` now need workspace trust.** A repo whose `maestro.toml` declares them (every Rust repo from `maestro init`) is untrusted until you consent. Starting the TUI in a terminal asks once. `maestro run` and `maestro team launch` refuse to start, and a TUI started without a terminal stays untrusted, so its gates fail closed. Run `maestro trust` (or `maestro trust --yes` after reviewing the values) once per repo. (#1845)
 - **maestro runs agents only in a git worktree.** `maestro run --prompt` outside a git repository used to run the agent in the current folder; it now stops before the agent starts with "maestro runs every agent in a git worktree — run this inside a git repository" and exits 1. (#1848)
 
 ### Fixed

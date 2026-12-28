@@ -337,6 +337,9 @@ fn config_dependent_checks(
     }
 
     checks.push(check_agent_config_schema());
+    if let Some(cfg) = config {
+        checks.push(allowed_tools::check(cfg, workspace_trust));
+    }
 
     if let (Some(cfg), None) = (config, agent_id) {
         checks.extend(check_configured_agent_runtimes_with_trust(
@@ -1822,6 +1825,9 @@ allow_remote_auth = true
         );
     }
 }
+
+#[path = "doctor_allowed_tools.rs"]
+mod allowed_tools;
 
 #[cfg(test)]
 #[path = "doctor_trust_name_tests.rs"]

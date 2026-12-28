@@ -85,7 +85,7 @@ maestro run --prompt "Refactor the auth module to async"
 
 `permission_mode = "default"` asks you before risky actions; `bypassPermissions` is opt-in. Agents spend your API quota and open PRs by default — `auto_pr = true` is the shipped default (`maestro init` writes it); set `auto_pr = false` to stop. Auto-merge is opt-in and off by default (`auto_merge = false`).
 
-Custom commands in `maestro.toml` (a `test_command`, an agent `command`, plugins) do not run until you trust the workspace — [docs/workspace-trust.md](docs/workspace-trust.md).
+Custom commands in `maestro.toml` (a `test_command`, a `[project]` build/test command, an agent `command`, plugins) do not run until you trust the workspace — [docs/workspace-trust.md](docs/workspace-trust.md).
 
 ## Install
 

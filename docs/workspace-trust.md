@@ -13,6 +13,8 @@ default binary name (`claude`, `codex`, `qwen`, `opencode`):
 - `[[plugins]].run`
 - `[[sessions.completion_gates.commands]].run`
 - `[gates].test_command` (when it differs from the default)
+- `[project].build_command`, `[project].test_command` (#1845: headless
+  sessions may run them without asking, so they need consent too)
 - `[review].command`, `[[review.reviewers]].command`
 
 Sessions spawned with a config-supplied `command` are also blocked, and
@@ -27,6 +29,16 @@ workspace is untrusted.
 - Review dispatch is skipped (both the single command and the council).
 - `maestro run` refuses to start.
 - Session spawn refuses config-supplied agent commands.
+
+A trusted workspace also lets headless sessions run the declared gate,
+build and test commands, and a few read-only git commands, without asking
+(#1845). An untrusted workspace gets none of these rules. `maestro doctor`
+shows the list in its `headless tools` row.
+
+A repo whose config has `[project]` build/test commands (as `maestro init`
+writes them) is untrusted until you consent once. In CI or any run without
+a terminal, run `maestro trust --yes` first; otherwise `maestro run` and
+`maestro team launch` refuse to start.
 
 ## Giving consent
 
